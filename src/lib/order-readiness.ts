@@ -3,12 +3,12 @@
  * stored (docs/adr/0009-partial-purchase-and-order-level-send.md). Pure, so
  * Parcels' list, its filter and the parcel page all compute it the same way.
  *
- * Only *open* items count — Cancelled ones are never coming, Completed ones
+ * Only *open* items count — Cancelled ones are never coming, Sent ones
  * already went out (a "Send what's here" earlier). An Order is ready when it
  * has open items and every one of them is Packed.
  */
 
-export type SiblingStatus = "pending" | "purchased" | "received" | "packed" | "completed" | "cancelled";
+export type SiblingStatus = "to_buy" | "purchased" | "received" | "packed" | "sent" | "cancelled";
 
 export interface Sibling {
   id: string;
@@ -23,14 +23,14 @@ export interface Readiness {
   ready: boolean;
   /** Open items already Packed. */
   packed: number;
-  /** Open items: everything not Cancelled or Completed. */
+  /** Open items: everything not Cancelled or Sent. */
   open: number;
   /** Open items not yet Packed — what the Order is waiting on. */
   waitingOn: Sibling[];
 }
 
 export function readinessOf(siblings: Sibling[]): Readiness {
-  const open = siblings.filter((s) => s.status !== "cancelled" && s.status !== "completed");
+  const open = siblings.filter((s) => s.status !== "cancelled" && s.status !== "sent");
   const waitingOn = open.filter((s) => s.status !== "packed");
   return { ready: open.length > 0 && waitingOn.length === 0, packed: open.length - waitingOn.length, open: open.length, waitingOn };
 }

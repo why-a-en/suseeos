@@ -68,7 +68,7 @@ export async function recordPurchase(
       and(
         eq(orderItems.organizationId, ctx.organizationId),
         inArray(orderItems.id, ids),
-        eq(orderItems.status, "pending"),
+        eq(orderItems.status, "to_buy"),
       ),
     )
     .for("update");
@@ -119,7 +119,7 @@ export async function recordPurchase(
         quantity: short,
         createdAt: row.createdAt,
         splitFromId: row.id,
-        ...(cantSource ? cancelFields : { status: "pending" as const }),
+        ...(cantSource ? cancelFields : { status: "to_buy" as const }),
       })
       .returning({ id: orderItems.id });
 

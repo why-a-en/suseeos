@@ -75,8 +75,8 @@ apply to it — not every Product using "Color" comes in every color.
 _Avoid_: Variant, value.
 
 **Order**: A Customer's request, logged by a Support Agent — a header
-(who, when) holding one or more Order Items. Has no status of its own;
-see Order Item. Identified by its Order Number (e.g. "#u2cj3c") — random,
+(who, when) holding one or more Order Items. Its **Order Status** is
+derived from its items, never stored (see below). Identified by its Order Number (e.g. "#u2cj3c") — random,
 not sequential, so it can't be used to guess how many orders a Store has
 ever placed; never the database id, which nobody says aloud.
 _Avoid_: Purchase, transaction, cart.
@@ -88,25 +88,45 @@ Items by Product across many different Orders and Customers at once, not
 by whole Order, so status can't live at the Order level.
 _Avoid_: Line item, order line.
 
+### Order Status
+
+The whole Order's state, derived from its Order Items (ADR-0010). A
+different vocabulary from Order Item Status on purpose, so the two never
+read alike.
+
+**Draft**: Not placed yet.
+**Pending**: Placed, and at least one item is still in progress (To buy,
+Purchased, Received or Packed) — even if others were already Sent. Shown
+with progress, e.g. "1 of 3 sent".
+**Completed**: Nothing in progress, and at least one item was Sent; any
+others were Cancelled. A partly-fulfilled Order is still Completed — the
+Order page shows which items were cancelled.
+**Cancelled**: Every item was Cancelled.
+
+**Cancel order**: cancels every item still in progress on one Order;
+Sent items are left alone.
+_Avoid_: Partial (considered and dropped), Placed as a status.
+
 ### Order Item Status
 
 Cancelled is reachable from any other stage — the business needs a way to
 record "this isn't happening" no matter how far along an Item got, rather
 than forcing it through irrelevant stages first.
 
-**Pending**: Logged, not yet purchased.
+**To buy**: Logged, not yet purchased. Was "Pending" — renamed so it can't
+be mistaken for the Order's Pending (ADR-0010).
 **Purchased**: Supplier bought it on Lazada/TikTok Shop.
 **Received**: Physically arrived with the Support Agent — the signal that
 unlocks packing. Purchased alone isn't enough. Deliberately no separate
 "Shipped" stage for the in-transit window: it wouldn't unlock any new
 capability, so it's not worth the extra manual step.
 **Packed**: The Support Agent has boxed it, ready to send.
-**Completed**: Sent to the real Customer.
-**Cancelled**: Reachable from any stage above except Completed.
+**Sent**: Went out to the real Customer. Was "Completed" (ADR-0010).
+**Cancelled**: Reachable from any stage above except Sent.
 
 ### Purchase Queue
 
-The Supplier's dedicated view: Pending Order Items grouped by Product,
+The Supplier's dedicated view: To buy Order Items grouped by Product,
 across every Order and Customer, so the Supplier can batch-purchase
 everyone's request for the same Product in one pass. "Mark purchased" asks
 how many were actually bought; a line bought in part is split, and its

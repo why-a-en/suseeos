@@ -133,7 +133,7 @@ describe("recordPurchase", () => {
     expect(base.status).toBe("purchased");
     expect(base.quantity).toBe(1);
     expect(remainder).not.toBeNull();
-    expect(remainder!.status).toBe("pending");
+    expect(remainder!.status).toBe("to_buy");
     expect(remainder!.quantity).toBe(4);
     expect(remainder!.productId).toBe(productId);
     // Same createdAt, so it keeps its place in oldest-first order.
@@ -166,7 +166,7 @@ describe("recordPurchase", () => {
       recordPurchase(ctx, { lines: [{ orderItemId: kept, bought: 0 }], shortfall: "keep" }),
     );
     expect(result).toEqual({ purchased: 0, kept: 2, cancelled: 0 });
-    expect((await linesOf(kept)).base.status).toBe("pending");
+    expect((await linesOf(kept)).base.status).toBe("to_buy");
 
     await asOrg(orgId, (ctx) => recordPurchase(ctx, { lines: [{ orderItemId: dropped, bought: 0 }], shortfall: "cant_source" }));
     const { base, count } = await linesOf(dropped);
@@ -191,7 +191,7 @@ describe("recordPurchase", () => {
         }),
       ),
     ).rejects.toThrow(ServiceError);
-    expect((await linesOf(fresh)).base.status).toBe("pending");
+    expect((await linesOf(fresh)).base.status).toBe("to_buy");
   });
 
   it("rejects buying more than the line asked for", async () => {
@@ -199,7 +199,7 @@ describe("recordPurchase", () => {
     await expect(
       asOrg(orgId, (ctx) => recordPurchase(ctx, { lines: [{ orderItemId: id, bought: 3 }], shortfall: "keep" })),
     ).rejects.toThrow(ServiceError);
-    expect((await linesOf(id)).base.status).toBe("pending");
+    expect((await linesOf(id)).base.status).toBe("to_buy");
   });
 
   it("can't touch another Store's lines", async () => {
@@ -207,6 +207,6 @@ describe("recordPurchase", () => {
     await expect(
       asOrg(otherOrgId, (ctx) => recordPurchase(ctx, { lines: [{ orderItemId: id, bought: 2 }], shortfall: "keep" })),
     ).rejects.toThrow(ServiceError);
-    expect((await linesOf(id)).base.status).toBe("pending");
+    expect((await linesOf(id)).base.status).toBe("to_buy");
   });
 });

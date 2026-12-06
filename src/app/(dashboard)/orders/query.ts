@@ -1,9 +1,11 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { escapeLike } from "@/lib/escape-like";
-import { orders, customers, users } from "@/db/schema";
+import { orders, orderItems, customers, users } from "@/db/schema";
+import { orderProgress, orderStatusOf, type OrderStatus } from "@/lib/order-status";
+import { orderStatusWhere } from "@/services/order-status";
 import type { OrderRowData } from "./orders-view";
 import type { WizardCustomer } from "./new-order-wizard";
 
@@ -29,7 +31,9 @@ export interface OrdersFilters {
   from: string | null;
   to: string | null;
   q: string;
-  status: "draft" | "placed";
+  /** The Order's derived status (ADR-0010) — filtered in SQL, so paging
+   *  and "no match" stay honest. */
+  status: OrderStatus;
 }
 
 /** Keyset position: the last row of the page just returned.
@@ -145,7 +149,7 @@ export async function fetchOrdersPage(filters: OrdersFilters, cursor: OrdersCurs
       eq(orders.organizationId, organizationId),
       ...(filters.from ? [gte(orders.createdAt, new Date(filters.from))] : []),
       ...(filters.to ? [lte(orders.createdAt, new Date(filters.to))] : []),
-      filters.status === "draft" ? isNull(orders.placedAt) : isNotNull(orders.placedAt),
+      orderStatusWhere(tx, filters.status),
       ...(q ? [ilike(customers.name, `%${escapeLike(q)}%`)] : []),
     );
 
@@ -185,16 +189,37 @@ export async function fetchOrdersPage(filters: OrdersFilters, cursor: OrdersCurs
     const hasMore = orderRows.length > ORDERS_PAGE_SIZE;
     const pageRows = hasMore ? orderRows.slice(0, ORDERS_PAGE_SIZE) : orderRows;
 
-    const rows = pageRows.map(
-      (order): OrderRowData => ({
+    // Each row's own status and progress, from its items — one query for
+    // the page, not one per row.
+    const pageIds = pageRows.map((o) => o.id);
+    const itemRows =
+      pageIds.length === 0
+        ? []
+        : await tx
+            .select({ orderId: orderItems.orderId, status: orderItems.status })
+            .from(orderItems)
+            .where(and(eq(orderItems.organizationId, organizationId), inArray(orderItems.orderId, pageIds)));
+    const itemsByOrder = new Map<string, { status: string }[]>();
+    for (const item of itemRows) {
+      const list = itemsByOrder.get(item.orderId) ?? [];
+      list.push(item);
+      itemsByOrder.set(item.orderId, list);
+    }
+
+    const rows = pageRows.map((order): OrderRowData => {
+      const items = itemsByOrder.get(order.id) ?? [];
+      const status = orderStatusOf(order.placedAt !== null, items);
+      return {
         id: order.id,
         orderNumber: order.orderNumber,
         customerName: order.customerName,
         createdAtLabel: formatOrderDate(order.createdAt),
         creatorName: order.creatorName,
         isDraft: order.placedAt === null,
-      }),
-    );
+        status,
+        progress: status === "pending" ? orderProgress(items) : null,
+      };
+    });
 
     const last = pageRows.at(-1);
     return {

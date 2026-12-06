@@ -39,7 +39,7 @@ export async function loadSiblings(ctx: ServiceContext, orderIds: string[]): Pro
 }
 
 /**
- * Sends an Order's packed items: every Packed item on it moves to Completed.
+ * Sends an Order's packed items: every Packed item on it moves to Sent.
  * Behind both "Send order" (everything open is packed) and "Send what's
  * here" (some isn't — those stay where they are and go out later as their
  * own parcel). Same write either way; the label is the parcel page's
@@ -48,7 +48,7 @@ export async function loadSiblings(ctx: ServiceContext, orderIds: string[]): Pro
 export async function sendPackedItems(ctx: ServiceContext, input: { orderId: string }): Promise<number> {
   const sent = await ctx.tx
     .update(orderItems)
-    .set({ status: "completed", completedAt: new Date() })
+    .set({ status: "sent", sentAt: new Date() })
     .where(
       and(
         eq(orderItems.organizationId, ctx.organizationId),
@@ -63,7 +63,7 @@ export async function sendPackedItems(ctx: ServiceContext, input: { orderId: str
 
 /**
  * "Cancel the rest": gives up on every item of an Order that isn't Packed
- * yet (Pending, Purchased or Received), so its packed items can be sent as
+ * yet (To buy, Purchased or Received), so its packed items can be sent as
  * the whole Order. Cancelled with CANCEL_REST_REASON, so it's clear later
  * why. Returns how many items were cancelled.
  */
@@ -75,7 +75,7 @@ export async function cancelRest(ctx: ServiceContext, input: { orderId: string }
       and(
         eq(orderItems.organizationId, ctx.organizationId),
         eq(orderItems.orderId, input.orderId),
-        inArray(orderItems.status, ["pending", "purchased", "received"]),
+        inArray(orderItems.status, ["to_buy", "purchased", "received"]),
       ),
     )
     .returning({ id: orderItems.id });
