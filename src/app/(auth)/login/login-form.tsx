@@ -3,6 +3,7 @@
 import { useActionState, useRef } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Button } from "@/components/ui/button";
 import { loginAction } from "./actions";
 
@@ -34,7 +35,7 @@ export function LoginForm() {
           <Input ref={emailRef} id="email" name="email" type="email" autoComplete="email" icon="at-sign" placeholder="you@example.com" />
         </Field>
         <Field label="Password" required>
-          <Input ref={passwordRef} id="password" name="password" type="password" autoComplete="current-password" icon="lock" placeholder="••••••••" />
+          <PasswordInput ref={passwordRef} id="password" name="password" autoComplete="current-password" placeholder="••••••••" />
         </Field>
         {state?.error && <p className="font-ui text-small text-danger">{state.error}</p>}
         <Button full type="submit" disabled={pending} icon="log-in">

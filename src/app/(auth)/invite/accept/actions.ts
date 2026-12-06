@@ -19,10 +19,12 @@ export async function acceptAsNewUserAction(
   const token = String(formData.get("token") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
 
   if (!token) return { error: "Missing invitation." };
   if (!name) return { error: "Name is required." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
+  if (password !== confirmPassword) return { error: "The two passwords don't match." };
 
   try {
     await acceptInvitationAsNewUser(token, { name, password });

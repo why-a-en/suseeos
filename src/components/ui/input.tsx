@@ -23,13 +23,21 @@ import { fieldShellWrapper, fieldShellInner } from "@/components/ui/field-shell"
 function Input({
   icon,
   suffix,
+  action,
   invalid,
   disabled,
   className,
   id,
   required,
   ...props
-}: React.ComponentProps<"input"> & { icon?: IconName; suffix?: string; invalid?: boolean }) {
+}: React.ComponentProps<"input"> & {
+  icon?: IconName;
+  suffix?: string;
+  /** A trailing control, e.g. PasswordInput's reveal toggle. Same
+   *  arrangement as SearchField's clear button. */
+  action?: React.ReactNode;
+  invalid?: boolean;
+}) {
   const controlId = useFieldControlId(id);
   const isRequired = useFieldRequired(required);
   return (
@@ -47,12 +55,19 @@ function Input({
         disabled={disabled}
         required={isRequired}
         aria-invalid={invalid || undefined}
-        className={cn(fieldShellInner, icon ? "pr-3 pl-0" : "px-3")}
+        className={cn(fieldShellInner, icon ? "pl-0" : "pl-3", action ? "pr-0" : "pr-3")}
         {...props}
       />
       {suffix ? (
         <InputGroupAddon align="inline-end" className="pr-3 font-ui text-small text-text-faint">
           {suffix}
+        </InputGroupAddon>
+      ) : null}
+      {action ? (
+        // `mr-0!` cancels the registry addon's negative nudge for a button,
+        // which otherwise pushes it past the field edge — see search-field.tsx.
+        <InputGroupAddon align="inline-end" className="mr-0! pr-1">
+          {action}
         </InputGroupAddon>
       ) : null}
     </InputGroup>
