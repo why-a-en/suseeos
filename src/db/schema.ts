@@ -11,6 +11,7 @@ import {
   timestamp,
   index,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -44,6 +45,11 @@ export const orderItemStatusEnum = pgEnum("order_item_status", [
 // by app code, not user-entered text, so exact-matching it is reliable —
 // still, always import this constant rather than retyping the literal.
 export const CANT_SOURCE_REASON = "Supplier couldn't source it";
+
+// Set by Parcels' "Cancel the rest": a Support Agent gave up waiting on the
+// unfinished items of an Order so its packed items could be sent. Same
+// fixed-string rule as CANT_SOURCE_REASON above.
+export const CANCEL_REST_REASON = "Cancelled so the rest of the order could be sent";
 
 // RLS defense-in-depth (docs/DATA_MODEL.md §5): every tenant-scoped table
 // gets this same policy. withCheck is intentionally omitted — Postgres
@@ -501,6 +507,13 @@ export const orderItems = pgTable(
       .references(() => products.id),
     quantity: integer("quantity").notNull().default(1),
     status: orderItemStatusEnum("status").notNull().default("pending"),
+    // Set on the pending remainder when a Supplier could only buy part of
+    // this line's quantity: the original row keeps the bought quantity and
+    // moves to Purchased, and a new row with the rest stays Pending and
+    // points back here. One row, one status still holds (ADR-0001); this is
+    // only what lets the Purchase Queue and Parcels say "short" about it.
+    // See docs/adr/0009-partial-purchase-and-order-level-send.md.
+    splitFromId: uuid("split_from_id").references((): AnyPgColumn => orderItems.id, { onDelete: "set null" }),
     cancellationReason: text("cancellation_reason"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),

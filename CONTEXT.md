@@ -108,7 +108,10 @@ capability, so it's not worth the extra manual step.
 
 The Supplier's dedicated view: Pending Order Items grouped by Product,
 across every Order and Customer, so the Supplier can batch-purchase
-everyone's request for the same Product in one pass.
+everyone's request for the same Product in one pass. "Mark purchased" asks
+how many were actually bought; a line bought in part is split, and its
+**Shortfall** — the unbought rest — either stays in the queue marked
+"short" or is cancelled as can't source (ADR-0009).
 _Avoid_: Pending orders, buyer view.
 
 ### Packing Queue

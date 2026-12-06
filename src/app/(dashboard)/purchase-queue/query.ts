@@ -1,0 +1,144 @@
+import { asc, and, eq, gte, lte, inArray } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { orderItems, orders, products, productImages, customers, orderItemModifiers, modifierOptions } from "@/db/schema";
+import type { DateWindow } from "@/lib/date-range";
+
+export interface PurchaseLine {
+  orderItemId: string;
+  customer: string;
+  selection?: string;
+  qty: number;
+  /** The pending remainder of a line the Supplier already bought part of. */
+  short: boolean;
+}
+
+export interface PurchaseGroup {
+  productId: string;
+  productName: string;
+  sourceUrl: string | null;
+  imageUrl?: string;
+  totalQuantity: number;
+  orderCount: number;
+  /** Oldest first — the order the confirm step allocates stock in. */
+  breakdown: PurchaseLine[];
+}
+
+/**
+ * Pending Order Items grouped by Product — the Purchase Queue's cards, and
+ * (with `productId`) the one card its confirm step is about. One query for
+ * both so the confirm step can never show different lines, or a different
+ * total, from the card that was tapped.
+ *
+ * Fetches individual rows (not a SQL GROUP BY) and groups them in JS: the
+ * card has a per-customer breakdown, and the confirm step needs each line
+ * to allocate against.
+ *
+ * The date window filters on when the Item was ordered, not the Order
+ * header — the queue's unit of work is the Order Item, and an item added to
+ * a draft days after its order was started is today's demand, not that
+ * day's.
+ */
+export async function loadPurchaseGroups(
+  tx: Db,
+  organizationId: string,
+  dateWindow: DateWindow,
+  productId?: string,
+): Promise<PurchaseGroup[]> {
+  const rows = await tx
+    .select({
+      orderItemId: orderItems.id,
+      productId: products.id,
+      productName: products.name,
+      sourceUrl: products.sourceUrl,
+      orderId: orderItems.orderId,
+      quantity: orderItems.quantity,
+      splitFromId: orderItems.splitFromId,
+      customerName: customers.name,
+    })
+    .from(orderItems)
+    .innerJoin(products, eq(products.id, orderItems.productId))
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .where(
+      and(
+        eq(orderItems.organizationId, organizationId),
+        eq(orderItems.status, "pending"),
+        ...(productId ? [eq(orderItems.productId, productId)] : []),
+        ...(dateWindow.from ? [gte(orderItems.createdAt, dateWindow.from)] : []),
+        ...(dateWindow.to ? [lte(orderItems.createdAt, dateWindow.to)] : []),
+      ),
+    )
+    .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
+
+  const productIds = [...new Set(rows.map((r) => r.productId))];
+  const orderItemIds = rows.map((r) => r.orderItemId);
+
+  const [images, selections] = await Promise.all([
+    productIds.length === 0
+      ? []
+      : tx
+          .select({ productId: productImages.productId, url: productImages.url })
+          .from(productImages)
+          .where(inArray(productImages.productId, productIds))
+          .orderBy(asc(productImages.sortOrder)),
+    orderItemIds.length === 0
+      ? []
+      : tx
+          .select({ orderItemId: orderItemModifiers.orderItemId, value: modifierOptions.value })
+          .from(orderItemModifiers)
+          .innerJoin(modifierOptions, eq(modifierOptions.id, orderItemModifiers.modifierOptionId))
+          .where(inArray(orderItemModifiers.orderItemId, orderItemIds)),
+  ]);
+
+  const primaryImageByProduct = new Map<string, string>();
+  for (const image of images) {
+    if (!primaryImageByProduct.has(image.productId)) primaryImageByProduct.set(image.productId, image.url);
+  }
+  const selectionsByItem = new Map<string, string[]>();
+  for (const s of selections) {
+    const list = selectionsByItem.get(s.orderItemId) ?? [];
+    list.push(s.value);
+    selectionsByItem.set(s.orderItemId, list);
+  }
+
+  type Working = PurchaseGroup & { orderIdSet: Set<string> };
+  const byProduct = new Map<string, Working>();
+  for (const row of rows) {
+    let group = byProduct.get(row.productId);
+    if (!group) {
+      group = {
+        productId: row.productId,
+        productName: row.productName,
+        sourceUrl: row.sourceUrl,
+        imageUrl: primaryImageByProduct.get(row.productId),
+        totalQuantity: 0,
+        orderCount: 0,
+        breakdown: [],
+        orderIdSet: new Set(),
+      };
+      byProduct.set(row.productId, group);
+    }
+    group.totalQuantity += row.quantity;
+    group.orderIdSet.add(row.orderId);
+    group.breakdown.push({
+      orderItemId: row.orderItemId,
+      customer: row.customerName,
+      selection: (selectionsByItem.get(row.orderItemId) ?? []).join(" / "),
+      qty: row.quantity,
+      short: row.splitFromId !== null,
+    });
+  }
+
+  return Array.from(byProduct.values()).map(({ orderIdSet, ...g }) => ({ ...g, orderCount: orderIdSet.size }));
+}
+
+/** The date-window part of the queue's URL, carried to the confirm step and
+ *  back so both show the same lines. */
+export function windowQuery(params: { range?: string; from?: string; to?: string }): string {
+  const q = new URLSearchParams();
+  if (params.from) q.set("from", params.from);
+  if (params.to) q.set("to", params.to);
+  if (params.range && !params.from && !params.to) q.set("range", params.range);
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
