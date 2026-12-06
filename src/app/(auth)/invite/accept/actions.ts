@@ -1,7 +1,16 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { acceptInvitationAsCurrentUser, acceptInvitationAsNewUser } from "@/lib/auth";
+import { acceptInvitationAsCurrentUser, acceptInvitationAsNewUser, getInvitationForAccept } from "@/lib/auth";
+
+/** Where a freshly-accepted member lands. An Admin is starting to run a
+ *  Store, so they get the /welcome setup flow (invite staff, add products);
+ *  everyone else goes straight to their role's own landing screen. Read
+ *  before accepting — the invitation is no longer "pending" afterwards. */
+async function landingFor(token: string): Promise<string> {
+  const invitation = await getInvitationForAccept(token);
+  return invitation?.role === "admin" ? "/welcome" : "/";
+}
 
 export type AcceptState = { error?: string } | undefined;
 
@@ -24,12 +33,13 @@ export async function acceptAsNewUserAction(
   if (!name) return { error: "Name is required." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
 
+  const landing = await landingFor(token);
   try {
     await acceptInvitationAsNewUser(token, { name, password });
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Couldn't accept the invitation." };
   }
-  redirect("/");
+  redirect(landing);
 }
 
 /** The invitee is already signed in as the invited address — the page only
@@ -41,10 +51,11 @@ export async function acceptAsCurrentUserAction(
   const token = String(formData.get("token") ?? "");
   if (!token) return { error: "Missing invitation." };
 
+  const landing = await landingFor(token);
   try {
     await acceptInvitationAsCurrentUser(token);
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Couldn't accept the invitation." };
   }
-  redirect("/");
+  redirect(landing);
 }

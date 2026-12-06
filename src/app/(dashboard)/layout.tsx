@@ -16,10 +16,11 @@ import { ImpersonationBanner } from "@/components/impersonation-banner";
 // Keyed on AppRole, not string: a role without an entry here would have
 // been an undefined lookup and a runtime crash on the destructure below.
 const NAV_BY_ROLE: Record<AppRole, { left: TabItem; right: TabItem }> = {
-  // Admin leads with Orders, same as Support Agent — the business record is
-  // the thing they check most. Everything admin-specific hangs off Home.
+  // Admin leads with Insights — how the Store is doing is the one view only
+  // they have. The Order log is a Home shortcut for them, like every other
+  // record list (see home/page.tsx's SHORTCUTS_BY_ROLE).
   admin: {
-    left: { href: "/orders", label: "Orders", icon: "receipt" },
+    left: { href: "/insights", label: "Insights", icon: "chart-column" },
     right: { href: "/settings", label: "Settings", icon: "settings" },
   },
   support_agent: {

@@ -49,6 +49,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       nextCursor={page.nextCursor}
       filters={filters}
       canCreate={canCreate}
+      isTab={user.role === "support_agent"}
       window={dateWindow}
     />
   );
