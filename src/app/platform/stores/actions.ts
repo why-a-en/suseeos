@@ -8,8 +8,12 @@ import { sendInvitationEmail } from "@/lib/email/send";
 import {
   cancelPlatformInvitation,
   createStore,
+  deletePlatformUser,
   deleteStore,
+  inviteStoreAdmin,
+  makeStoreAdmin,
   resendPlatformInvitation,
+  revokeStoreAccess,
   setStoreStatus,
 } from "@/services/platform";
 import { ServiceError } from "@/services/types";
@@ -171,5 +175,97 @@ export async function cancelStoreInvitationAction(
     throw error;
   }
   revalidatePath(`/platform/stores/${storeId}`);
+  return {};
+}
+
+/** On success, the address the new Admin's invitation was emailed to. */
+export type InviteAdminResult = PlatformActionResult & { invitedEmail?: string };
+
+/** Invites another Admin into an existing Store — the Invite Admin sheet on
+ *  the Store's detail page. Same deliverability gate and same
+ *  "row first, email second" shape as createStoreAction. */
+export async function inviteStoreAdminAction(
+  storeId: string,
+  _prev: InviteAdminResult | undefined,
+  formData: FormData,
+): Promise<InviteAdminResult> {
+  const platformUser = await requirePlatformUser();
+  const email = normalizeEmail(String(formData.get("email") ?? ""));
+
+  let invited: Awaited<ReturnType<typeof inviteStoreAdmin>>;
+  try {
+    await assertDeliverableEmail(email);
+    invited = await inviteStoreAdmin({ storeId, email, invitedById: platformUser.id });
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+
+  revalidatePath(`/platform/stores/${storeId}`);
+
+  try {
+    await sendInvitationEmail({
+      to: invited.email,
+      storeName: invited.storeName,
+      roleLabel: roleLabel("admin"),
+      token: invited.invitationId,
+    });
+  } catch {
+    return { error: "The invitation was recorded, but the email failed to send — resend it from Pending." };
+  }
+
+  return { invitedEmail: invited.email };
+}
+
+/** Promotes an existing member of a Store to Admin. */
+export async function makeStoreAdminAction(
+  storeId: string,
+  userId: string,
+): Promise<PlatformActionResult> {
+  await requirePlatformUser();
+  try {
+    await makeStoreAdmin({ storeId, userId });
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath(`/platform/stores/${storeId}`);
+  return {};
+}
+
+/** Removes one person from one Store; their account stays. */
+export async function revokeStoreAccessAction(
+  storeId: string,
+  userId: string,
+): Promise<PlatformActionResult> {
+  await requirePlatformUser();
+  try {
+    await revokeStoreAccess({ storeId, userId });
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath(`/platform/stores/${storeId}`);
+  revalidatePath("/platform/stores");
+  revalidatePath("/platform/users");
+  return {};
+}
+
+/** Deletes a person's account outright — every Store they belonged to
+ *  loses them. See deletePlatformUser for when that's refused. */
+export async function deletePlatformUserAction(
+  storeId: string,
+  userId: string,
+): Promise<PlatformActionResult> {
+  await requirePlatformUser();
+  try {
+    await deletePlatformUser(userId);
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath(`/platform/stores/${storeId}`);
+  revalidatePath("/platform/stores");
+  revalidatePath("/platform/users");
   return {};
 }
