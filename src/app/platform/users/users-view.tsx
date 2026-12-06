@@ -20,7 +20,7 @@ import {
 import { Icon } from "@/components/icon";
 import type { PlatformUserRow } from "@/services/platform";
 import type { AppRole } from "@/services/types";
-import { impersonateAction, resetOperatorPasswordAction } from "../actions";
+import { resetOperatorPasswordAction } from "../actions";
 
 const ROLE_LABELS = {
   admin: "Admin",
@@ -128,7 +128,6 @@ function UserSheet({
   onClose: () => void;
 }) {
   const [pending, startTransition] = useTransition();
-  const canImpersonate = user !== null && !user.isOperator && user.memberships.length > 0;
   const canResetOperator = user !== null && user.isOperator && user.id !== currentUserId;
 
   return (
@@ -171,52 +170,33 @@ function UserSheet({
                 )}
               </div>
             </SheetBody>
-            <SheetFooter>
-              {/* An operator row gets a completely different action than a
-                  tenant user's — impersonating a fellow operator makes no
-                  sense (they have no tenant footprint to step into), and a
-                  tenant user has no password for another operator to reset.
-                  Your own operator row gets neither: nothing here acts on
-                  yourself (docs/adr/0007-platform-admin-role.md). */}
-              {user.isOperator ? (
-                canResetOperator && (
-                  <Button
-                    full
-                    variant="secondary"
-                    icon="lock"
-                    disabled={pending}
-                    onClick={() =>
-                      startTransition(async () => {
-                        const result = await resetOperatorPasswordAction(user.id);
-                        if (result.error) {
-                          toast.error(result.error);
-                          return;
-                        }
-                        toast.success(`Password reset — emailed to ${result.emailedTo}.`);
-                        onClose();
-                      })
-                    }
-                  >
-                    {pending ? "Resetting…" : "Reset password"}
-                  </Button>
-                )
-              ) : (
+            {/* The only action here is resetting a *fellow* operator's
+                password. A tenant user's password is their Store Admin's
+                to reset, and your own operator row gets nothing: nothing
+                here acts on yourself (docs/adr/0007-platform-admin-role.md). */}
+            {canResetOperator && (
+              <SheetFooter>
                 <Button
                   full
                   variant="secondary"
-                  icon="user"
-                  disabled={!canImpersonate || pending}
+                  icon="lock"
+                  disabled={pending}
                   onClick={() =>
                     startTransition(async () => {
-                      const result = await impersonateAction(user.email);
-                      if (result?.error) toast.error(result.error);
+                      const result = await resetOperatorPasswordAction(user.id);
+                      if (result.error) {
+                        toast.error(result.error);
+                        return;
+                      }
+                      toast.success(`Password reset — emailed to ${result.emailedTo}.`);
+                      onClose();
                     })
                   }
                 >
-                  {canImpersonate ? "Impersonate" : "Can't impersonate"}
+                  {pending ? "Resetting…" : "Reset password"}
                 </Button>
-              )}
-            </SheetFooter>
+              </SheetFooter>
+            )}
           </>
         )}
       </SheetContent>

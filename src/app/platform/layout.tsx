@@ -8,9 +8,9 @@ import { Toaster } from "@/components/ui/sonner";
 // bounces a tenant user to `/`; a signed-out visitor to `/login`.
 //
 // A platform operator has no `members` row and never sees `/orders`,
-// `/settings`, etc. — to touch a client's data they impersonate (audited),
-// which swaps the session to the target user and drops them into the normal
-// tenant app with the banner. See ADR-0002 and src/lib/auth.
+// `/settings`, etc. — the console manages Stores and their users from the
+// outside and never acts inside a client's account. See ADR-0002 and
+// src/lib/auth.
 export default async function PlatformLayout({ children }: { children: ReactNode }) {
   const user = await requirePlatformUser();
   // Same forced-change gate (dashboard)/layout.tsx carries for tenant

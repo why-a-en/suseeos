@@ -2,7 +2,7 @@
 //
 // An operator is a `users` row + credential account with **NO tenant
 // membership**: no `members` row, no Organization, no tenant role. They live
-// only under /platform and reach a client's data by impersonating.
+// only under /platform and never act inside a client's account.
 //
 // Requires the *unpooled/owner* DATABASE_URL_UNPOOLED — the app's own
 // pooled connection (the `app_user` role) can write PLATFORM_ADMIN_ROLE

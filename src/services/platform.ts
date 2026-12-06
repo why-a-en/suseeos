@@ -433,6 +433,9 @@ async function checkStoreDeletable(
 
   // Not RLS-scoped — an audit trail, not tenant data (see its own comment
   // in db/schema.ts) — so a plain read is correct here, not an oversight.
+  // Impersonation itself is gone (ADR-0002 update, 2026-12-06), but its
+  // history isn't — and the FK from impersonation_events would block the
+  // delete regardless.
   const [{ n: impersonationCount }] = await db
     .select({ n: count() })
     .from(impersonationEvents)

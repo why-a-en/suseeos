@@ -258,7 +258,7 @@ Backs the session cookie.
 | `user_id` | `uuid` FK → `users.id` | `ON DELETE CASCADE` |
 | `token` | `text` UNIQUE | stored as issued. A downgrade from the hash-only column this replaced — accepted knowingly, see [better-auth-spike.md §2](./research/better-auth-spike.md) |
 | `active_organization_id` | `uuid` FK → `organizations.id` | **the tenancy seam — and, since ADR-0005 Phase 3, the active Store too.** `src/lib/tenancy.ts` reads this; switching Store re-stamps it |
-| `impersonated_by` | `uuid` FK → `users.id` | set while a platform admin acts as this user |
+| `impersonated_by` | `uuid` FK → `users.id` | admin-plugin column. Impersonation was removed (ADR-0002 update, 2026-12-06), so nothing sets it; a session that still carries it resolves to no user |
 | `ip_address`, `user_agent` | `text` | |
 | `expires_at` | `timestamptz` NOT NULL | |
 | `created_at`, `updated_at` | `timestamptz` | default `now()` |
@@ -276,6 +276,10 @@ Required by the plugins' schema; stays empty until an email-verification
 flow ships.
 
 ### `impersonation_events`
+**Historical, read-only.** Impersonation was removed (ADR-0002 update,
+2026-12-06), so nothing writes here any more; the rows are kept as the audit
+record they were, and `checkStoreDeletable` still refuses a Store that has any.
+
 Append-only audit of support impersonation. Not part of better-auth:
 `sessions.impersonated_by` is deleted along with the session, which is the
 wrong property for a record of one company's staff reading another
