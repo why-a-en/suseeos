@@ -59,6 +59,7 @@ export function OrdersView({
   nextCursor,
   filters,
   canCreate,
+  isTab,
   window: dateWindow,
 }: {
   /** The first page, rendered by the route. Later pages are appended below. */
@@ -68,6 +69,10 @@ export function OrdersView({
    *  "Load more" action so page 2 can't be filtered differently from page 1. */
   filters: OrdersFilters;
   canCreate: boolean;
+  /** A tab-bar destination for this role (Support Agent) leads with the
+   *  mark; everyone else reaches it from a Home shortcut and gets a back
+   *  button instead. */
+  isTab: boolean;
   window: DateWindow;
 }) {
   // `shallow: false` on both, which is the change that made search correct.
@@ -133,7 +138,8 @@ export function OrdersView({
       <ToastFromQuery param="placed" message="Order placed." />
       <ToastFromQuery param="draftDeleted" message="Draft deleted." />
       <TopBar
-        brand
+        brand={isTab}
+        backHref={isTab ? undefined : "/home"}
         title="Orders"
         right={
           canCreate ? <IconButton icon="plus" label="New order" href="/orders/new" variant="solid" /> : null
