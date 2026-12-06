@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ScrollBody } from "@/components/ui/screen";
@@ -22,7 +22,19 @@ import { addStaffAction, checkStaffEmailAction } from "../actions";
  *  invitation lands in the list's own Invited filter, which is a more
  *  durable confirmation than a screen you dismiss, so this routes back
  *  there with a toast instead. */
-export function AddStaffForm() {
+export function AddStaffForm({
+  onSent,
+  header,
+  footer,
+}: {
+  /** Replaces the default "back to the Staff list" — the /welcome flow stays
+   *  on its step so the Admin can invite several people in a row. The form
+   *  clears itself for the next address either way. */
+  onSent?: (email: string) => void;
+  /** Extra content inside the scroll area, above the form / below it. */
+  header?: ReactNode;
+  footer?: ReactNode;
+} = {}) {
   const router = useRouter();
   const [role, setRole] = useState<AppRole>("support_agent");
   const [error, setError] = useState<string | null>(null);
@@ -38,12 +50,18 @@ export function AddStaffForm() {
         return;
       }
       toast.success(`Invitation sent to ${result.invitedEmail}.`);
-      router.push("/admin/staff");
+      if (onSent) {
+        emailCheck.setValue("");
+        onSent(result.invitedEmail ?? "");
+      } else {
+        router.push("/admin/staff");
+      }
     });
   }
 
   return (
     <ScrollBody>
+      {header}
       <form action={handleSubmit}>
         <div className="grid gap-4 px-5 pt-4">
           <Field
@@ -81,6 +99,7 @@ export function AddStaffForm() {
           </p>
         </div>
       </form>
+      {footer}
     </ScrollBody>
   );
 }

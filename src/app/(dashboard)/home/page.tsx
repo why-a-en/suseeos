@@ -9,6 +9,8 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/icon";
+import { getStoreSetup, isSetupDismissed, type StoreSetup } from "@/lib/store-setup";
+import { SetupChecklist } from "./setup-checklist";
 
 interface Shortcut {
   href: string;
@@ -21,12 +23,14 @@ interface Shortcut {
 //
 // A role's own tab-bar destinations stay out of its shortcuts — repeating a
 // tab here is just the same place twice, one tap further away. That rules
-// out Settings for both roles, and Orders for Support Agents (see
-// (dashboard)/layout.tsx's NAV_BY_ROLE). Supplier still gets Orders, as
-// "History": it isn't a tab for them, and it's a different job from their
-// own Purchase Queue.
+// out Settings for every role, Orders for Support Agents and Insights for
+// Admins (see (dashboard)/layout.tsx's NAV_BY_ROLE). Supplier still gets
+// Orders, as "History": it isn't a tab for them, and it's a different job
+// from their own Purchase Queue. Admin gets it first — it was their tab
+// before Insights took the slot, and it's still what they open most.
 const SHORTCUTS_BY_ROLE: Record<AppRole, Shortcut[]> = {
   admin: [
+    { href: "/orders", label: "Orders", icon: "receipt" },
     { href: "/admin/staff", label: "Staff", icon: "user-plus" },
     { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
     { href: "/parcels", label: "Parcels", icon: "box" },
@@ -66,6 +70,8 @@ interface HomeData {
   draftPreview: { id: string; customerName: string; itemCount: number }[];
   purchaseTotal: number;
   purchasePreview: { productId: string; productName: string; totalQuantity: number; orderCount: number }[];
+  /** Admin only, and only while the card is still wanted — null hides it. */
+  setup: StoreSetup | null;
 }
 
 export default async function HomePage() {
@@ -90,8 +96,14 @@ export default async function HomePage() {
   // many rows render before "See all".
   const PREVIEW_CAP = 5;
 
-  const { ordersToday, draftTotal, draftPreview, purchaseTotal, purchasePreview } = await withCurrentOrganization(
-    async ({ organizationId, tx }): Promise<HomeData> => {
+  const wantsSetup = user.role === "admin" && !(await isSetupDismissed(user.organizationId));
+
+  const { ordersToday, draftTotal, draftPreview, purchaseTotal, purchasePreview, setup } = await withCurrentOrganization(
+    async (ctx): Promise<HomeData> => {
+      const { organizationId, tx } = ctx;
+      const progress = wantsSetup ? await getStoreSetup(ctx) : null;
+      const setup = progress && !(progress.hasStaff && progress.hasProducts) ? progress : null;
+
       const rows = await tx
         .select({ id: orders.id })
         .from(orders)
@@ -131,7 +143,7 @@ export default async function HomePage() {
       // the wizard that makes one, see (dashboard)/layout.tsx's canCreate
       // gate), so only they get the list below (and the count is 0, not
       // fetched, for anyone else).
-      if (!seesDrafts) return { ordersToday, draftTotal: 0, draftPreview: [], purchaseTotal, purchasePreview };
+      if (!seesDrafts) return { ordersToday, draftTotal: 0, draftPreview: [], purchaseTotal, purchasePreview, setup };
 
       const draftRows = await tx
         .select({ id: orders.id, customerName: customers.name })
@@ -152,6 +164,7 @@ export default async function HomePage() {
         draftPreview: draftRows.slice(0, PREVIEW_CAP).map((d) => ({ id: d.id, customerName: d.customerName, itemCount: itemCountById.get(d.id) ?? 0 })),
         purchaseTotal,
         purchasePreview,
+        setup,
       };
     },
   );
@@ -165,6 +178,8 @@ export default async function HomePage() {
             {greeting(now.getHours())}, {user.name.split(" ")[0]}
           </div>
         </div>
+
+        {setup ? <SetupChecklist setup={setup} /> : null}
 
         <div className="flex gap-3 px-5 pt-3">
           <StatTile value={ordersToday} label="Orders today" />

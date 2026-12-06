@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { listMemberships, logout, requireUser, setActiveOrganization, stopImpersonation } from "@/lib/auth";
+import { listMemberships, logout, requireUser, setActiveOrganization } from "@/lib/auth";
 
 export async function logoutAction() {
   await logout();
@@ -30,17 +30,4 @@ export async function switchOrganizationAction(organizationId: string) {
 
   revalidatePath("/", "layout");
   redirect("/");
-}
-
-/**
- * Ends an impersonated session and returns the operator to their own —
- * called from the ImpersonationBanner, which only ever renders inside a
- * (tenant) impersonated session. Starting impersonation lives on the
- * operator side (src/app/platform/impersonate).
- */
-export async function stopImpersonationAction() {
-  await stopImpersonation();
-
-  revalidatePath("/", "layout");
-  redirect("/platform");
 }

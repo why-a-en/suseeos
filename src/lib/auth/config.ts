@@ -40,15 +40,17 @@ const orgAdminRole = orgAccess.newRole({
 });
 const orgStaffRole = orgAccess.newRole({ organization: [], member: [], invitation: [] });
 
-// The admin plugin's own gate on *its* endpoints (impersonate, ban,
-// set-role, …) — same "not the real authorization" caveat as orgAccess
+// The admin plugin's own gate on *its* endpoints (ban, set-role, …) — same "not the real authorization" caveat as orgAccess
 // above; requirePlatformUser() + the allowlisted role is what actually
 // decides who reaches /platform. `platformAdminRole` carries the exact
 // permissions the plugin's built-in "admin" role would — just under a name
 // that can't be confused with a Store's own `members.role = "admin"`, a
-// completely different axis (docs/adr/0007-platform-admin-role.md).
+// completely different axis (docs/adr/0007-platform-admin-role.md) — minus
+// "impersonate": acting as a client's user was removed, and leaving the
+// permission would keep the plugin's own /admin/impersonate-user endpoint
+// open to operators with no audit row and no banner.
 const platformAdminRole = defaultAc.newRole({
-  user: ["create", "list", "set-role", "ban", "impersonate", "delete", "set-password", "set-email", "get", "update"],
+  user: ["create", "list", "set-role", "ban", "delete", "set-password", "set-email", "get", "update"],
   session: ["list", "revoke", "delete"],
 });
 

@@ -36,8 +36,9 @@ confused with **Platform Admin** below.
 
 **Platform Admin**: Us, operating the service. Creates Stores, invites their
 first Admins, and can read across every Store from the `/platform` console.
-Gated by an environment allowlist — no in-app role grants it, and no tenant
-Admin has any of it.
+Marked by `users.role = "platform_admin"`, which only a script run with
+direct database credentials can grant (ADR-0007) — no in-app action grants
+it, and no tenant Admin has any of it.
 _Avoid_: Superadmin, root, staff.
 
 **Support Agent**: The staff role that talks to real Customers,
