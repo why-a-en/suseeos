@@ -19,7 +19,7 @@ import { WelcomeFlow } from "./welcome-flow";
  */
 export default async function WelcomePage() {
   const user = await requireAdmin();
-  if (user.mustChangePassword && !user.impersonatedBy) redirect("/change-password");
+  if (user.mustChangePassword) redirect("/change-password");
 
   const { storeName, setup } = await withCurrentOrganization(async (ctx) => {
     const [org] = await ctx.tx
