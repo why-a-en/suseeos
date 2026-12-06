@@ -77,6 +77,29 @@
     -webkit-user-select: none;
     user-select: none;
   }
+
+  /*
+   * Browser autofill (picking a saved email) paints its own blue/yellow
+   * fill and text colour onto the <input>. In this kit the field shell's
+   * wrapper owns the fill and the bare <input> is transparent, so that
+   * paint showed up as a mismatched block inside the field. The UA rule
+   * can't be overridden outright, so the background change is parked
+   * behind a transition that never completes, and the text is put back
+   * on the field text colour (correct in both themes).
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--text-strong);
+    caret-color: var(--text-strong);
+    transition: background-color 600000s 0s, color 600000s 0s;
+  }
+
+  input:autofill {
+    background-color: transparent;
+  }
 }
 
 /*

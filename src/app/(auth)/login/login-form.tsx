@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { startTransition, useActionState, useRef, type FormEvent } from "react";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -28,9 +28,20 @@ export function LoginForm() {
     if (passwordRef.current) passwordRef.current.value = password;
   }
 
+  // React 19 resets a form's uncontrolled fields after an `action={…}`
+  // submission settles — including a failed one, which wiped what the user
+  // typed on a wrong password. Dispatching the action ourselves from
+  // onSubmit skips that auto-reset. `action` stays on the form so it still
+  // submits before hydration / without JS.
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => formAction(formData));
+  }
+
   return (
     <div className="grid gap-4">
-      <form action={formAction} className="grid gap-4">
+      <form action={formAction} onSubmit={handleSubmit} className="grid gap-4">
         <Field label="Email" required>
           <Input ref={emailRef} id="email" name="email" type="email" autoComplete="email" icon="at-sign" placeholder="you@example.com" />
         </Field>
