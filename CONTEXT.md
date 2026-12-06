@@ -119,5 +119,11 @@ _Avoid_: Pending orders, buyer view.
 Support Agent's dedicated view of Order Items in Purchased / Received /
 Packed status — what's arrived and needs packing — kept separate from the
 full Order log.
+Packed items can be narrowed to **Ready to send** — every open (not
+Cancelled or Completed) Order Item on the same Order is Packed — or
+**Waiting**, with a hint naming what the Order still waits on. Derived from
+the items, never stored (ADR-0009). Sending is per Order: **Send order**
+when it's ready; **Send what's here** (the rest ships later) or **Cancel the
+rest** when it's waiting.
 _Avoid_: Purchased orders view (fine in conversation; this is the
 canonical name going forward).
