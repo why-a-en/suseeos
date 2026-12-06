@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { toast } from "sonner";
 import { Screen, ScrollBody } from "@/components/ui/screen";
@@ -14,7 +14,10 @@ import {
   SheetContent,
   SheetHeader,
   SheetBody,
+  SheetFooter,
 } from "@/components/ui/sheet";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -28,6 +31,7 @@ import {
 import { Icon } from "@/components/icon";
 import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
+import { useEmailCheck } from "@/lib/use-email-check";
 import type { StoreDetail } from "@/services/platform";
 import {
   StoreMonogram,
@@ -39,8 +43,13 @@ import {
 } from "../../_components/store-bits";
 import {
   cancelStoreInvitationAction,
+  checkAdminEmailAction,
+  deletePlatformUserAction,
   deleteStoreAction,
+  inviteStoreAdminAction,
+  makeStoreAdminAction,
   resendStoreInvitationAction,
+  revokeStoreAccessAction,
   setStoreStatusAction,
 } from "../actions";
 
@@ -51,10 +60,13 @@ const ROLE_LABELS = {
 } as const;
 
 type PendingInvitation = StoreDetail["pendingInvitations"][number];
+type Member = StoreDetail["members"][number];
 
 export function StoreDetailView({ store }: { store: StoreDetail }) {
   const [pending, startTransition] = useTransition();
   const [selectedInvite, setSelectedInvite] = useState<PendingInvitation | null>(null);
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [invitingAdmin, setInvitingAdmin] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmSuspend, setConfirmSuspend] = useState(false);
   const suspended = store.status === "suspended";
@@ -120,7 +132,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         ) : (
           <div className="border-t border-line-hairline">
             {store.members.map((member) => (
-              <Row key={member.userId}>
+              <Row key={member.userId} onClick={() => setSelectedMember(member)}>
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-raised font-ui text-small-strong text-text-body">
                   {initials(member.name)}
                 </span>
@@ -133,11 +145,18 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
                 <div className="flex shrink-0 items-center gap-1.5">
                   {member.status === "suspended" && <SuspendedBadge />}
                   <Badge tone="quiet">{ROLE_LABELS[member.role]}</Badge>
+                  <Icon name="chevron-right" size={16} className="text-text-faint" />
                 </div>
               </Row>
             ))}
           </div>
         )}
+
+        <div className="px-5 pt-3">
+          <Button full variant="secondary" icon="plus" onClick={() => setInvitingAdmin(true)}>
+            Invite Admin
+          </Button>
+        </div>
 
         {/* Hidden entirely once nobody's waiting — almost always just the
             first Admin's, until it's accepted. */}
@@ -155,7 +174,12 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{invite.email}</span>
                     <span className="truncate font-ui text-small text-text-faint">
-                      {ROLE_LABELS[invite.role]} · {inviteExpiry(invite.expiresAt)}
+                      {ROLE_LABELS[invite.role]} ·{" "}
+                      {invite.expired ? (
+                        <span className="text-danger">expired {formatShortDate(invite.expiresAt)}</span>
+                      ) : (
+                        inviteExpiry(invite.expiresAt)
+                      )}
                     </span>
                   </div>
                   <Icon name="chevron-right" size={16} className="shrink-0 text-text-faint" />
@@ -223,6 +247,21 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         invite={selectedInvite}
         onClose={() => setSelectedInvite(null)}
       />
+      <MemberSheet
+        storeId={store.id}
+        storeName={store.name}
+        member={selectedMember}
+        onClose={() => setSelectedMember(null)}
+      />
+      <Sheet open={invitingAdmin} onOpenChange={setInvitingAdmin}>
+        {/* Fresh form (and fresh useActionState) on every open, so the last
+            send's confirmation never greets the next one. */}
+        <SheetContent>
+          {invitingAdmin && (
+            <InviteAdminForm storeId={store.id} storeName={store.name} onDone={() => setInvitingAdmin(false)} />
+          )}
+        </SheetContent>
+      </Sheet>
 
       <AlertDialog open={confirmSuspend} onOpenChange={setConfirmSuspend}>
         <AlertDialogContent>
@@ -320,9 +359,18 @@ function InviteSheet({
             <SheetHeader title={invite.email} eyebrow={`Invited as ${ROLE_LABELS[invite.role]}`} />
             <SheetBody className="grid gap-5">
               <p className="font-ui text-small text-text-faint">
-                Expires {formatDate(invite.expiresAt)} ({inviteExpiry(invite.expiresAt).replace("expires ", "")}).
-                Not yet accepted — nothing about this person exists
-                beyond this invitation.
+                {invite.expired ? (
+                  <>
+                    <span className="text-danger">Expired {formatDate(invite.expiresAt)}</span> without
+                    being accepted. Resend issues a fresh link, good for another 7 days.
+                  </>
+                ) : (
+                  <>
+                    Expires {formatDate(invite.expiresAt)} (
+                    {inviteExpiry(invite.expiresAt).replace("expires ", "")}). Not yet accepted — nothing
+                    about this person exists beyond this invitation.
+                  </>
+                )}
               </p>
               <div className="grid gap-3">
                 <Button full variant="secondary" icon="at-sign" disabled={pending} onClick={resend}>
@@ -337,5 +385,218 @@ function InviteSheet({
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** One member's levers, least to most destructive: promote to Admin,
+ *  revoke their access to this Store, delete their account entirely. The
+ *  last two each confirm first. The server refuses either when it would
+ *  leave a Store with no active Admin, and deletion when they have Orders,
+ *  Products or impersonation history on record. */
+function MemberSheet({
+  storeId,
+  storeName,
+  member,
+  onClose,
+}: {
+  storeId: string;
+  storeName: string;
+  member: Member | null;
+  onClose: () => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [confirm, setConfirm] = useState<"revoke" | "delete" | null>(null);
+
+  function run(
+    action: () => Promise<{ error?: string }>,
+    success: string,
+  ) {
+    setConfirm(null);
+    startTransition(async () => {
+      const result = await action();
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(success);
+      onClose();
+    });
+  }
+
+  return (
+    <>
+      <Sheet open={member !== null} onOpenChange={(open) => !open && onClose()}>
+        <SheetContent>
+          {member && (
+            <>
+              <SheetHeader title={member.name} eyebrow={ROLE_LABELS[member.role]} />
+              <SheetBody className="grid gap-5">
+                <p className="font-ui text-small text-text-faint">
+                  {member.email} · joined {formatDate(member.joinedAt)}
+                  {member.status === "suspended" && " · membership suspended"}
+                </p>
+                <div className="grid gap-3">
+                  {member.role !== "admin" && (
+                    <Button
+                      full
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() =>
+                        run(
+                          () => makeStoreAdminAction(storeId, member.userId),
+                          `${member.name} is now an Admin of ${storeName}.`,
+                        )
+                      }
+                    >
+                      Make Admin
+                    </Button>
+                  )}
+                  <Button full variant="danger" disabled={pending} onClick={() => setConfirm("revoke")}>
+                    Revoke access
+                  </Button>
+                  <Button full variant="danger" disabled={pending} onClick={() => setConfirm("delete")}>
+                    Delete user
+                  </Button>
+                </div>
+              </SheetBody>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog open={confirm === "revoke"} onOpenChange={(open) => !open && setConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke {member?.name}&rsquo;s access?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>
+              They&rsquo;re removed from {storeName} and signed out of it on their next request. Their
+              account, any other Stores, and everything they recorded here stay.
+            </AlertDialogDescription>
+          </AlertDialogBody>
+          <AlertDialogFooter className="grid gap-2">
+            <Button
+              full
+              variant="danger"
+              disabled={pending}
+              onClick={() =>
+                member &&
+                run(
+                  () => revokeStoreAccessAction(storeId, member.userId),
+                  `${member.name} no longer has access to ${storeName}.`,
+                )
+              }
+            >
+              Revoke access
+            </Button>
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirm === "delete"} onOpenChange={(open) => !open && setConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {member?.name}?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>
+              Their account ({member?.email}) is deleted — every Store they belong to loses them, and
+              they can&rsquo;t sign in again. This can&rsquo;t be undone. Only possible while they have
+              no Orders or Products on record; otherwise revoke their access instead.
+            </AlertDialogDescription>
+          </AlertDialogBody>
+          <AlertDialogFooter className="grid gap-2">
+            <Button
+              full
+              variant="danger"
+              disabled={pending}
+              onClick={() =>
+                member &&
+                run(() => deletePlatformUserAction(storeId, member.userId), `${member.email} deleted.`)
+              }
+            >
+              Delete user
+            </Button>
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function InviteAdminForm({
+  storeId,
+  storeName,
+  onDone,
+}: {
+  storeId: string;
+  storeName: string;
+  onDone: () => void;
+}) {
+  const [state, formAction, pending] = useActionState(
+    inviteStoreAdminAction.bind(null, storeId),
+    undefined,
+  );
+  const emailCheck = useEmailCheck(checkAdminEmailAction);
+
+  if (state?.invitedEmail) {
+    return (
+      <>
+        <SheetHeader title="Invitation sent" />
+        <SheetBody>
+          <p className="font-ui text-small text-text-body">
+            We&apos;ve invited <span className="font-medium">{state.invitedEmail}</span> to join{" "}
+            {storeName} as an Admin. The link is good for 7 days — it shows under Pending
+            invitations until they accept.
+          </p>
+        </SheetBody>
+        <SheetFooter>
+          <Button full onClick={onDone}>
+            Done
+          </Button>
+        </SheetFooter>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <SheetHeader title="Invite Admin" eyebrow={storeName} />
+      <form action={formAction}>
+        <SheetBody className="grid gap-4">
+          <Field
+            label="Email"
+            required
+            hint={
+              emailCheck.status === "checking"
+                ? "Checking…"
+                : "Someone already in this Store? Open them under Members and make them Admin."
+            }
+            error={emailCheck.status === "invalid" ? emailCheck.error : undefined}
+          >
+            <Input
+              name="email"
+              type="email"
+              autoComplete="off"
+              icon="at-sign"
+              placeholder="name@example.com"
+              value={emailCheck.value}
+              onChange={(e) => emailCheck.setValue(e.target.value)}
+              invalid={emailCheck.status === "invalid"}
+              className={cn(emailCheck.status === "checking" && "ds-working")}
+            />
+          </Field>
+          {state?.error && <p className="font-ui text-small text-danger">{state.error}</p>}
+        </SheetBody>
+        <SheetFooter>
+          <Button full type="submit" disabled={pending || emailCheck.status !== "valid"}>
+            {pending ? "Sending…" : "Send invitation"}
+          </Button>
+        </SheetFooter>
+      </form>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, gte, min } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, min, ne } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import {
   accounts,
@@ -105,8 +105,9 @@ export type StoreDetail = {
     status: "active" | "suspended";
     joinedAt: Date;
   }[];
-  /** Still-pending, not-yet-expired invitations — almost always just the
-   *  first Admin's, until it's accepted. See resendPlatformInvitation /
+  /** Still-pending invitations, expired ones included (flagged, so they
+   *  can be resent) — almost always just the first Admin's, until it's
+   *  accepted. See resendPlatformInvitation /
    *  cancelPlatformInvitation below for why this isn't the same
    *  listPendingInvitations() the tenant Staff screen uses. */
   pendingInvitations: {
@@ -114,6 +115,7 @@ export type StoreDetail = {
     email: string;
     role: AppRole;
     expiresAt: Date;
+    expired: boolean;
   }[];
   /** Whether deleteStore would accept this Store right now — no Customers,
    *  Products, Orders, or impersonation history. Gates the delete button;
@@ -156,11 +158,14 @@ export async function getStoreDetail(
     .where(eq(members.organizationId, storeId))
     .orderBy(members.createdAt);
 
+  // Expired ones too — still `pending`, just past expiresAt — so the
+  // operator can see who never accepted and resend (resendPlatformInvitation
+  // issues a fresh 7-day row either way).
   const now = new Date();
   const inviteRows = await db
     .select({ id: invitations.id, email: invitations.email, role: invitations.role, expiresAt: invitations.expiresAt })
     .from(invitations)
-    .where(and(eq(invitations.organizationId, storeId), eq(invitations.status, "pending"), gt(invitations.expiresAt, now)))
+    .where(and(eq(invitations.organizationId, storeId), eq(invitations.status, "pending")))
     .orderBy(desc(invitations.createdAt));
 
   const { canDelete, reason } = await checkStoreDeletable(storeId, org.name);
@@ -168,7 +173,11 @@ export async function getStoreDetail(
   return {
     ...org,
     members: rows.map((r) => ({ ...r, role: r.role as AppRole })),
-    pendingInvitations: inviteRows.map((r) => ({ ...r, role: (r.role ?? "admin") as AppRole })),
+    pendingInvitations: inviteRows.map((r) => ({
+      ...r,
+      role: (r.role ?? "admin") as AppRole,
+      expired: r.expiresAt <= now,
+    })),
     canDelete,
     deleteBlockedReason: canDelete ? null : (reason ?? null),
   };
@@ -589,4 +598,224 @@ export async function cancelPlatformInvitation(invitationId: string): Promise<vo
     .update(invitations)
     .set({ status: "cancelled" })
     .where(and(eq(invitations.id, invitationId), eq(invitations.status, "pending")));
+}
+
+export type StoreAdminInvitation = {
+  invitationId: string;
+  email: string;
+  storeName: string;
+};
+
+/**
+ * Invites another Admin into an existing Store from the operator console —
+ * the same direct `invitations` write `createStore` makes for the first one,
+ * for the same reason (a Platform Admin has no membership to run
+ * `auth.api.createInvitation` from).
+ *
+ * Refuses an address that's already a member of this Store: accepting would
+ * hit `finalizeAcceptance`'s `onConflictDoNothing` and quietly leave their
+ * existing role in place — `makeStoreAdmin` below is the path for them.
+ * Refuses a Platform Admin's address too: operators are never tenant users
+ * (ADR-0002/0007). Any still-pending invitation to the same address in this
+ * Store is cancelled and replaced, matching config.ts's
+ * `cancelPendingInvitationsOnReInvite` for tenant-issued invites.
+ */
+export async function inviteStoreAdmin(input: {
+  storeId: string;
+  email: string;
+  invitedById: string;
+}): Promise<StoreAdminInvitation> {
+  const email = input.email.trim().toLowerCase();
+  if (!isValidEmailSyntax(email)) throw new ServiceError("Enter a valid email.");
+
+  return db.transaction(async (tx) => {
+    const [org] = await tx
+      .select({ id: organizations.id, name: organizations.name })
+      .from(organizations)
+      .where(eq(organizations.id, input.storeId))
+      .limit(1);
+    if (!org) throw new ServiceError("That Store no longer exists.");
+
+    const [existing] = await tx
+      .select({ id: users.id, role: users.role })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+    if (existing) {
+      if (isPlatformAdmin(existing.role)) {
+        throw new ServiceError("That address belongs to a Platform Admin — operators can't join a Store.");
+      }
+      const [membership] = await tx
+        .select({ role: members.role })
+        .from(members)
+        .where(and(eq(members.organizationId, org.id), eq(members.userId, existing.id)))
+        .limit(1);
+      if (membership) {
+        throw new ServiceError(
+          membership.role === "admin"
+            ? `${email} is already an Admin of ${org.name}.`
+            : `${email} is already a member of ${org.name} — open them under Members and make them Admin instead.`,
+        );
+      }
+    }
+
+    await tx
+      .update(invitations)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(invitations.organizationId, org.id),
+          eq(invitations.email, email),
+          eq(invitations.status, "pending"),
+        ),
+      );
+
+    const [invitation] = await tx
+      .insert(invitations)
+      .values({
+        organizationId: org.id,
+        email,
+        role: "admin",
+        inviterId: input.invitedById,
+        expiresAt: new Date(Date.now() + INVITATION_EXPIRES_IN_MS),
+      })
+      .returning({ id: invitations.id });
+
+    return { invitationId: invitation.id, email, storeName: org.name };
+  });
+}
+
+/**
+ * Promotes an existing member of a Store to Admin from the operator console
+ * — the counterpart to `inviteStoreAdmin` for someone already inside. Only
+ * ever raises a role: demoting stays with the Store's own Admins
+ * (services/staff.ts's `changeStaffRole`, which guards the last Admin).
+ */
+export async function makeStoreAdmin(input: { storeId: string; userId: string }): Promise<void> {
+  const [membership] = await db
+    .select({ id: members.id, role: members.role })
+    .from(members)
+    .where(and(eq(members.organizationId, input.storeId), eq(members.userId, input.userId)))
+    .limit(1);
+  if (!membership) throw new ServiceError("That person is no longer a member of this Store.");
+  if (membership.role === "admin") throw new ServiceError("They're already an Admin.");
+
+  await db.update(members).set({ role: "admin" }).where(eq(members.id, membership.id));
+}
+
+/** Throws if removing `userId` would leave `storeId` with no active Admin —
+ *  a Store nobody can run from the inside. Pending Admin invitations don't
+ *  count: they may never be accepted. */
+async function assertNotLastStoreAdmin(
+  tx: Pick<typeof db, "select">,
+  storeId: string,
+  userId: string,
+  storeName: string,
+): Promise<void> {
+  const [{ n }] = await tx
+    .select({ n: count() })
+    .from(members)
+    .where(
+      and(
+        eq(members.organizationId, storeId),
+        eq(members.role, "admin"),
+        eq(members.status, "active"),
+        ne(members.userId, userId),
+      ),
+    );
+  if (n === 0) {
+    throw new ServiceError(
+      `They're the only active Admin of ${storeName}. Invite or promote another Admin first.`,
+    );
+  }
+}
+
+/**
+ * Revokes one person's access to one Store from the operator console —
+ * deletes their `members` row, which IS the grant (ADR-0005 Phase 3), so
+ * their next request there resolves to no session. Their account and any
+ * other Store memberships are untouched, and so is everything they created
+ * here (orders/products keep `created_by`).
+ */
+export async function revokeStoreAccess(input: { storeId: string; userId: string }): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ id: members.id, role: members.role, storeName: organizations.name })
+      .from(members)
+      .innerJoin(organizations, eq(organizations.id, members.organizationId))
+      .where(and(eq(members.organizationId, input.storeId), eq(members.userId, input.userId)))
+      .limit(1);
+    if (!row) throw new ServiceError("That person is no longer a member of this Store.");
+    if (row.role === "admin") {
+      await assertNotLastStoreAdmin(tx, input.storeId, input.userId, row.storeName);
+    }
+
+    await tx.delete(members).where(eq(members.id, row.id));
+    await tx
+      .update(sessions)
+      .set({ activeOrganizationId: null })
+      .where(and(eq(sessions.userId, input.userId), eq(sessions.activeOrganizationId, input.storeId)));
+  });
+}
+
+/**
+ * Deletes a person's account outright — every membership, session and
+ * login goes with it (those FKs cascade). Like `deleteStore`, only while
+ * nothing of record points at them: `orders`/`products.created_by` and
+ * `impersonation_events` reference `users` with no `onDelete`, deliberately
+ * — history isn't rewritten to forget who did it. Anyone with that on
+ * record gets `revokeStoreAccess` instead.
+ *
+ * Refuses a Platform Admin (operators are managed by
+ * scripts/grant-platform-admin.mts, never in-app — ADR-0007) and anyone
+ * who's the last active Admin of any Store they belong to.
+ */
+export async function deletePlatformUser(userId: string): Promise<{ email: string }> {
+  const [target] = await db
+    .select({ id: users.id, email: users.email, role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!target) throw new ServiceError("That person no longer exists.");
+  if (isPlatformAdmin(target.role)) throw new ServiceError("Platform Admins can't be deleted here.");
+
+  const memberships = await db
+    .select({ storeId: members.organizationId, role: members.role, storeName: organizations.name })
+    .from(members)
+    .innerJoin(organizations, eq(organizations.id, members.organizationId))
+    .where(eq(members.userId, userId));
+
+  for (const m of memberships) {
+    if (m.role === "admin") await assertNotLastStoreAdmin(db, m.storeId, userId, m.storeName);
+
+    // RLS-scoped tables — counted inside each Store's own scope, the same
+    // way checkStoreDeletable does.
+    const created = await withOrganizationScope(m.storeId, async (tx) => {
+      const [{ n: orderCount }] = await tx
+        .select({ n: count() })
+        .from(orders)
+        .where(and(eq(orders.organizationId, m.storeId), eq(orders.createdBy, userId)));
+      const [{ n: productCount }] = await tx
+        .select({ n: count() })
+        .from(products)
+        .where(and(eq(products.organizationId, m.storeId), eq(products.createdBy, userId)));
+      return orderCount + productCount;
+    });
+    if (created > 0) {
+      throw new ServiceError(
+        `They have Orders or Products on record in ${m.storeName} — revoke their access instead of deleting them.`,
+      );
+    }
+  }
+
+  const [{ n: impersonationCount }] = await db
+    .select({ n: count() })
+    .from(impersonationEvents)
+    .where(eq(impersonationEvents.targetUserId, userId));
+  if (impersonationCount > 0) {
+    throw new ServiceError("They have impersonation history on record — revoke their access instead of deleting them.");
+  }
+
+  await db.delete(users).where(eq(users.id, userId));
+  return { email: target.email };
 }

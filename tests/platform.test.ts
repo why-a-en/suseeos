@@ -1,14 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
-import { accounts, customers, invitations, organizations, users } from "@/db/schema";
+import { accounts, customers, invitations, members, organizations, users } from "@/db/schema";
 import {
   cancelPlatformInvitation,
   createStore,
+  deletePlatformUser,
   deleteStore,
   getStoreDetail,
+  inviteStoreAdmin,
+  makeStoreAdmin,
   resendPlatformInvitation,
   resetOperatorPassword,
+  revokeStoreAccess,
 } from "@/services/platform";
 import { ServiceError } from "@/services/types";
 import { auth } from "@/lib/auth/config";
@@ -248,5 +252,183 @@ describe("resetOperatorPassword", () => {
     await expect(resetOperatorPassword("00000000-0000-0000-0000-000000000000")).rejects.toThrow(
       ServiceError,
     );
+  });
+});
+
+// Adding / removing people from a Store from the operator console.
+describe("Store membership from the console", () => {
+  const userIds: string[] = [];
+
+  afterAll(async () => {
+    if (userIds.length > 0) await db.delete(users).where(inArray(users.id, userIds));
+  });
+
+  async function person(label: string, role?: string) {
+    const [u] = await db
+      .insert(users)
+      .values({ name: `${TAG} ${label}`, email: `${TAG}-${label}@platform.test`, role })
+      .returning({ id: users.id, email: users.email });
+    userIds.push(u.id);
+    return u;
+  }
+
+  async function join(storeId: string, userId: string, role: "admin" | "support_agent") {
+    await db.insert(members).values({ organizationId: storeId, userId, role });
+  }
+
+  async function roleIn(storeId: string, userId: string) {
+    const [m] = await db
+      .select({ role: members.role })
+      .from(members)
+      .where(and(eq(members.organizationId, storeId), eq(members.userId, userId)));
+    return m?.role ?? null;
+  }
+
+  describe("inviteStoreAdmin", () => {
+    it("writes a pending Admin invitation", async () => {
+      const store = await freshStore("invite-admin");
+      const invited = await inviteStoreAdmin({
+        storeId: store.storeId,
+        email: `  ${TAG}-second-admin@PLATFORM.test `,
+        invitedById: operatorId,
+      });
+      expect(invited.email).toBe(`${TAG}-second-admin@platform.test`);
+
+      const detail = await getStoreDetail(store.storeId);
+      expect(detail!.pendingInvitations.find((i) => i.id === invited.invitationId)).toMatchObject({
+        role: "admin",
+        expired: false,
+      });
+    });
+
+    it("replaces an earlier pending invitation to the same address", async () => {
+      const store = await freshStore("invite-admin-again");
+      const email = `${TAG}-twice@platform.test`;
+      const first = await inviteStoreAdmin({ storeId: store.storeId, email, invitedById: operatorId });
+      const second = await inviteStoreAdmin({ storeId: store.storeId, email, invitedById: operatorId });
+
+      const [old] = await db.select().from(invitations).where(eq(invitations.id, first.invitationId));
+      expect(old.status).toBe("cancelled");
+      const detail = await getStoreDetail(store.storeId);
+      expect(detail!.pendingInvitations.filter((i) => i.email === email).map((i) => i.id)).toEqual([
+        second.invitationId,
+      ]);
+    });
+
+    it("refuses someone already in the Store", async () => {
+      const store = await freshStore("invite-member");
+      const u = await person("invite-member-agent");
+      await join(store.storeId, u.id, "support_agent");
+      await expect(
+        inviteStoreAdmin({ storeId: store.storeId, email: u.email, invitedById: operatorId }),
+      ).rejects.toThrow(/already a member/);
+    });
+
+    it("refuses a Platform Admin's address", async () => {
+      const store = await freshStore("invite-operator");
+      const op = await person("invite-operator-op", PLATFORM_ADMIN_ROLE);
+      await expect(
+        inviteStoreAdmin({ storeId: store.storeId, email: op.email, invitedById: operatorId }),
+      ).rejects.toThrow(ServiceError);
+    });
+  });
+
+  describe("expired invitations", () => {
+    it("still lists them, flagged expired, and they can be resent", async () => {
+      const store = await freshStore("expired");
+      await db
+        .update(invitations)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(invitations.id, store.invitationId));
+
+      const before = await getStoreDetail(store.storeId);
+      expect(before!.pendingInvitations).toEqual([
+        expect.objectContaining({ id: store.invitationId, expired: true }),
+      ]);
+
+      const resent = await resendPlatformInvitation(store.invitationId, operatorId);
+      const after = await getStoreDetail(store.storeId);
+      expect(after!.pendingInvitations).toEqual([
+        expect.objectContaining({ id: resent.invitationId, expired: false }),
+      ]);
+    });
+  });
+
+  describe("makeStoreAdmin", () => {
+    it("promotes a member to Admin", async () => {
+      const store = await freshStore("promote");
+      const u = await person("promote-agent");
+      await join(store.storeId, u.id, "support_agent");
+      await makeStoreAdmin({ storeId: store.storeId, userId: u.id });
+      expect(await roleIn(store.storeId, u.id)).toBe("admin");
+    });
+
+    it("refuses someone who isn't a member", async () => {
+      const store = await freshStore("promote-stranger");
+      const u = await person("promote-stranger");
+      await expect(makeStoreAdmin({ storeId: store.storeId, userId: u.id })).rejects.toThrow(ServiceError);
+    });
+  });
+
+  describe("revokeStoreAccess", () => {
+    it("removes the membership but keeps the account", async () => {
+      const store = await freshStore("revoke");
+      const admin = await person("revoke-admin");
+      const agent = await person("revoke-agent");
+      await join(store.storeId, admin.id, "admin");
+      await join(store.storeId, agent.id, "support_agent");
+
+      await revokeStoreAccess({ storeId: store.storeId, userId: agent.id });
+      expect(await roleIn(store.storeId, agent.id)).toBeNull();
+      const [still] = await db.select({ id: users.id }).from(users).where(eq(users.id, agent.id));
+      expect(still).toBeDefined();
+    });
+
+    it("refuses to remove the last active Admin", async () => {
+      const store = await freshStore("revoke-last");
+      const admin = await person("revoke-last-admin");
+      await join(store.storeId, admin.id, "admin");
+      await expect(revokeStoreAccess({ storeId: store.storeId, userId: admin.id })).rejects.toThrow(
+        /only active Admin/,
+      );
+      expect(await roleIn(store.storeId, admin.id)).toBe("admin");
+    });
+
+    it("allows removing an Admin once another exists", async () => {
+      const store = await freshStore("revoke-second");
+      const a = await person("revoke-second-a");
+      const b = await person("revoke-second-b");
+      await join(store.storeId, a.id, "admin");
+      await join(store.storeId, b.id, "admin");
+      await revokeStoreAccess({ storeId: store.storeId, userId: a.id });
+      expect(await roleIn(store.storeId, a.id)).toBeNull();
+    });
+  });
+
+  describe("deletePlatformUser", () => {
+    it("deletes a user with nothing on record, memberships with them", async () => {
+      const store = await freshStore("delete-user");
+      const admin = await person("delete-user-admin");
+      const agent = await person("delete-user-agent");
+      await join(store.storeId, admin.id, "admin");
+      await join(store.storeId, agent.id, "support_agent");
+
+      await deletePlatformUser(agent.id);
+      const [gone] = await db.select({ id: users.id }).from(users).where(eq(users.id, agent.id));
+      expect(gone).toBeUndefined();
+      expect(await roleIn(store.storeId, agent.id)).toBeNull();
+    });
+
+    it("refuses a Store's last active Admin", async () => {
+      const store = await freshStore("delete-last-admin");
+      const admin = await person("delete-last-admin");
+      await join(store.storeId, admin.id, "admin");
+      await expect(deletePlatformUser(admin.id)).rejects.toThrow(/only active Admin/);
+    });
+
+    it("refuses a Platform Admin", async () => {
+      const op = await person("delete-operator", PLATFORM_ADMIN_ROLE);
+      await expect(deletePlatformUser(op.id)).rejects.toThrow(ServiceError);
+    });
   });
 });
