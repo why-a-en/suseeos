@@ -28,7 +28,14 @@ export function proxy(request: NextRequest) {
   // (docs/adr/0006-transactional-email.md). Gating it here the same way as
   // every other route would bounce them to /login before the page — the one
   // place that actually reads ?token= — ever renders, silently dropping it.
-  const isPublicRoute = pathname.startsWith("/login") || pathname.startsWith("/invite/accept");
+  // The password-reset pair is public for the same reason: the person on
+  // them is there precisely because they can't sign in
+  // (docs/adr/0008-self-service-password-reset.md).
+  const isPublicRoute =
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/invite/accept") ||
+    pathname.startsWith("/forgot-password") ||
+    pathname.startsWith("/reset-password");
 
   if (!hasSessionCookie && !isPublicRoute) {
     const loginUrl = new URL("/login", request.url);

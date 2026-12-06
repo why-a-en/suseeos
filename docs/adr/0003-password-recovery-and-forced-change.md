@@ -18,6 +18,11 @@ status: accepted
 > never reached: a Platform Admin has no Admin above them to reset a
 > forgotten password, only a *fellow* operator, the same "someone other than
 > the person losing access" requirement this ADR already established.
+>
+> **§3 superseded by [ADR-0008](./0008-self-service-password-reset.md).**
+> The "no email channel" premise below stopped holding once ADR-0006 added
+> one; there is now a self-service reset by emailed one-time link. The Admin
+> reset remains as the fallback.
 
 Staff accounts are created by their Organization's Admin, who sets the
 password and passes it on directly — there is no invitation email, and

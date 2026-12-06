@@ -1,9 +1,9 @@
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
-import { accounts, invitations, members, organizations, users } from "@/db/schema";
+import { accounts, invitations, members, organizations, users, verifications } from "@/db/schema";
 import { auth } from "./config";
 import { hashPassword } from "./hash";
 import { isPlatformAdmin } from "./platform-admins";
@@ -300,6 +300,71 @@ export async function login(email: string, password: string): Promise<LoginResul
     // wrong — don't leak which one it was.
     return { ok: false, error: "Invalid email or password." };
   }
+}
+
+/**
+ * The public "forgot password" request (docs/adr/0008-self-service-password-reset.md).
+ * Returns nothing on purpose: the caller shows the same "check your email"
+ * whether or not the address has an account, so there is nothing here it
+ * could branch on. better-auth does the account lookup (with dummy work on
+ * a miss, to even out timing); config.ts's sendResetPassword does the
+ * cooldown and the after-the-response send.
+ *
+ * `email` must already be a syntactically valid address — better-auth
+ * rejects anything else, and that rejection is swallowed with the rest.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  try {
+    await auth.api.requestPasswordReset({ body: { email } });
+  } catch (error) {
+    console.error("[password-reset] request failed", error);
+  }
+}
+
+/** Whether a reset link's token can still be used — lets /reset-password
+ *  say "this link has expired" up front instead of after they've typed a
+ *  new password twice. resetPasswordWithToken re-checks it regardless. */
+export async function isPasswordResetTokenUsable(token: string): Promise<boolean> {
+  if (!token) return false;
+  const [row] = await db
+    .select({ id: verifications.id })
+    .from(verifications)
+    .where(and(eq(verifications.identifier, `reset-password:${token}`), gt(verifications.expiresAt, new Date())))
+    .limit(1);
+  return Boolean(row);
+}
+
+export type ResetPasswordResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Sets a new password from a reset link's token. Single-use: better-auth
+ * consumes the token as it checks it. On success every session the account
+ * has is revoked (config.ts, revokeSessionsOnPasswordReset) and
+ * must_change_password is cleared (onPasswordReset).
+ *
+ * Also signs *this browser* out, whoever it was signed in as: revoking the
+ * rows doesn't reach a session cookie whose 5-minute cache (config.ts's
+ * cookieCache) still vouches for it, and /login bounces anyone it thinks is
+ * signed in — which would strand them away from the screen they're being
+ * sent to.
+ */
+export async function resetPasswordWithToken(
+  token: string,
+  newPassword: string,
+  reqHeaders?: Headers,
+): Promise<ResetPasswordResult> {
+  try {
+    await auth.api.resetPassword({ body: { token, newPassword } });
+  } catch {
+    return { ok: false, error: "This reset link has expired or was already used. Ask for a new one." };
+  }
+
+  try {
+    await auth.api.signOut({ headers: await resolveHeaders(reqHeaders) });
+  } catch {
+    // Nobody was signed in here — the usual case, and nothing to undo.
+  }
+  return { ok: true };
 }
 
 export async function logout(): Promise<void> {
