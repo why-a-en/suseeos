@@ -9,9 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { operatorLogoutAction } from "./actions";
 
-// The operator home. A glance at the whole platform, then the two jobs that
-// live here: provisioning client Stores, and stepping into one to
-// help (impersonation).
+// The operator home. A glance at the whole platform, then the jobs that
+// live here: provisioning client Stores and looking after their users.
 export default async function PlatformHome() {
   const user = await requirePlatformUser();
   const m = await platformMetrics();
@@ -48,11 +47,6 @@ export default async function PlatformHome() {
         <Row href="/platform/users">
           <Icon name="users" size={18} className="shrink-0 text-text-faint" />
           <span className="flex-1">Users</span>
-          <Icon name="chevron-right" size={16} className="shrink-0 text-text-faint" />
-        </Row>
-        <Row href="/platform/impersonate">
-          <Icon name="user" size={18} className="shrink-0 text-text-faint" />
-          <span className="flex-1">Impersonate a user</span>
           <Icon name="chevron-right" size={16} className="shrink-0 text-text-faint" />
         </Row>
 

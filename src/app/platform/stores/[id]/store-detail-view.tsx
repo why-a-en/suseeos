@@ -13,7 +13,6 @@ import {
   SheetContent,
   SheetHeader,
   SheetBody,
-  SheetFooter,
 } from "@/components/ui/sheet";
 import {
   AlertDialog,
@@ -27,7 +26,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Icon } from "@/components/icon";
 import type { StoreDetail } from "@/services/platform";
-import { impersonateAction } from "../../actions";
 import {
   cancelStoreInvitationAction,
   deleteStoreAction,
@@ -49,12 +47,10 @@ function formatDate(date: Date): string {
   });
 }
 
-type Member = StoreDetail["members"][number];
 type PendingInvitation = StoreDetail["pendingInvitations"][number];
 
 export function StoreDetailView({ store }: { store: StoreDetail }) {
   const [pending, startTransition] = useTransition();
-  const [selected, setSelected] = useState<Member | null>(null);
   const [selectedInvite, setSelectedInvite] = useState<PendingInvitation | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -125,10 +121,12 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
 
         <SectionHeader right={`${store.members.length}`}>Members</SectionHeader>
         {store.members.map((member) => (
-          <Row key={member.userId} onClick={() => setSelected(member)}>
+          <Row key={member.userId}>
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate">{member.name}</span>
-              <span className="truncate font-ui text-small text-text-faint">{member.email}</span>
+              <span className="truncate font-ui text-small text-text-faint">
+                {member.email} · joined {formatDate(member.joinedAt)}
+              </span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {member.status === "suspended" && (
@@ -137,7 +135,6 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
               <span className="font-ui text-small text-text-faint">
                 {ROLE_LABELS[member.role]}
               </span>
-              <Icon name="chevron-right" size={16} className="text-text-faint" />
             </div>
           </Row>
         ))}
@@ -160,11 +157,6 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         )}
       </ScrollBody>
 
-      <MemberSheet
-        member={selected}
-        storeSuspended={store.status === "suspended"}
-        onClose={() => setSelected(null)}
-      />
       <InviteSheet
         storeId={store.id}
         invite={selectedInvite}
@@ -190,57 +182,6 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         </AlertDialogContent>
       </AlertDialog>
     </Screen>
-  );
-}
-
-function MemberSheet({
-  member,
-  storeSuspended,
-  onClose,
-}: {
-  member: Member | null;
-  storeSuspended: boolean;
-  onClose: () => void;
-}) {
-  const [pending, startTransition] = useTransition();
-
-  return (
-    <Sheet open={member !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent>
-        {member && (
-          <>
-            <SheetHeader title={member.name} />
-            <SheetBody className="grid gap-3">
-              <p className="font-ui text-small text-text-faint">{member.email}</p>
-              <p className="font-ui text-small text-text-body">
-                {ROLE_LABELS[member.role]}
-                {member.status === "suspended" && " · membership suspended"} · joined{" "}
-                {formatDate(member.joinedAt)}
-              </p>
-            </SheetBody>
-            <SheetFooter>
-              {/* Can't impersonate into a suspended Store — its members
-                  resolve to no session, so the impersonated view would just
-                  be the login screen. Restore it first. */}
-              <Button
-                full
-                variant="secondary"
-                icon="user"
-                disabled={pending || storeSuspended}
-                onClick={() =>
-                  startTransition(async () => {
-                    const result = await impersonateAction(member.email);
-                    if (result?.error) toast.error(result.error);
-                  })
-                }
-              >
-                {storeSuspended ? "Can't impersonate — Store suspended" : "Impersonate"}
-              </Button>
-            </SheetFooter>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
   );
 }
 

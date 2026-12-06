@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
-import { accounts, impersonationEvents, invitations, members, organizations, users } from "@/db/schema";
+import { accounts, invitations, members, organizations, users } from "@/db/schema";
 import { auth } from "./config";
 import { hashPassword } from "./hash";
 import { isPlatformAdmin } from "./platform-admins";
@@ -26,8 +26,8 @@ export { isPlatformAdmin, PLATFORM_ADMIN_ROLE } from "./platform-admins";
 // - users.role = PLATFORM_ADMIN_ROLE — *platform* operators. Us. A platform
 //   operator has NO tenant footprint (no `members` row, no Organization) and
 //   lives only under `/platform`; `resolveSession()` returns a `SessionUser`
-//   XOR a `PlatformUser`, never both. They reach a client's data by
-//   impersonating.
+//   XOR a `PlatformUser`, never both. They never act inside a client's
+//   account — the console manages Stores and users from the outside.
 //
 // A tenant user can never become a platform operator through anything this
 // app exposes: nothing in its own server actions ever writes users.role to
@@ -47,8 +47,6 @@ export type SessionUser = {
    *  user. Also the active Store — ADR-0005 Phase 3 collapsed the two. */
   organizationId: string;
   role: AppRole;
-  /** Set while a platform admin is acting as this user. */
-  impersonatedBy: string | null;
   /** True until they replace a password someone else chose for them. */
   mustChangePassword: boolean;
 };
@@ -56,8 +54,8 @@ export type SessionUser = {
 /**
  * A signed-in **platform operator** — us, the people who run SuSeeOS. A
  * platform operator has NO tenant footprint: no `members` row, no
- * Organization, no tenant role. They live only under `/platform`, and reach
- * a client's data by impersonating (audited). `users.role = PLATFORM_ADMIN_
+ * Organization, no tenant role. They live only under `/platform` and never
+ * act inside a client's account. `users.role = PLATFORM_ADMIN_
  * ROLE` is the single source of truth, so there is no in-app path to
  * becoming one and a database compromise can't grant it on its own — see
  * ./platform-admins.ts.
@@ -94,12 +92,13 @@ async function resolveSession(): Promise<ResolvedSession> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
 
-  const impersonatedBy = session.session.impersonatedBy ?? null;
+  // Impersonation was removed. A session the admin plugin still flags as
+  // impersonated (one started before the removal) would otherwise resolve as
+  // the *target* tenant user with no banner and no way back — so it resolves
+  // to nobody instead, and the operator signs in again as themselves.
+  if (session.session.impersonatedBy) return null;
 
-  // A platform operator who is NOT impersonating is a platform session —
-  // full stop, no tenant lookup. While impersonating, `session.user` is the
-  // *target* tenant user, so that falls through to the tenant path below and
-  // resolves as a normal (banner-flagged) tenant session.
+  // A platform operator is a platform session — full stop, no tenant lookup.
   //
   // `session.user.role` rides along with the session lookup at zero extra
   // cost — the admin plugin registers it, so it's in the same cached
@@ -107,7 +106,7 @@ async function resolveSession(): Promise<ResolvedSession> {
   // isn't part of that payload (it's ours, not the plugin's), so it costs
   // one lightweight query — but only on this, the rare operator path, never
   // on the tenant path every other request takes.
-  if (isPlatformAdmin(session.user.role) && !impersonatedBy) {
+  if (isPlatformAdmin(session.user.role)) {
     const [row] = await db
       .select({ mustChangePassword: users.mustChangePassword })
       .from(users)
@@ -161,7 +160,6 @@ async function resolveSession(): Promise<ResolvedSession> {
       email: session.user.email,
       organizationId,
       role: row.role as AppRole,
-      impersonatedBy,
       mustChangePassword: row.mustChangePassword,
     },
   };
@@ -248,20 +246,12 @@ export async function requireAdmin(): Promise<SessionUser> {
  * because they think another person knows it gains nothing if that person's
  * session stays alive. Clearing `must_change_password` is what releases them
  * from the forced-change redirect.
- *
- * Refused while impersonating — a platform admin acting as someone else must
- * not be able to set that person's password and lock them out. (Structurally
- * only reachable on the tenant side: an impersonated session always resolves
- * `kind: "tenant"` — see resolveSession() above.)
  */
 export async function changeOwnPassword(
   currentPassword: string,
   newPassword: string,
 ): Promise<{ ok: true; kind: "tenant" | "platform" } | { ok: false; error: string }> {
   const session = await requireAnySession();
-  if (session.kind === "tenant" && session.user.impersonatedBy) {
-    return { ok: false, error: "You can't change a password while impersonating." };
-  }
 
   try {
     await auth.api.changePassword({
@@ -576,81 +566,6 @@ export async function listPendingInvitations(reqHeaders?: Headers): Promise<Pend
  *  only) is defence in depth. */
 export async function cancelOrganizationInvitation(invitationId: string, reqHeaders?: Headers): Promise<void> {
   await auth.api.cancelInvitation({ body: { invitationId }, headers: await resolveHeaders(reqHeaders) });
-}
-
-// --- Support impersonation ------------------------------------------------
-//
-// Platform admins can act as a tenant's user to debug their data. Two things
-// are added on top of what the admin plugin gives us, both required by
-// ADR-0002: an append-only audit row that outlives the impersonated session,
-// and a banner (see ImpersonationBanner) so nobody mistakes a client's
-// account for their own.
-
-
-/**
- * Starts acting as `email`'s user. Writes the audit row *after* the session
- * swap succeeds, so a failed impersonation doesn't leave a phantom record.
- */
-export async function startImpersonation(email: string): Promise<void> {
-  const actor = await requirePlatformUser();
-
-  const [target] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (!target) throw new Error(`No user with email ${email}.`);
-  if (target.id === actor.id) throw new Error("You are already yourself.");
-
-  await auth.api.impersonateUser({
-    body: { userId: target.id },
-    headers: await headers(),
-  });
-
-  const [membership] = await db
-    .select({ organizationId: members.organizationId })
-    .from(members)
-    .where(eq(members.userId, target.id))
-    .orderBy(members.createdAt)
-    .limit(1);
-
-  await db.insert(impersonationEvents).values({
-    adminUserId: actor.id,
-    targetUserId: target.id,
-    organizationId: membership?.organizationId ?? null,
-  });
-}
-
-/**
- * Returns the admin to their own session and closes the audit row.
- *
- * The row is closed before the session swap, because afterwards there is no
- * longer anything on the request identifying who was impersonating whom —
- * `sessions.impersonated_by` disappears with the session.
- */
-export async function stopImpersonation(): Promise<void> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const adminUserId = session?.session.impersonatedBy;
-
-  if (session && adminUserId) {
-    const [open] = await db
-      .select({ id: impersonationEvents.id })
-      .from(impersonationEvents)
-      .where(
-        and(
-          eq(impersonationEvents.adminUserId, adminUserId),
-          eq(impersonationEvents.targetUserId, session.user.id),
-          isNull(impersonationEvents.endedAt),
-        ),
-      )
-      .orderBy(desc(impersonationEvents.startedAt))
-      .limit(1);
-
-    if (open) {
-      await db
-        .update(impersonationEvents)
-        .set({ endedAt: new Date() })
-        .where(eq(impersonationEvents.id, open.id));
-    }
-  }
-
-  await auth.api.stopImpersonating({ headers: await headers() });
 }
 
 // Display labels. A Record keyed on AppRole, not a ternary: adding a role
