@@ -18,6 +18,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CustomerRow } from "@/components/ui/customer-row";
 import { ProductRow } from "@/components/ui/product-row";
+import { Thumb } from "@/components/ui/thumb";
+import { ImageViewer } from "@/components/ui/image-viewer";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Sheet, SheetContent, SheetHeader, SheetBody, SheetFooter } from "@/components/ui/sheet";
 import { ErrorDialog } from "@/components/ui/error-dialog";
@@ -55,6 +57,8 @@ export interface WizardProduct {
   name: string;
   price: string | null;
   sourceUrl: string | null;
+  /** Public URLs in display order; the first is the row thumbnail. */
+  images: string[];
   modifierGroups: WizardModifierGroup[];
 }
 
@@ -311,6 +315,9 @@ export function NewOrderWizard({
   // footer, so the catalog keeps the whole screen no matter how long the
   // order gets.
   const [orderPanelOpen, setOrderPanelOpen] = useState(false);
+  // Which of the expanded product's photos is open full-screen; null = none.
+  // Always the `picking` product's — only the open picker shows the strip.
+  const [viewingImage, setViewingImage] = useState<number | null>(null);
   const [confirmDeleteDraft, setConfirmDeleteDraft] = useState(false);
   // Where a blocked navigation was trying to go — non-null means the
   // "leave without saving?" dialog is open. "" stands for "just close the
@@ -470,6 +477,7 @@ export function NewOrderWizard({
   // product again closes it; tapping a different one swaps which is open,
   // since configuring two at once isn't a real use case.
   function togglePicker(product: WizardProduct) {
+    setViewingImage(null);
     if (picking?.id === product.id) {
       setPicking(null);
       return;
@@ -911,12 +919,32 @@ export function NewOrderWizard({
                 <ProductRow
                   name={p.name}
                   meta={formatPrice(p.price)}
+                  image={p.images[0]}
                   sourceUrl={p.sourceUrl}
                   onClick={() => togglePicker(p)}
                   right={<Icon name={expanded ? "chevron-up" : "chevron-down"} size={16} color="var(--color-text-faint)" />}
                 />
                 {expanded ? (
                   <div className="grid gap-3 border-b border-line-hairline bg-surface-sunken px-5 py-3">
+                    {p.images.length ? (
+                      // Every photo, not just the row's thumbnail — tap one to
+                      // see it full-screen and confirm it's the right item
+                      // before adding it. Scrolls sideways past the fourth.
+                      <ul className="-mx-5 flex list-none gap-2 overflow-x-auto px-5 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {p.images.map((src, i) => (
+                          <li key={`${src}-${i}`} className="shrink-0">
+                            <button
+                              type="button"
+                              aria-label={`View photo ${i + 1} of ${p.images.length}`}
+                              onClick={() => setViewingImage(i)}
+                              className="block rounded-sm transition-transform duration-fast ease-standard outline-none active:scale-95 focus-visible:shadow-[var(--focus-ring)]"
+                            >
+                              <Thumb src={src} size={64} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                     {p.modifierGroups.map((group) => (
                       <Field key={group.id} label={group.name} required group>
                         <OptionChips
@@ -1115,6 +1143,12 @@ export function NewOrderWizard({
         </AlertDialogContent>
       </AlertDialog>
 
+      <ImageViewer
+        images={picking?.images ?? []}
+        index={viewingImage}
+        onIndexChange={setViewingImage}
+        title={picking ? `${picking.name} photos` : "Photos"}
+      />
       <Sheet open={orderPanelOpen} onOpenChange={setOrderPanelOpen}>
         <SheetContent>
           <SheetHeader title="Order" />

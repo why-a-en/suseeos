@@ -252,6 +252,7 @@ export async function createProductInlineAction(formData: FormData): Promise<{
   name: string;
   price: string;
   sourceUrl: string | null;
+  images: string[];
   modifierGroups: { id: string; name: string; options: { id: string; value: string }[] }[];
 }> {
   const name = String(formData.get("name") ?? "").trim();
@@ -284,7 +285,7 @@ export async function createProductInlineAction(formData: FormData): Promise<{
 
     const modifierGroups = await insertModifierBlocks(tx, organizationId, row.id, modifierBlocks);
 
-    return { ...row, price: row.price ?? price, modifierGroups };
+    return { ...row, price: row.price ?? price, images: imageUrls, modifierGroups };
   });
 
   revalidatePath("/products");
