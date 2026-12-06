@@ -1,13 +1,17 @@
 "use client";
 
-import { useQueryState } from "nuqs";
+import { useTransition } from "react";
+import { debounce, useQueryState } from "nuqs";
 import { Screen, Toolbar, ScrollBody } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
+import { SearchField } from "@/components/ui/search-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { OrderItemRow } from "@/components/ui/order-item-row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { type OrderItemStatus } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
 
 export type ParcelStage = "purchased" | "received" | "packed";
 
@@ -35,32 +39,84 @@ const HEADING: Record<ParcelStage | "all", string> = {
   packed: "Packed, to send",
 };
 
+const STAGE_EMPTY: Record<ParcelStage | "all", string> = {
+  all: "No items in any stage",
+  purchased: "Nothing out for purchase",
+  received: "Nothing has arrived waiting to be packed",
+  packed: "Nothing packed waiting to be sent",
+};
+
 function display(status: ParcelStage): OrderItemStatus {
   return (status.charAt(0).toUpperCase() + status.slice(1)) as OrderItemStatus;
 }
 
 /** The parcel queue. Tapping a row opens /parcels/<id> rather than a Sheet
  *  over the list — an order row opens a page, so a parcel row does too, and
- *  the advance/cancel actions live there with it. */
-export function ParcelsView({ items, status: initialStatus }: { items: ParcelItem[]; status: ParcelStage | "all" }) {
-  // shallow: false — a segment change needs the Server Component to re-query
-  // with the new status filter, not just update the URL client-side.
+ *  the advance/cancel actions live there with it.
+ *
+ *  The toolbar is the Order log's on purpose — customer search with the date
+ *  trigger beside it, stage segments under — so staff who use both screens
+ *  learn one set of controls. All three filters are server filters
+ *  (`shallow: false`): the URL is the query, see (list)/page.tsx. */
+export function ParcelsView({
+  items,
+  status: initialStatus,
+  window: dateWindow,
+}: {
+  items: ParcelItem[];
+  status: ParcelStage | "all";
+  window: DateWindow;
+}) {
+  // One transition for every filter, so the list fades while any of them is
+  // waiting on the server — otherwise the previous result sits there looking
+  // like a confident answer to the new question.
+  const [isFiltering, startFiltering] = useTransition();
   const [status, setStatus] = useQueryState<ParcelStage | "all">("status", {
     defaultValue: "all",
     parse: (v): ParcelStage | "all" => (["purchased", "received", "packed"].includes(v) ? (v as ParcelStage) : "all"),
     serialize: (v) => (v === "all" ? "" : v),
     shallow: false,
+    startTransition: startFiltering,
+  });
+  // Debounced: each keystroke is a server round-trip, so the URL is only
+  // written once typing pauses. The input itself stays responsive.
+  const [q, setQ] = useQueryState("q", {
+    defaultValue: "",
+    shallow: false,
+    limitUrlUpdates: debounce(350),
+    startTransition: startFiltering,
   });
   const active = status ?? initialStatus;
+
+  const rangeLabel = dateWindowSentence(dateWindow);
+  const narrowed = q.trim() !== "" || rangeLabel !== "";
+  const emptyBody = `${q.trim() ? `No parcels for that customer` : STAGE_EMPTY[active]}${
+    q.trim() && active !== "all" ? ` in ${SEGMENTS.find((s) => s.value === active)?.label}` : ""
+  }${rangeLabel ? ` ordered ${rangeLabel}` : ""}.`;
 
   return (
     <Screen>
       <TopBar backHref="/home" title="Parcels" eyebrow="customer service" />
-      <Toolbar>
+      <Toolbar className="pb-2">
+        <SearchField
+          value={q}
+          onChange={(e) => setQ(e.target.value || null)}
+          onClear={() => setQ(null)}
+          placeholder="Customer name or phone"
+          trailing={<DateRangeFilter window={dateWindow} />}
+        />
+      </Toolbar>
+      <Toolbar className="pt-0">
         <SegmentedControl options={SEGMENTS} value={active} onChange={(v) => setStatus(v === "all" ? null : v)} />
       </Toolbar>
-      <ScrollBody>
-        <SectionHeader right={`${items.length} items`}>{HEADING[active]}</SectionHeader>
+      <ScrollBody
+        className={
+          isFiltering
+            ? "opacity-55 transition-opacity duration-fast ease-standard"
+            : "transition-opacity duration-fast ease-standard"
+        }
+      >
+        <SectionHeader right={`${items.length} ${items.length === 1 ? "item" : "items"}`}>{HEADING[active]}</SectionHeader>
         {items.length ? (
           items.map((item) => (
             <OrderItemRow
@@ -74,11 +130,7 @@ export function ParcelsView({ items, status: initialStatus }: { items: ParcelIte
             />
           ))
         ) : (
-          <EmptyState
-            icon="box"
-            title="Nothing here."
-            body={active === "received" ? "Nothing has arrived waiting to be packed." : "No items in this stage."}
-          />
+          <EmptyState icon="box" title={narrowed ? "No match." : "Nothing here."} body={emptyBody} />
         )}
       </ScrollBody>
     </Screen>
