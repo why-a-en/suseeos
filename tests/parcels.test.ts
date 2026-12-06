@@ -15,7 +15,7 @@ let userId: string;
 let customerId: string;
 let productId: string;
 
-type Status = "pending" | "purchased" | "received" | "packed" | "completed" | "cancelled";
+type Status = "to_buy" | "purchased" | "received" | "packed" | "sent" | "cancelled";
 
 function asOrg<T>(org: string, fn: (ctx: ServiceContext) => Promise<T>) {
   return withOrganizationScope(org, (tx) => fn({ organizationId: org, userId, tx }));
@@ -107,27 +107,27 @@ const sib = (status: Sibling["status"], extra: Partial<Sibling> = {}): Sibling =
 
 describe("readinessOf", () => {
   it("is ready when every open item is packed, ignoring cancelled and completed ones", () => {
-    const r = readinessOf([sib("packed"), sib("cancelled"), sib("completed"), sib("packed")]);
+    const r = readinessOf([sib("packed"), sib("cancelled"), sib("sent"), sib("packed")]);
     expect(r).toMatchObject({ ready: true, packed: 2, open: 2 });
     expect(readinessHint(r)).toBe("Order ready · 2 of 2 packed");
   });
 
   it("is waiting while anything open isn't packed, and names it", () => {
-    const r = readinessOf([sib("packed"), sib("pending", { short: true }), sib("received")]);
+    const r = readinessOf([sib("packed"), sib("to_buy", { short: true }), sib("received")]);
     expect(r).toMatchObject({ ready: false, packed: 1, open: 3 });
     expect(readinessHint(r)).toBe("Waiting · 1 of 3 packed · Earbuds +1");
   });
 
   it("is not ready with nothing open", () => {
-    expect(readinessOf([sib("completed")]).ready).toBe(false);
+    expect(readinessOf([sib("sent")]).ready).toBe(false);
   });
 });
 
 describe("loadSiblings", () => {
   it("returns every item of the order, whatever its status", async () => {
-    const { orderId } = await orderWith(["packed", "pending", "cancelled"]);
+    const { orderId } = await orderWith(["packed", "to_buy", "cancelled"]);
     const siblings = await asOrg(orgId, (ctx) => loadSiblings(ctx, [orderId]));
-    expect(siblings.get(orderId)!.map((s) => s.status).sort()).toEqual(["cancelled", "packed", "pending"]);
+    expect(siblings.get(orderId)!.map((s) => s.status).sort()).toEqual(["cancelled", "packed", "to_buy"]);
   });
 });
 
@@ -136,7 +136,7 @@ describe("sendPackedItems", () => {
     const { orderId } = await orderWith(["packed", "packed", "purchased"]);
     const sent = await asOrg(orgId, (ctx) => sendPackedItems(ctx, { orderId }));
     expect(sent).toBe(2);
-    expect((await statusesOf(orderId)).map((r) => r.status)).toEqual(["completed", "completed", "purchased"]);
+    expect((await statusesOf(orderId)).map((r) => r.status)).toEqual(["sent", "sent", "purchased"]);
   });
 
   it("refuses when nothing is packed", async () => {
@@ -153,11 +153,11 @@ describe("sendPackedItems", () => {
 
 describe("cancelRest", () => {
   it("cancels everything not packed yet, so the order becomes ready", async () => {
-    const { orderId } = await orderWith(["packed", "pending", "purchased", "received", "completed"]);
+    const { orderId } = await orderWith(["packed", "to_buy", "purchased", "received", "sent"]);
     const cancelled = await asOrg(orgId, (ctx) => cancelRest(ctx, { orderId }));
     expect(cancelled).toBe(3);
     const rows = await statusesOf(orderId);
-    expect(rows.map((r) => r.status)).toEqual(["packed", "cancelled", "cancelled", "cancelled", "completed"]);
+    expect(rows.map((r) => r.status)).toEqual(["packed", "cancelled", "cancelled", "cancelled", "sent"]);
     expect(rows[1].reason).toBe(CANCEL_REST_REASON);
 
     const siblings = await asOrg(orgId, (ctx) => loadSiblings(ctx, [orderId]));

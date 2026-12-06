@@ -1,5 +1,6 @@
 "use client";
 
+import { itemStatusLabel } from "@/lib/item-status";
 import { useTransition } from "react";
 import { debounce, useQueryState } from "nuqs";
 import { Screen, Toolbar, ScrollBody } from "@/components/ui/screen";
@@ -10,7 +11,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { OrderItemRow } from "@/components/ui/order-item-row";
 import { SectionHeader } from "@/components/ui/section-header";
-import { type OrderItemStatus } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
 
@@ -63,9 +63,6 @@ const STAGE_EMPTY: Record<ParcelStage | "all", string> = {
   packed: "Nothing packed waiting to be sent",
 };
 
-function display(status: ParcelStage): OrderItemStatus {
-  return (status.charAt(0).toUpperCase() + status.slice(1)) as OrderItemStatus;
-}
 
 /** The parcel queue. Tapping a row opens /parcels/<id> rather than a Sheet
  *  over the list — an order row opens a page, so a parcel row does too, and
@@ -187,7 +184,7 @@ export function ParcelsView({
               product={item.productName}
               selection={item.selection}
               qty={item.quantity}
-              status={display(item.status)}
+              status={itemStatusLabel(item.status)}
               customer={item.customerName}
               note={item.hint ?? undefined}
               href={`/parcels/${item.id}`}

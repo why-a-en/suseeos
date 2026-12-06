@@ -62,7 +62,7 @@ export async function loadPurchaseGroups(
     .where(
       and(
         eq(orderItems.organizationId, organizationId),
-        eq(orderItems.status, "pending"),
+        eq(orderItems.status, "to_buy"),
         ...(productId ? [eq(orderItems.productId, productId)] : []),
         ...(dateWindow.from ? [gte(orderItems.createdAt, dateWindow.from)] : []),
         ...(dateWindow.to ? [lte(orderItems.createdAt, dateWindow.to)] : []),

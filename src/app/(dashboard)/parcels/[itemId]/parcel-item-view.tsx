@@ -1,5 +1,6 @@
 "use client";
 
+import { itemStatusLabel } from "@/lib/item-status";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -39,9 +40,6 @@ const NEXT: Record<Exclude<ParcelStage, "packed">, { status: OrderItemStatus; ac
 
 const PARCEL_STAGES: readonly SiblingStatus[] = ["purchased", "received", "packed"];
 
-function display(status: SiblingStatus): OrderItemStatus {
-  return (status.charAt(0).toUpperCase() + status.slice(1)) as OrderItemStatus;
-}
 
 /**
  * One parcel item — was a Sheet over the Parcels list.
@@ -148,7 +146,7 @@ export function ParcelItemView({ item }: { item: ParcelItemDetail }) {
       <TopBar title={item.productName} eyebrow="Parcel" backHref="/parcels" />
       <ScrollBody>
         <div className="px-5 pt-3 pb-1">
-          <Badge status={display(item.status)} size="md" />
+          <Badge status={itemStatusLabel(item.status)} size="md" />
         </div>
 
         <SectionHeader>Item</SectionHeader>
@@ -180,8 +178,8 @@ export function ParcelItemView({ item }: { item: ParcelItemDetail }) {
                   key={s.id}
                   product={s.id === item.id ? `${s.productName} (this item)` : s.productName}
                   qty={s.quantity}
-                  status={display(s.status)}
-                  note={s.status === "pending" && s.short ? "Short, still to buy" : undefined}
+                  status={itemStatusLabel(s.status)}
+                  note={s.status === "to_buy" && s.short ? "Short, still to buy" : undefined}
                   href={linkable ? `/parcels/${s.id}` : undefined}
                 />
               );

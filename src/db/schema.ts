@@ -26,12 +26,15 @@ export const memberStatusEnum = pgEnum("member_status", ["active", "suspended"])
 export const productStatusEnum = pgEnum("product_status", ["active", "archived"]);
 // See docs/adr/0001-order-item-lifecycle-and-packing.md for why this has
 // five stages, not three, and why cancelled is reachable from all of them.
+// `to_buy` and `sent` were `pending` and `completed` until ADR-0010: those
+// two words now belong to the Order's own (derived) status, and an item's
+// lifecycle uses its own vocabulary so the two never read alike.
 export const orderItemStatusEnum = pgEnum("order_item_status", [
-  "pending",
+  "to_buy",
   "purchased",
   "received",
   "packed",
-  "completed",
+  "sent",
   "cancelled",
 ]);
 
@@ -50,6 +53,9 @@ export const CANT_SOURCE_REASON = "Supplier couldn't source it";
 // unfinished items of an Order so its packed items could be sent. Same
 // fixed-string rule as CANT_SOURCE_REASON above.
 export const CANCEL_REST_REASON = "Cancelled so the rest of the order could be sent";
+
+// Set by the Order page's "Cancel order" on every item still in progress.
+export const CANCEL_ORDER_REASON = "Order cancelled";
 
 // RLS defense-in-depth (docs/DATA_MODEL.md §5): every tenant-scoped table
 // gets this same policy. withCheck is intentionally omitted — Postgres
@@ -506,7 +512,7 @@ export const orderItems = pgTable(
       .notNull()
       .references(() => products.id),
     quantity: integer("quantity").notNull().default(1),
-    status: orderItemStatusEnum("status").notNull().default("pending"),
+    status: orderItemStatusEnum("status").notNull().default("to_buy"),
     // Set on the pending remainder when a Supplier could only buy part of
     // this line's quantity: the original row keeps the bought quantity and
     // moves to Purchased, and a new row with the rest stays Pending and
@@ -519,7 +525,7 @@ export const orderItems = pgTable(
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),
     receivedAt: timestamp("received_at", { withTimezone: true }),
     packedAt: timestamp("packed_at", { withTimezone: true }),
-    completedAt: timestamp("completed_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

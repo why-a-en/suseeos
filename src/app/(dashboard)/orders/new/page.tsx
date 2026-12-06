@@ -119,7 +119,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       })
       .from(orderItems)
       .innerJoin(products, eq(products.id, orderItems.productId))
-      .where(and(eq(orderItems.orderId, order.id), eq(orderItems.status, "pending")));
+      .where(and(eq(orderItems.orderId, order.id), eq(orderItems.status, "to_buy")));
 
     const itemIds = itemRows.map((r) => r.id);
     const selectionRows =

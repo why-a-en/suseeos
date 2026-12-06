@@ -8,7 +8,7 @@ export function OrderItemRow({
   image,
   selection = [],
   qty = 1,
-  status = "Pending",
+  status = "To buy",
   customer,
   note,
   href,

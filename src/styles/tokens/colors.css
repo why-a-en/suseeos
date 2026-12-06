@@ -69,9 +69,9 @@
      which is what makes a row of chips readable as progress at 10px. Every -ink
      clears 4.5:1 on its own -bg. Do not add a hue to this block: a seventh state
      is a new density, not a new colour. */
-  --status-pending-ink:     oklch(0.690 0.006 90);
-  --status-pending-bg:      transparent;
-  --status-pending-line:    oklch(0.360 0.006 75);
+  --status-to-buy-ink:     oklch(0.690 0.006 90);
+  --status-to-buy-bg:      transparent;
+  --status-to-buy-line:    oklch(0.360 0.006 75);
   --status-purchased-ink:   oklch(0.965 0.004 90);
   --status-purchased-bg:    oklch(0.345 0.005 75);
   --status-purchased-line:  transparent;
@@ -81,9 +81,9 @@
   --status-packed-ink:      oklch(0.190 0.004 75);
   --status-packed-bg:       oklch(0.640 0.006 80);
   --status-packed-line:     transparent;
-  --status-completed-ink:   oklch(0.190 0.004 75);
-  --status-completed-bg:    oklch(0.965 0.004 90);
-  --status-completed-line:  transparent;
+  --status-sent-ink:   oklch(0.190 0.004 75);
+  --status-sent-bg:    oklch(0.965 0.004 90);
+  --status-sent-line:  transparent;
   --status-cancelled-ink:   oklch(0.965 0.004 90);
   --status-cancelled-bg:    oklch(0.345 0.005 75);
   --status-cancelled-line:  oklch(0.640 0.006 80);
@@ -158,9 +158,9 @@
   /* The same ramp, mirrored: dark climbs toward white, light descends toward
      black, and both end in an inverted solid for Completed. Cancelled again
      reuses the Purchased fill and is marked by the hatch. */
-  --status-pending-ink:     oklch(0.500 0.006 90);
-  --status-pending-bg:      transparent;
-  --status-pending-line:    oklch(0.870 0.005 100);
+  --status-to-buy-ink:     oklch(0.500 0.006 90);
+  --status-to-buy-bg:      transparent;
+  --status-to-buy-line:    oklch(0.870 0.005 100);
   --status-purchased-ink:   oklch(0.215 0.006 80);
   --status-purchased-bg:    oklch(0.820 0.005 100);
   --status-purchased-line:  transparent;
@@ -170,9 +170,9 @@
   --status-packed-ink:      oklch(0.982 0.003 100);
   --status-packed-bg:       oklch(0.480 0.006 85);
   --status-packed-line:     transparent;
-  --status-completed-ink:   oklch(0.982 0.003 100);
-  --status-completed-bg:    oklch(0.215 0.006 80);
-  --status-completed-line:  transparent;
+  --status-sent-ink:   oklch(0.982 0.003 100);
+  --status-sent-bg:    oklch(0.215 0.006 80);
+  --status-sent-line:  transparent;
   --status-cancelled-ink:   oklch(0.215 0.006 80);
   --status-cancelled-bg:    oklch(0.820 0.005 100);
   --status-cancelled-line:  oklch(0.480 0.006 85);

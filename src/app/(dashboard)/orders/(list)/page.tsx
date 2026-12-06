@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { parseOrderStatus } from "@/lib/order-status";
 import { resolveDateWindow } from "@/lib/date-range";
 import { fetchOrdersPage, type OrdersFilters } from "../query";
 import { OrdersView } from "../orders-view";
@@ -38,7 +39,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     to: dateWindow.to?.toISOString() ?? null,
     q: params.q ?? "",
     // Placed is the default — see DEFAULT_STATUS in orders-view.tsx.
-    status: params.status === "draft" ? "draft" : "placed",
+    status: parseOrderStatus(params.status),
   };
 
   const page = await fetchOrdersPage(filters, null);
