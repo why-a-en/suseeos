@@ -73,6 +73,12 @@ export function AcceptView({
             Sign in
           </Button>
         </Link>
+        <Link
+          href={`/forgot-password?email=${encodeURIComponent(email)}`}
+          className="ds-nav-link block text-center font-ui text-small text-text-muted"
+        >
+          Forgot your password?
+        </Link>
       </div>
     );
   }

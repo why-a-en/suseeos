@@ -106,8 +106,9 @@ export function StaffMemberView({ member }: { member: StaffMemberDetail }) {
 
         <SectionHeader>Actions</SectionHeader>
         <div className="grid gap-2 px-5 pt-1 pb-8">
-          {/* The recovery path, in place of self-service "forgot password" —
-              see docs/adr/0003-password-recovery-and-forced-change.md */}
+          {/* The fallback recovery path, for someone who can't use the
+              self-service "forgot password" link either (lost the inbox) —
+              docs/adr/0003 and docs/adr/0008-self-service-password-reset.md */}
           <Button full variant="secondary" disabled={pending} onClick={resetPassword}>
             Reset password
           </Button>

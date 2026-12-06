@@ -3,11 +3,13 @@ import { render } from "react-email";
 import { appBaseURL, isProductionDeployment } from "@/lib/app-url";
 import { CredentialsEmail } from "./templates/credentials";
 import { InvitationEmail } from "./templates/invitation";
+import { PasswordResetEmail } from "./templates/password-reset";
 import { LOGO_CID, LOGO_LOCKUP_LIGHT_PNG_BASE64 } from "./templates/logo";
 
 // Outbound transactional mail, via Resend (docs/adr/0006-transactional-email.md).
-// Two messages: an invitation link for someone joining a Store, and (only on
-// an Admin-initiated reset) a generated temporary password. Keep this module
+// Three messages: an invitation link for someone joining a Store, a
+// self-service "forgot password" link (ADR-0008), and (only on an
+// Admin-initiated reset) a generated temporary password. Keep this module
 // the single place that talks to Resend; the markup itself lives in
 // src/lib/email/templates/ as React Email components — this file only
 // renders one and hands the result to Resend.
@@ -118,6 +120,40 @@ export async function sendInvitationEmail(input: {
     from: FROM,
     to: [to],
     subject: subject(`Join ${storeName} on SuSeeOS`),
+    text,
+    html,
+    attachments: [LOGO_ATTACHMENT],
+  });
+
+  if (error) {
+    throw new Error(`Resend refused the message: ${error.name} — ${error.message}`);
+  }
+}
+
+/**
+ * The self-service "forgot password" link (docs/adr/0008-self-service-password-reset.md).
+ * `url` is built by the caller (src/lib/auth/config.ts) from the one-time
+ * token, pointing at our own /reset-password page — never better-auth's
+ * own callback route, which this app doesn't mount.
+ *
+ * Throws on failure like the others. The caller runs this *after* the
+ * response has gone out, so a failure here is logged, never shown — the
+ * person asking always sees the same "check your email", account or not.
+ */
+export async function sendPasswordResetEmail(input: {
+  to: string;
+  name: string;
+  url: string;
+  expiresIn: string;
+}): Promise<void> {
+  const { to, name, url, expiresIn } = input;
+
+  const { html, text } = await renderParts(PasswordResetEmail({ name, url, expiresIn }));
+
+  const { error } = await resend().emails.send({
+    from: FROM,
+    to: [to],
+    subject: subject("Reset your SuSeeOS password"),
     text,
     html,
     attachments: [LOGO_ATTACHMENT],

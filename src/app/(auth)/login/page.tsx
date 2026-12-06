@@ -1,14 +1,22 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signedInHome } from "@/lib/auth";
 import { Logo } from "@/components/ui/logo";
 import { LoginForm } from "./login-form";
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reset?: string }>;
+}) {
   // Real validation (resolveSession), not cookie presence — see src/proxy.ts
   // for why that distinction is what stops this from looping. A signed-in
   // operator lands on /platform, a tenant on /.
   const home = await signedInHome();
   if (home) redirect(home);
+
+  // Set by /reset-password after a successful reset.
+  const { reset } = await searchParams;
 
   return (
     <main className="ds-grain-surface flex min-h-full flex-1 items-center justify-center bg-surface-page p-4">
@@ -17,7 +25,18 @@ export default async function LoginPage() {
           <Logo size={32} wordmark />
           <p className="font-ui text-small text-text-muted">Order and product coordination.</p>
         </div>
+        {reset === "1" && (
+          <p className="font-ui text-small text-text-body">
+            Password updated. Sign in with your new password.
+          </p>
+        )}
         <LoginForm />
+        <Link
+          href="/forgot-password"
+          className="ds-nav-link block text-center font-ui text-small text-text-muted"
+        >
+          Forgot password?
+        </Link>
       </div>
     </main>
   );

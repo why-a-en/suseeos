@@ -14,6 +14,7 @@ loadEnv({ path: ".env.local" });
 vi.mock("@/lib/email/send", () => ({
   sendInvitationEmail: vi.fn(async () => {}),
   sendCredentialsEmail: vi.fn(async () => {}),
+  sendPasswordResetEmail: vi.fn(async () => {}),
 }));
 
 // src/lib/email/address.ts's isKnownToBounce() makes its own raw fetch() to
