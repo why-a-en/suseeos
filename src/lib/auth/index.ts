@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, desc, eq, isNull } from "drizzle-orm";
@@ -89,8 +90,17 @@ export type ResolvedSession =
  * waiting for the session cookie cache to expire (ADR-0002 decision 3). The
  * cookie cache still spares us the session and user lookups; what remains is
  * one indexed query on `members`.
+ *
+ * Wrapped in React's `cache()` so a single render resolves it once: a page
+ * calls requireUser() and then withCurrentOrganization() calls it again,
+ * and without this each navigation paid for the session + membership
+ * lookup twice before the first query of its own. Still once per request,
+ * never across requests, so the "takes effect on the next request"
+ * guarantee above is unchanged. Outside a render (Server Actions) `cache()`
+ * is a pass-through, so an action that changes the session and then reads
+ * it back still sees the new value.
  */
-async function resolveSession(): Promise<ResolvedSession> {
+const resolveSession = cache(async (): Promise<ResolvedSession> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
 
@@ -165,7 +175,7 @@ async function resolveSession(): Promise<ResolvedSession> {
       mustChangePassword: row.mustChangePassword,
     },
   };
-}
+});
 
 /**
  * The signed-in tenant user, or null. Null also for a signed-in platform

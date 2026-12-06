@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { resolveDateWindow } from "@/lib/date-range";
-import { fetchOrdersPage, type OrdersFilters } from "./query";
-import { OrdersView } from "./orders-view";
+import { fetchOrdersPage, type OrdersFilters } from "../query";
+import { OrdersView } from "../orders-view";
 
 // The full Order log (docs/PRD.md §6.2) — separate from the Supplier's
 // Purchase Queue and Parcels, which each look at order_items directly rather

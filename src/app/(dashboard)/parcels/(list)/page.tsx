@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { orderItems, orders, products, customers, orderItemModifiers, modifierOptions } from "@/db/schema";
-import { ParcelsView, type ParcelItem, type ParcelStage } from "./parcels-view";
+import { ParcelsView, type ParcelItem, type ParcelStage } from "../parcels-view";
 
 const STAGES = ["purchased", "received", "packed"] as const;
 

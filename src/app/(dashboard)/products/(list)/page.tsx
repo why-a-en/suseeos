@@ -2,7 +2,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { products, productImages, productModifierOptions, modifierOptions, modifiers } from "@/db/schema";
-import { ProductsView, type ProductRowData } from "./products-view";
+import { ProductsView, type ProductRowData } from "../products-view";
 
 export default async function ProductsPage() {
   const user = await requireUser();
