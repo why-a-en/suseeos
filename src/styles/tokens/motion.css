@@ -14,6 +14,15 @@
   --dur-fast: 200ms;
   --dur-base: 320ms;
   --dur-sheet: 440ms;
+  /* The launch splash's one shared timeline (styles/splash.css). Its own
+     token because it is a choreography, not a transition: every keyframe
+     percentage in the splash is a fraction of it, so retime the whole
+     sequence here, and keep components/splash/splash-dismiss.tsx's
+     INTRO_MS at ~75% of it. */
+  --dur-splash: 4400ms;
+  /* An expo-out settle for the splash's light effects (glow, wordmark): a
+     longer, softer landing than --ease-standard. */
+  --ease-splash: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Presence, and work-in-progress. In a monochrome system these two carry the

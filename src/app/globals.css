@@ -30,6 +30,8 @@
 @import "../styles/tokens/shape.css" layer(base);
 @import "../styles/tokens/motion.css" layer(base);
 @import "../styles/tokens/base.css" layer(base);
+@import "../styles/splash-keyframes.css" layer(components);
+@import "../styles/splash.css" layer(components);
 
 :root {
   --font-ui: var(--font-public-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

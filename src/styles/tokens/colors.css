@@ -217,3 +217,42 @@
   --toast-danger-bg:   oklch(0.577 0.245 27);
   --toast-danger-ink:  oklch(0.99 0 0);
 }
+
+/* ── Logo-only colour exception ────────────────────────────────────────────
+   The second carve-out, and like the toasts it is scoped to one place: the
+   mark (src/components/ui/logo-mark.tsx and the launch splash). The coin is
+   struck gold — the logo's only colour — and the cart is a soft-bevel
+   material lit from above: porcelain on charcoal, graphite on paper. These
+   are gradient stops, not UI colours; nothing else may read them.
+
+   Gold is the same in both themes (a coin does not change metal at night);
+   only the cart's material flips. */
+:root,
+[data-theme="dark"] {
+  --logo-cart-top:    #ffffff;
+  --logo-cart-mid:    #edebe6;
+  --logo-cart-bottom: #bdb9b0;
+  --logo-cart-hub:    #a8a49b;
+  --logo-cart-shine:  0.9;
+}
+
+[data-theme="light"] {
+  --logo-cart-top:    #57544f;
+  --logo-cart-mid:    #2a2826;
+  --logo-cart-bottom: #121110;
+  --logo-cart-hub:    #6a6762;
+  --logo-cart-shine:  0.32;
+}
+
+:root {
+  --logo-gold-hi:     #fff6c2;
+  --logo-gold:        #fcd452;
+  --logo-gold-mid:    #ebaa14;
+  --logo-gold-low:    #c88a08;
+  --logo-gold-rim-hi: #ffe07a;
+  --logo-gold-rim:    #e3a214;
+  --logo-gold-rim-lo: #9a5f00;
+  --logo-gold-line:   #b57a06;
+  --logo-gold-ink:    #a36a00;
+  --logo-gold-emboss: #fff3b8;
+}

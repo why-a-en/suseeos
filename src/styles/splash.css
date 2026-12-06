@@ -1,0 +1,115 @@
+/* Launch splash — see components/splash/splash-screen.tsx for what it is and
+   when it shows. Every animation here runs once on the shared --dur-splash
+   timeline (motion.css), so the keyframe percentages below and the generated
+   ones in splash-keyframes.css line up. Under prefers-reduced-motion,
+   motion.css collapses every animation to its end state: the splash becomes
+   a still mark that SplashDismiss lifts almost immediately. */
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-page);
+  color: var(--text-strong);
+  transition: opacity var(--dur-sheet) var(--ease-exit);
+  /* Failsafe: if the app never hydrates (a JS error, JS disabled), the
+     splash must not wall it off forever. */
+  animation: splash-failsafe var(--dur-base) var(--ease-exit) 9s forwards;
+}
+
+.splash[data-state="out"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash[data-state="gone"] {
+  display: none;
+}
+
+@keyframes splash-failsafe {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+
+/* A FIXED width, not shrink-to-fit: the wordmark animates letter-spacing,
+   and if its changing width sized this column, every frame of that would
+   re-centre the mark by a sub-pixel — a visible shimmer on a cart that is
+   meant to be perfectly still. */
+.splash-stage {
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  transition: transform var(--dur-sheet) var(--ease-standard);
+}
+
+/* The mark eases forward as the splash fades — it hands off to the app
+   rather than just disappearing. */
+.splash[data-state="out"] .splash-stage {
+  transform: scale(1.05);
+}
+
+.splash-mark {
+  display: block;
+  overflow: visible;
+}
+
+.splash-cart {
+  transform-box: view-box;
+  transform-origin: 13.2px 21.6px;
+  animation: splash-cart var(--dur-splash) linear both;
+}
+
+.splash-trail {
+  transform-box: fill-box;
+  transform-origin: right center;
+  animation: splash-trail var(--dur-splash) linear both;
+}
+
+.splash-coin {
+  transform-box: view-box;
+  transform-origin: 13.4px 11.3px;
+  animation: splash-coin var(--dur-splash) linear both;
+}
+
+.splash-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: splash-glow var(--dur-splash) var(--ease-splash) both;
+}
+
+.splash-glint {
+  animation: splash-glint var(--dur-splash) ease-in-out both;
+}
+
+.splash-word {
+  font-family: var(--font-ui);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  animation: splash-word var(--dur-splash) var(--ease-splash) both;
+}
+
+/* A gold bloom as the coin lands, */
+@keyframes splash-glow {
+  0%, 45% { opacity: 0; transform: scale(0.6); }
+  53%     { opacity: 0.85; }
+  78%, 100% { opacity: 0; transform: scale(1.9); }
+}
+
+/* a glint across the coin's face, */
+@keyframes splash-glint {
+  0%, 50%   { transform: translateX(-7px); }
+  64%, 100% { transform: translateX(7px); }
+}
+
+/* and the wordmark tightening out of a blur. */
+@keyframes splash-word {
+  0%, 52%   { opacity: 0; letter-spacing: 0.35em; filter: blur(6px); }
+  74%, 100% { opacity: 1; letter-spacing: -0.01em; filter: blur(0); }
+}

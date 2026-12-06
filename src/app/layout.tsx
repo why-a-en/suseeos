@@ -3,6 +3,9 @@ import { Public_Sans, Martian_Mono } from "next/font/google";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { InstallPromptListener } from "@/components/install-prompt-listener";
 import { ThemeColorSync } from "@/components/theme-color-sync";
+import { LogoDefs } from "@/components/ui/logo-mark";
+import { SplashScreen } from "@/components/splash/splash-screen";
+import { SplashDismiss } from "@/components/splash/splash-dismiss";
 import "./globals.css";
 
 // The design system's two faces (see src/styles/tokens/typography.css):
@@ -134,6 +137,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           and only the page itself could ever reach the rest, which several
           real devices' touch scrolling didn't reliably do either. */}
       <body className="h-full flex flex-col overflow-x-hidden">
+        {/* The logo's gradients, defined once for every mark on the page
+            (ui/logo-mark.tsx). First in <body> so the splash below can
+            paint them on the very first frame. */}
+        <LogoDefs />
+        {/* Shown on full page loads only — this layout persists across
+            client-side navigation, so it never re-appears in-app. Fixed and
+            on top; out of the body's flex flow. */}
+        <SplashScreen />
+        <SplashDismiss />
         <InstallPromptListener />
         <ThemeColorSync />
         <NuqsAdapter>{children}</NuqsAdapter>
