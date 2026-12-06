@@ -3,9 +3,9 @@
 import { useEffect } from "react";
 
 /** How far into the splash timeline the intro is complete: the wordmark has
- *  resolved (74% of --dur-splash's 4.4s). Dismissing earlier would cut the
+ *  resolved (74% of --dur-splash, 3.4s). Dismissing earlier would cut the
  *  coin's landing short; the remaining glow tail overlaps the fade. */
-const INTRO_MS = 3300;
+const INTRO_MS = 2500;
 /** With reduced motion the splash is a still mark: hold it just long enough
  *  not to read as a flash. */
 const STILL_MS = 300;

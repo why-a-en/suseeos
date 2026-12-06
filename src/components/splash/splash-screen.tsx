@@ -15,12 +15,12 @@ import { MARK, MarkCart, MarkCoin } from "@/components/ui/logo-mark";
  * intro has played; src/styles/splash.css has the motion and a CSS-only
  * failsafe that hides it even if JavaScript never runs.
  *
- * The sequence (one 4.4s timeline, --dur-splash):
- *   0–1.1s   the cart is pushed from rest and rolls to a dead stop; its
+ * The sequence (one 3.4s timeline, --dur-splash; the intro is done at 2.5s):
+ *   0–0.9s   the cart is pushed from rest and rolls to a dead stop; its
  *            speed lines are tapered streaks whose length follows its speed
- *   1.2–2.0s a coin is tossed — it rises, tumbles three times and lands
+ *   0.9–1.6s a coin is tossed — it rises, tumbles three times and lands
  *            face-up in the basket, without a bounce
- *   2.0–3.4s a gold bloom and a glint across the coin, and the wordmark
+ *   1.5–2.5s a gold bloom and a glint across the coin, and the wordmark
  *            resolving out of a blur
  * Once the cart stops it never moves again: the coin is the highlight.
  * Physics keyframes are generated: scripts/generate-splash-keyframes.mts.

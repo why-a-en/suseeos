@@ -6,7 +6,7 @@
 //
 //   pnpm splash:keyframes
 //
-// Everything is expressed as a percentage of one 4.4s timeline (SPLASH_MS),
+// Everything is expressed as a percentage of one 3.4s timeline (--dur-splash in motion.css),
 // so every animation in the splash shares a clock and can be retimed
 // together by changing that one duration.
 //

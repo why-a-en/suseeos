@@ -19,7 +19,7 @@
      percentage in the splash is a fraction of it, so retime the whole
      sequence here, and keep components/splash/splash-dismiss.tsx's
      INTRO_MS at ~75% of it. */
-  --dur-splash: 4400ms;
+  --dur-splash: 3400ms;
   /* An expo-out settle for the splash's light effects (glow, wordmark): a
      longer, softer landing than --ease-standard. */
   --ease-splash: cubic-bezier(0.16, 1, 0.3, 1);
