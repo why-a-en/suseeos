@@ -5,6 +5,7 @@ import { cancelOrganizationInvitation, inviteToOrganization, requireAdmin } from
 import { assertDeliverableEmail, normalizeEmail } from "@/lib/email/address";
 import { sendCredentialsEmail } from "@/lib/email/send";
 import { withCurrentOrganization } from "@/lib/tenancy";
+import { lookupInvitee, type InviteeStatus } from "@/services/invitee";
 import { changeStaffRole, removeStaff, resetStaffPassword, setStaffStatus } from "@/services/staff";
 import { ServiceError, type AppRole } from "@/services/types";
 
@@ -18,21 +19,45 @@ export type StaffActionResult = { error?: string };
 /** On success, the address the credential was emailed to. */
 export type IssuedPasswordResult = StaffActionResult & { emailedTo?: string };
 
+/** The live check's answer: deliverable or not, and if so, what inviting
+ *  this address would mean (services/invitee.ts). */
+export type StaffEmailCheck = StaffActionResult & { invitee?: InviteeStatus };
+
 /**
- * Live, as-you-type check behind the Add Staff sheet's email field
- * (useEmailCheck) — the exact same assertDeliverableEmail() sendInvite()
- * below runs at submit, just run early so a typo or a known-bouncing
- * address is caught before "Send invitation" is even tappable.
+ * Live, as-you-type check behind Add staff's email field (useEmailCheck) —
+ * the same checks sendInvite() below runs at submit, run early so a typo, a
+ * known-bouncing address, or someone already on the staff is caught before
+ * "Send invitation" is even tappable, and so the Admin knows whether the
+ * invitee will set a password or sign in with the one they have.
  */
-export async function checkStaffEmailAction(email: string): Promise<StaffActionResult> {
+export async function checkStaffEmailAction(email: string): Promise<StaffEmailCheck> {
   await requireAdmin();
+  const normalized = normalizeEmail(email);
+  // Who they are first: "already on your staff" is the more useful thing to
+  // hear about a member's address, and it can't be invited either way.
+  const invitee = await withCurrentOrganization((ctx) =>
+    lookupInvitee(ctx.tx, { organizationId: ctx.organizationId, email: normalized }),
+  );
+  if (refusal(invitee)) return { invitee };
   try {
-    await assertDeliverableEmail(normalizeEmail(email));
+    await assertDeliverableEmail(normalized);
   } catch (error) {
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
-  return {};
+  return { invitee };
+}
+
+/** Why an address can't be invited, as the Admin should read it — the
+ *  submit-time twin of the status line's blocking states. */
+function refusal(invitee: InviteeStatus): string | null {
+  if (invitee.kind === "operator") return "That address belongs to a Platform Admin. Operators can't join a store.";
+  if (invitee.kind === "member") {
+    return invitee.role === "admin"
+      ? "They're already an Admin of this store."
+      : "They're already a member of this store. Change their role from their profile.";
+  }
+  return null;
 }
 
 type Ctx = Parameters<Parameters<typeof withCurrentOrganization>[0]>[0];
@@ -76,6 +101,14 @@ async function sendInvite(email: string, role: AppRole): Promise<InvitationSentR
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
+
+  // Re-checked here, not trusted from the form: the live check can be
+  // stale, and the plugin's own "already a member" error reads like a bug.
+  const invitee = await withCurrentOrganization((ctx) =>
+    lookupInvitee(ctx.tx, { organizationId: ctx.organizationId, email }),
+  );
+  const refused = refusal(invitee);
+  if (refused) return { error: refused };
 
   try {
     await inviteToOrganization({ email, role });
