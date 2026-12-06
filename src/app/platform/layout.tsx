@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { requirePlatformUser } from "@/lib/auth";
 import { Toaster } from "@/components/ui/sonner";
+import { AccountProvider } from "@/components/account-menu";
+import { operatorLogoutAction } from "./actions";
 
 // The operator surface — completely separate from the tenant app. No tab
 // bar, no Organization/Store scope, no tenant gates. requirePlatformUser()
@@ -19,9 +21,13 @@ export default async function PlatformLayout({ children }: { children: ReactNode
   if (user.mustChangePassword) redirect("/change-password");
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-      <Toaster />
-    </div>
+    <AccountProvider
+      account={{ name: user.name, email: user.email, scope: "Platform operator", signOut: operatorLogoutAction }}
+    >
+      <div className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        <Toaster />
+      </div>
+    </AccountProvider>
   );
 }

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { requireUser, type AppRole } from "@/lib/auth";
+import { listMemberships, requireUser, roleLabel, type AppRole } from "@/lib/auth";
+import { AccountProvider } from "@/components/account-menu";
+import { logoutAction } from "./actions";
 import { CenterTabBar } from "@/components/ui/center-tab-bar";
 import type { TabItem } from "@/components/ui/tab-bar";
 import { Toaster } from "@/components/ui/sonner";
@@ -44,11 +46,25 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   const { left, right } = NAV_BY_ROLE[user.role];
 
+  // For the avatar menu's "Role · Store" line — one indexed lookup on
+  // members, the same one Settings already makes.
+  const memberships = await listMemberships(user.id);
+  const storeName = memberships.find((m) => m.organizationId === user.organizationId)?.name;
+
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-      <CenterTabBar left={[left]} right={[right]} homeHref="/home" />
-      <Toaster />
-    </div>
+    <AccountProvider
+      account={{
+        name: user.name,
+        email: user.email,
+        scope: storeName ? `${roleLabel(user.role)} · ${storeName}` : roleLabel(user.role),
+        signOut: logoutAction,
+      }}
+    >
+      <div className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        <CenterTabBar left={[left]} right={[right]} homeHref="/home" />
+        <Toaster />
+      </div>
+    </AccountProvider>
   );
 }

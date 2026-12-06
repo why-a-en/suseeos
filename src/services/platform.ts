@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, gte } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, min } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import {
   accounts,
@@ -43,6 +43,13 @@ export type StoreSummary = {
   status: "active" | "suspended";
   memberCount: number;
   createdAt: Date;
+  /** Still-pending, not-yet-expired invitations — nearly always the first
+   *  Admin's. A Store with members 0 and one of these is one whose Admin
+   *  never accepted, which is what the operator Home's "Needs attention"
+   *  panel surfaces. */
+  pendingInvitations: number;
+  /** When the soonest of those lapses; null with none pending. */
+  nextInviteExpiresAt: Date | null;
 };
 
 export async function listStores(): Promise<StoreSummary[]> {
@@ -60,7 +67,28 @@ export async function listStores(): Promise<StoreSummary[]> {
     .groupBy(organizations.id)
     .orderBy(desc(organizations.createdAt));
 
-  return rows;
+  // A second grouped query rather than another join: joining invitations
+  // onto the members join above would multiply the member count by the
+  // invite count.
+  const inviteRows = await db
+    .select({
+      organizationId: invitations.organizationId,
+      n: count(),
+      nextExpiresAt: min(invitations.expiresAt),
+    })
+    .from(invitations)
+    .where(and(eq(invitations.status, "pending"), gt(invitations.expiresAt, new Date())))
+    .groupBy(invitations.organizationId);
+  const invitesByStore = new Map(inviteRows.map((r) => [r.organizationId, r]));
+
+  return rows.map((r) => {
+    const invites = invitesByStore.get(r.id);
+    return {
+      ...r,
+      pendingInvitations: invites?.n ?? 0,
+      nextInviteExpiresAt: invites?.nextExpiresAt ? new Date(invites.nextExpiresAt) : null,
+    };
+  });
 }
 
 export type StoreDetail = {
@@ -91,6 +119,9 @@ export type StoreDetail = {
    *  Products, Orders, or impersonation history. Gates the delete button;
    *  deleteStore re-checks server-side rather than trusting this. */
   canDelete: boolean;
+  /** Why not, in a sentence, when canDelete is false — shown in place of a
+   *  bare disabled button. */
+  deleteBlockedReason: string | null;
 };
 
 /** One Store, everyone in it, and anyone still waiting to accept.
@@ -132,13 +163,14 @@ export async function getStoreDetail(
     .where(and(eq(invitations.organizationId, storeId), eq(invitations.status, "pending"), gt(invitations.expiresAt, now)))
     .orderBy(desc(invitations.createdAt));
 
-  const { canDelete } = await checkStoreDeletable(storeId, org.name);
+  const { canDelete, reason } = await checkStoreDeletable(storeId, org.name);
 
   return {
     ...org,
     members: rows.map((r) => ({ ...r, role: r.role as AppRole })),
     pendingInvitations: inviteRows.map((r) => ({ ...r, role: (r.role ?? "admin") as AppRole })),
     canDelete,
+    deleteBlockedReason: canDelete ? null : (reason ?? null),
   };
 }
 

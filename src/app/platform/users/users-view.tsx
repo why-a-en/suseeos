@@ -17,7 +17,11 @@ import {
   SheetBody,
   SheetFooter,
 } from "@/components/ui/sheet";
+import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/icon";
+import { initials } from "@/lib/initials";
+import { cn } from "@/lib/utils";
+import { SuspendedBadge } from "../_components/store-bits";
 import type { PlatformUserRow } from "@/services/platform";
 import type { AppRole } from "@/services/types";
 import { resetOperatorPasswordAction } from "../actions";
@@ -37,10 +41,10 @@ const ROLE_SEGMENTS: { value: RoleFilter; label: string }[] = [
   { value: "supplier", label: "Suppliers" },
 ];
 
-function membershipLine(user: PlatformUserRow): string {
-  if (user.isOperator) return "Platform operator";
-  if (user.memberships.length === 0) return "No Stores";
-  return user.memberships.map((m) => `${m.storeName} · ${ROLE_LABELS[m.role]}`).join("   ");
+function matches(user: PlatformUserRow, q: string): boolean {
+  if (!q) return true;
+  const haystack = [user.name, user.email, ...user.memberships.map((m) => m.storeName)].join(" ");
+  return haystack.toLowerCase().includes(q);
 }
 
 export function UsersView({
@@ -57,15 +61,20 @@ export function UsersView({
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<RoleFilter>("all");
 
-  const filtered = useMemo(() => {
+  // Operators first and apart: they're colleagues, not clients, and have no
+  // Store to show — mixed into the client list they read as data errors.
+  // A role filter is a tenant-role filter, so it hides them entirely.
+  const { operators, tenants } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return users.filter((user) => {
-      if (q && !`${user.name} ${user.email}`.toLowerCase().includes(q)) return false;
+    const hits = users.filter((user) => {
+      if (!matches(user, q)) return false;
       if (role !== "all" && !user.memberships.some((m) => m.role === role)) return false;
       return true;
     });
+    return { operators: hits.filter((u) => u.isOperator), tenants: hits.filter((u) => !u.isOperator) };
   }, [users, query, role]);
 
+  const tenantTotal = users.filter((u) => !u.isOperator).length;
   const filtering = query.trim() !== "" || role !== "all";
 
   return (
@@ -76,45 +85,90 @@ export function UsersView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onClear={() => setQuery("")}
-          placeholder="Search name or email"
+          placeholder="Search name, email or Store"
         />
       </Toolbar>
       <Toolbar className="pt-0">
         <SegmentedControl options={ROLE_SEGMENTS} value={role} onChange={setRole} />
       </Toolbar>
       <ScrollBody>
-        <SectionHeader right={filtering ? `${filtered.length} of ${users.length}` : `${users.length}`}>
-          {filtering ? "Matching" : "Everyone"}
-        </SectionHeader>
-
-        {filtered.length === 0 ? (
+        {operators.length === 0 && tenants.length === 0 ? (
           <EmptyState icon="search" title="No matching users." body="Try a different search or filter." />
         ) : (
-          filtered.map((user) => (
-            <Row key={user.id} onClick={() => setSelected(user)}>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate">
-                  {user.name}
-                  {user.isOperator && <span className="text-text-faint"> · operator</span>}
-                </span>
-                <span className="truncate font-ui text-small text-text-faint">{user.email}</span>
-                <span className="truncate font-ui text-small text-text-faint">
-                  {membershipLine(user)}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {user.memberships.some((m) => m.memberStatus === "suspended") && (
-                  <span className="font-ui text-small text-danger">Suspended</span>
-                )}
-                <Icon name="chevron-right" size={16} className="text-text-faint" />
-              </div>
-            </Row>
-          ))
+          <div className="pb-8">
+            {operators.length > 0 && (
+              <>
+                <SectionHeader right={`${operators.length}`}>Operators</SectionHeader>
+                {operators.map((user) => (
+                  <UserRow
+                    key={user.id}
+                    user={user}
+                    isYou={user.id === currentUserId}
+                    onSelect={() => setSelected(user)}
+                  />
+                ))}
+              </>
+            )}
+            {tenants.length > 0 && (
+              <>
+                <SectionHeader
+                  className={cn(operators.length > 0 && "mt-3")}
+                  right={filtering ? `${tenants.length} of ${tenantTotal}` : `${tenantTotal}`}
+                >
+                  Store users
+                </SectionHeader>
+                {tenants.map((user) => (
+                  <UserRow key={user.id} user={user} isYou={false} onSelect={() => setSelected(user)} />
+                ))}
+              </>
+            )}
+          </div>
         )}
       </ScrollBody>
 
       <UserSheet user={selected} currentUserId={currentUserId} onClose={() => setSelected(null)} />
     </Screen>
+  );
+}
+
+function UserRow({ user, isYou, onSelect }: { user: PlatformUserRow; isYou: boolean; onSelect: () => void }) {
+  const suspended = user.memberships.some((m) => m.memberStatus === "suspended");
+  return (
+    <Row onClick={onSelect} className="items-start">
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-full font-ui text-small-strong",
+          user.isOperator ? "bg-surface-invert text-text-invert" : "bg-surface-raised text-text-body",
+        )}
+      >
+        {initials(user.name)}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-center gap-2">
+          <span className="truncate">{user.name}</span>
+          {isYou && <Badge tone="accent">You</Badge>}
+        </span>
+        <span className="truncate font-ui text-small text-text-faint">{user.email}</span>
+        {!user.isOperator && (
+          <span className="flex flex-wrap gap-1.5 pt-1.5">
+            {user.memberships.length === 0 ? (
+              <span className="font-ui text-small text-text-faint">No Stores</span>
+            ) : (
+              user.memberships.map((m) => (
+                <span
+                  key={m.storeSlug}
+                  className="rounded-full border border-line-hairline bg-surface-card px-2 py-0.5 font-ui text-small text-text-body"
+                >
+                  {m.storeName} · {ROLE_LABELS[m.role]}
+                </span>
+              ))
+            )}
+            {suspended && <SuspendedBadge />}
+          </span>
+        )}
+      </div>
+      <Icon name="chevron-right" size={16} className="mt-2.5 shrink-0 text-text-faint" />
+    </Row>
   );
 }
 

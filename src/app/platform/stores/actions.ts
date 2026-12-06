@@ -39,6 +39,8 @@ export async function checkAdminEmailAction(email: string): Promise<PlatformActi
 
 /** On success, the address the new Admin's invitation was emailed to. */
 export type NewStoreResult = PlatformActionResult & {
+  /** So the confirmation sheet can offer "Open Store". */
+  storeId?: string;
   slug?: string;
   invitedEmail?: string;
 };
@@ -87,7 +89,7 @@ export async function createStoreAction(
     };
   }
 
-  return { slug: created.slug, invitedEmail: created.adminEmail };
+  return { storeId: created.storeId, slug: created.slug, invitedEmail: created.adminEmail };
 }
 
 export async function setStoreStatusAction(
