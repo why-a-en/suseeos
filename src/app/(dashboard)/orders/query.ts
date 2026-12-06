@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { withCurrentOrganization } from "@/lib/tenancy";
+import { escapeLike } from "@/lib/escape-like";
 import { orders, customers, users } from "@/db/schema";
 import type { OrderRowData } from "./orders-view";
 import type { WizardCustomer } from "./new-order-wizard";
@@ -63,14 +64,6 @@ export interface OrdersPage {
 function formatOrderDate(date: Date): string {
   const sameYear = date.getFullYear() === new Date().getFullYear();
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
-}
-
-/** `%` and `_` are wildcards to LIKE, so a customer searching for "50%" would
- *  otherwise widen their own search instead of narrowing it. Backslash is
- *  Postgres's default LIKE escape character, which is why it has to be
- *  escaped first — doing it last would double-escape the ones just added. */
-function escapeLike(value: string): string {
-  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /**

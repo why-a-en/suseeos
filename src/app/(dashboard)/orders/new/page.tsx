@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { isUuid } from "@/lib/uuid";
-import { orders, orderItems, orderItemModifiers, customers, products, modifiers, modifierOptions, productModifierOptions } from "@/db/schema";
+import { orders, orderItems, orderItemModifiers, customers, products, productImages, modifiers, modifierOptions, productModifierOptions } from "@/db/schema";
 import { NewOrderWizard, type WizardProduct, type DraftResume } from "../new-order-wizard";
 import { fetchCustomerBrowse } from "../query";
 
@@ -27,6 +27,24 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       .orderBy(asc(products.name));
 
     const activeProductIds = productRows.map((p) => p.id);
+    // Every image, not just the primary: the row thumbnail shows the first,
+    // and the expanded picker lets the agent page through the rest
+    // (ImageViewer) to check they're adding the right variant.
+    const imageRows =
+      activeProductIds.length === 0
+        ? []
+        : await tx
+            .select({ productId: productImages.productId, url: productImages.url })
+            .from(productImages)
+            .where(inArray(productImages.productId, activeProductIds))
+            .orderBy(asc(productImages.sortOrder));
+    const imagesByProduct = new Map<string, string[]>();
+    for (const img of imageRows) {
+      const list = imagesByProduct.get(img.productId) ?? [];
+      list.push(img.url);
+      imagesByProduct.set(img.productId, list);
+    }
+
     const modifierRows =
       activeProductIds.length === 0
         ? []
@@ -57,6 +75,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       name: p.name,
       price: p.price,
       sourceUrl: p.sourceUrl,
+      images: imagesByProduct.get(p.id) ?? [],
       modifierGroups: Array.from(groupsByProduct.get(p.id)?.values() ?? []),
     }));
 
