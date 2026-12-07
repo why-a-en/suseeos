@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useEmailCheck } from "@/lib/use-email-check";
+import { canInvite, InviteeStatusLine } from "@/components/invitee-status";
 import type { AppRole } from "@/services/types";
 import { RoleChoice } from "../role-choice";
 import { addStaffAction, checkStaffEmailAction } from "../actions";
@@ -40,6 +41,10 @@ export function AddStaffForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const emailCheck = useEmailCheck(checkStaffEmailAction);
+  // Only once the check has answered for the address in the field —
+  // useEmailCheck clears `result` on every keystroke.
+  const invitee = emailCheck.status === "valid" ? emailCheck.result?.invitee : undefined;
+  const sendable = invitee !== undefined && canInvite(invitee);
 
   function handleSubmit(formData: FormData) {
     setError(null);
@@ -78,9 +83,10 @@ export function AddStaffForm({
               placeholder="name@example.com"
               value={emailCheck.value}
               onChange={(e) => emailCheck.setValue(e.target.value)}
-              invalid={emailCheck.status === "invalid"}
+              invalid={emailCheck.status === "invalid" || (invitee !== undefined && !sendable)}
               className={cn(emailCheck.status === "checking" && "ds-working")}
             />
+            {invitee && <InviteeStatusLine status={invitee} memberHref={(id) => `/admin/staff/${id}`} />}
           </Field>
         </div>
 
@@ -90,12 +96,13 @@ export function AddStaffForm({
 
         <div className="grid gap-2 px-5 pt-5 pb-8">
           {error && <p className="font-ui text-small text-danger">{error}</p>}
-          {/* Can't submit an address that hasn't cleared the live check. */}
-          <Button full type="submit" icon="user-plus" disabled={pending || emailCheck.status !== "valid"}>
-            {pending ? "Sending…" : "Send invitation"}
+          {/* Can't submit an address that hasn't cleared the live check, or
+              one it says can't be invited. */}
+          <Button full type="submit" icon="user-plus" disabled={pending || !sendable}>
+            {pending ? "Sending…" : invitee?.kind === "invited" ? "Resend invitation" : "Send invitation"}
           </Button>
           <p className="font-ui text-small text-text-faint">
-            They&rsquo;ll set their own name and password when they accept — no password is issued here.
+            No password is issued here — they choose their own, or use the one they already have.
           </p>
         </div>
       </form>

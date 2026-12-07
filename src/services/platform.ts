@@ -15,6 +15,7 @@ import {
 import { isPlatformAdmin } from "@/lib/auth/platform-admins";
 import { hashPassword } from "@/lib/auth/hash";
 import { isValidEmailSyntax } from "@/lib/email/address";
+import { emailHasAccount, lookupInvitee } from "./invitee";
 import { generateTemporaryPassword } from "./password";
 import { ServiceError, type AppRole } from "./types";
 
@@ -361,6 +362,8 @@ export type NewStore = {
   slug: string;
   adminEmail: string;
   invitationId: string;
+  /** The Admin already has an account (another Store) — picks the email. */
+  hasAccount: boolean;
 };
 
 /**
@@ -390,6 +393,14 @@ export async function createStore(input: {
   if (!slug) throw new ServiceError("That name has no letters or digits to slugify.");
 
   return db.transaction(async (tx) => {
+    // Before anything is written: an operator's address can't be a Store's
+    // Admin (ADR-0002/0007) — inviteStoreAdmin already refused this; this
+    // path didn't.
+    const invitee = await lookupInvitee(tx, { organizationId: null, email: adminEmail });
+    if (invitee.kind === "operator") {
+      throw new ServiceError("That address belongs to a Platform Admin. Operators can't join a store.");
+    }
+
     const [slugTaken] = await tx
       .select({ id: organizations.id })
       .from(organizations)
@@ -420,6 +431,7 @@ export async function createStore(input: {
       slug: org.slug,
       adminEmail,
       invitationId: invitation.id,
+      hasAccount: invitee.kind === "existing",
     };
   });
 }
@@ -539,6 +551,7 @@ export type ResentInvitation = {
   email: string;
   role: AppRole;
   storeName: string;
+  hasAccount: boolean;
 };
 
 /**
@@ -586,6 +599,7 @@ export async function resendPlatformInvitation(
       email: pending.email,
       role: (pending.role ?? "admin") as AppRole,
       storeName: org?.name ?? "",
+      hasAccount: await emailHasAccount(tx, pending.email),
     };
   });
 }
@@ -604,6 +618,7 @@ export type StoreAdminInvitation = {
   invitationId: string;
   email: string;
   storeName: string;
+  hasAccount: boolean;
 };
 
 /**
@@ -681,7 +696,7 @@ export async function inviteStoreAdmin(input: {
       })
       .returning({ id: invitations.id });
 
-    return { invitationId: invitation.id, email, storeName: org.name };
+    return { invitationId: invitation.id, email, storeName: org.name, hasAccount: Boolean(existing) };
   });
 }
 

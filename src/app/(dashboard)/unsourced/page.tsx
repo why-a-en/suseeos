@@ -14,8 +14,8 @@ function timeAgo(date: Date): string {
 }
 
 /** A soft-delete log, not an action screen — items land here once a
- *  Supplier taps "Can't source" on the Purchase Queue (see
- *  purchase-queue/actions.ts's cantSourceAction) and just stay visible
+ *  Supplier marks a shortfall "Can't source" in the Purchase Queue's
+ *  confirm step (see recordPurchase in services/purchasing.ts) and stay visible
  *  here, read-only, instead of disappearing with no record. Filtered on
  *  CANT_SOURCE_REASON specifically — a Support-initiated cancel from the
  *  Order detail page uses the same "cancelled" status for a different

@@ -108,12 +108,15 @@ export async function sendInvitationEmail(input: {
   roleLabel: string;
   /** The invitation id; becomes `?token=` on the accept link. */
   token: string;
+  /** Whether `to` already has an account — they sign in with their own
+   *  password rather than choosing one, and the email has to say so. */
+  hasAccount: boolean;
 }): Promise<void> {
-  const { to, storeName, roleLabel, token } = input;
+  const { to, storeName, roleLabel, token, hasAccount } = input;
   const url = `${appBaseURL()}/invite/accept?token=${encodeURIComponent(token)}`;
 
   const { html, text } = await renderParts(
-    InvitationEmail({ storeName, roleLabel, url }),
+    InvitationEmail({ storeName, roleLabel, url, hasAccount, forgotPasswordUrl: `${appBaseURL()}/forgot-password` }),
   );
 
   const { error } = await resend().emails.send({

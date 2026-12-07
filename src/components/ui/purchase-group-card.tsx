@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type MouseEventHandler } from "react";
+import { useState, type MouseEventHandler } from "react";
+import Link from "next/link";
 import { Figure } from "@/components/ui/figure";
 import { Thumb } from "@/components/ui/thumb";
 import { Icon } from "@/components/icon";
@@ -13,14 +14,17 @@ interface BreakdownLine {
   customer: string;
   selection?: string;
   qty: number;
+  /** The pending remainder of a line already bought in part. */
+  short?: boolean;
 }
 
 /** The product this system exists for: one Product's whole pending demand,
- *  aggregated across every Order and Customer, with one-tap batch actions —
- *  "Mark purchased" and "Can't source" each act on whichever breakdown rows
- *  are checked, not the whole group unconditionally. A Supplier who can
- *  only source part of the demand unchecks the rest instead of the group
- *  action lying about what actually got bought. */
+ *  aggregated across every Order and Customer. "Mark purchased" doesn't
+ *  mark anything — it opens the confirm step (`purchaseHref`), where the
+ *  Supplier says how many they actually bought and what happens to the
+ *  rest. Marking straight from here could only ever claim whole lines, which
+ *  was wrong whenever a listing ran short
+ *  (docs/adr/0009-partial-purchase-and-order-level-send.md). */
 export function PurchaseGroupCard({
   product,
   image,
@@ -29,10 +33,7 @@ export function PurchaseGroupCard({
   orderCount,
   breakdown = [],
   onOpenSource,
-  onPurchase,
-  onCantSource,
-  purchasing = false,
-  cantSourcing = false,
+  purchaseHref,
   expanded: initial = false,
   className,
 }: {
@@ -43,65 +44,13 @@ export function PurchaseGroupCard({
   orderCount: number;
   breakdown?: BreakdownLine[];
   onOpenSource?: MouseEventHandler<HTMLButtonElement>;
-  /** Called with the checked rows' Order Item ids. */
-  onPurchase?: (orderItemIds: string[]) => void;
-  /** Called with the *unchecked* rows' Order Item ids — the ones set aside
-   *  as not going to be fulfilled, not the ones being purchased. */
-  onCantSource?: (orderItemIds: string[]) => void;
-  /** Pending state from the caller's useTransition, disables both actions
-   *  while either Server Action is in flight. */
-  purchasing?: boolean;
-  cantSourcing?: boolean;
+  /** The confirm step for this product. */
+  purchaseHref: string;
   expanded?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(initial);
-  // Default: every line checked, so leaving the breakdown untouched and
-  // tapping "Mark purchased" behaves exactly like the old whole-group
-  // action did.
-  const [checked, setChecked] = useState<Set<string>>(() => new Set(breakdown.map((b) => b.orderItemId)));
-
-  function toggle(id: string) {
-    setConfirmingCancel(false);
-    setChecked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  // Cancelling is permanent — nothing in this app ever moves an Order Item
-  // back out of "cancelled" — and there was nothing standing between one tap
-  // and it firing. First tap arms it (relabels the button, no request sent
-  // yet); a second tap within the window actually cancels. Any other
-  // interaction (a checkbox, or the action actually landing) disarms it, so
-  // a stale armed button can't fire from an unrelated later tap.
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
-  useEffect(() => {
-    if (!confirmingCancel) return;
-    const timer = setTimeout(() => setConfirmingCancel(false), 3000);
-    return () => clearTimeout(timer);
-  }, [confirmingCancel]);
-
-  const { checkedLines, uncheckedLines } = useMemo(
-    () => ({
-      checkedLines: breakdown.filter((b) => checked.has(b.orderItemId)),
-      uncheckedLines: breakdown.filter((b) => !checked.has(b.orderItemId)),
-    }),
-    [breakdown, checked],
-  );
-
-  function handleCantSourceClick() {
-    if (!confirmingCancel) {
-      setConfirmingCancel(true);
-      return;
-    }
-    setConfirmingCancel(false);
-    onCantSource?.(uncheckedLines.map((b) => b.orderItemId));
-  }
-
-  const busy = purchasing || cantSourcing;
+  const shortCount = breakdown.filter((b) => b.short).length;
 
   return (
     <div className={cn("overflow-hidden rounded-md border border-line-hairline bg-surface-card shadow-raised", className)}>
@@ -143,68 +92,36 @@ export function PurchaseGroupCard({
       >
         <span>
           {orderCount} {orderCount === 1 ? "order" : "orders"}
-          {uncheckedLines.length > 0 ? ` · ${uncheckedLines.length} set aside` : ""}
+          {shortCount > 0 ? ` · ${shortCount} short` : ""}
         </span>
         <Icon name={open ? "chevron-up" : "chevron-down"} size={15} />
       </CollapsibleTrigger>
 
       <CollapsibleContent>
         <div className="bg-surface-sunken px-3.5 pt-0.5 pb-2.5">
-          {breakdown.map((b, i) => {
-            const on = checked.has(b.orderItemId);
-            return (
-              <button
-                key={b.orderItemId}
-                type="button"
-                onClick={() => toggle(b.orderItemId)}
-                disabled={busy}
-                // A checked/unchecked line is a toggle, and it was previously
-                // announced as a plain button with the state carried only by
-                // a decorative tick and 50% opacity — invisible to a screen
-                // reader.
-                aria-pressed={on}
-                className={cn(
-                  "flex w-full items-center gap-2 bg-transparent py-1.5 text-left outline-none transition-[opacity,scale] duration-fast ease-standard active:scale-[0.99]",
-                  "focus-visible:shadow-[var(--focus-ring)]",
-                  i > 0 && "border-t border-line-hairline",
-                  busy ? "cursor-default" : "cursor-pointer",
-                  on ? "opacity-100" : "opacity-50",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex size-[18px] shrink-0 items-center justify-center rounded-xs text-accent-ink",
-                    on ? "border border-transparent bg-accent" : "border border-line-strong bg-transparent",
-                  )}
-                >
-                  {on ? <Icon name="check" size={12} /> : null}
+          {breakdown.map((b, i) => (
+            <div key={b.orderItemId} className={cn("flex items-center gap-2 py-1.5", i > 0 && "border-t border-line-hairline")}>
+              <span className="min-w-0 flex-1 truncate font-ui text-small text-text-body">{b.customer}</span>
+              {b.short ? (
+                <span className="rounded-xs border border-line-strong px-1.5 font-mono text-label tracking-label uppercase text-text-muted">
+                  short
                 </span>
-                <span className="min-w-0 flex-1 truncate font-ui text-small text-text-body">{b.customer}</span>
-                {b.selection ? <span className="font-mono text-code text-text-muted">{b.selection}</span> : null}
-                <span className="min-w-[26px] text-right font-ui text-small-strong text-text-strong [font-variant-numeric:tabular-nums]">×{b.qty}</span>
-              </button>
-            );
-          })}
+              ) : null}
+              {b.selection ? <span className="font-mono text-code text-text-muted">{b.selection}</span> : null}
+              <span className="min-w-[26px] text-right font-ui text-small-strong text-text-strong [font-variant-numeric:tabular-nums]">×{b.qty}</span>
+            </div>
+          ))}
         </div>
       </CollapsibleContent>
       </Collapsible>
 
-      {/* Stacked, not side-by-side — two full-width buttons squeezed into
-          one row wrapped their own labels onto two lines even after
-          shortening them (danger's hatch stripe + icon already eat into a
-          "Can't source" button's width before any text). Same
-          primary-then-secondary footer shape used everywhere else full-
-          width buttons stack in this app (see new-order-wizard.tsx). */}
-      <div className="grid gap-2 border-t border-line-hairline p-3">
-        <Button full icon="check-check" onClick={() => onPurchase?.(checkedLines.map((b) => b.orderItemId))} disabled={busy || checkedLines.length === 0}>
-          {purchasing ? "Marking…" : "Mark purchased"}
+      <div className="border-t border-line-hairline p-3">
+        <Button asChild full>
+          <Link href={purchaseHref}>
+            <Icon name="check-check" size={17} />
+            Mark purchased
+          </Link>
         </Button>
-        {uncheckedLines.length > 0 ? (
-          <Button full variant="danger" icon={confirmingCancel ? "triangle-alert" : "x"} onClick={handleCantSourceClick} disabled={busy}>
-            {cantSourcing ? "Marking…" : confirmingCancel ? "Tap again to confirm" : "Can't source the rest"}
-          </Button>
-        ) : null}
       </div>
     </div>
   );

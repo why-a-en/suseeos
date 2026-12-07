@@ -123,7 +123,7 @@ export async function saveOrder(
         and(
           eq(orderItems.orderId, id),
           eq(orderItems.organizationId, ctx.organizationId),
-          eq(orderItems.status, "pending"),
+          eq(orderItems.status, "to_buy"),
         ),
       );
   } else {
@@ -258,7 +258,7 @@ export async function deleteDraft(
       and(
         eq(orderItems.orderId, input.orderId),
         eq(orderItems.organizationId, ctx.organizationId),
-        notInArray(orderItems.status, ["pending", "cancelled"]),
+        notInArray(orderItems.status, ["to_buy", "cancelled"]),
       ),
     )
     .limit(1);

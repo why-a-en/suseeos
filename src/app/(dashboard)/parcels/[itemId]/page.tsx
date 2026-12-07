@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { isUuid } from "@/lib/uuid";
 import { orderItems, orders, products, customers, orderItemModifiers, modifierOptions } from "@/db/schema";
+import { loadSiblings } from "@/services/parcels";
 import { ParcelItemView, type ParcelItemDetail } from "./parcel-item-view";
 import type { ParcelStage } from "../parcels-view";
 
@@ -16,7 +17,8 @@ export default async function ParcelItemPage({ params }: { params: Promise<{ ite
   const { itemId } = await params;
   if (!isUuid(itemId)) notFound();
 
-  const item = await withCurrentOrganization(async ({ organizationId, tx }): Promise<ParcelItemDetail | null> => {
+  const item = await withCurrentOrganization(async (ctx): Promise<ParcelItemDetail | null> => {
+    const { organizationId, tx } = ctx;
     const [row] = await tx
       .select({
         id: orderItems.id,
@@ -51,6 +53,10 @@ export default async function ParcelItemPage({ params }: { params: Promise<{ ite
       .innerJoin(modifierOptions, eq(modifierOptions.id, orderItemModifiers.modifierOptionId))
       .where(eq(orderItemModifiers.orderItemId, row.id));
 
+    // The rest of the Order — what "This order" lists and what decides
+    // whether it can be sent (ADR-0009).
+    const siblings = (await loadSiblings(ctx, [row.orderId])).get(row.orderId) ?? [];
+
     const status = row.status as ParcelStage;
     const updatedAt =
       (status === "purchased" ? row.purchasedAt : status === "received" ? row.receivedAt : row.packedAt) ?? null;
@@ -64,6 +70,7 @@ export default async function ParcelItemPage({ params }: { params: Promise<{ ite
       productName: row.productName,
       customerName: row.customerName,
       selection: selections.map((s) => s.value),
+      siblings,
       updatedLabel: updatedAt ? updatedAt.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—",
     };
   });

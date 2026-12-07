@@ -5,7 +5,7 @@ import { auth } from "@/lib/auth/config";
 import { hashPassword } from "@/lib/auth/hash";
 import { accounts, sessions, users, verifications } from "@/db/schema";
 import { sendPasswordResetEmail } from "@/lib/email/send";
-import { isPasswordResetTokenUsable, requestPasswordReset, resetPasswordWithToken } from "@/lib/auth";
+import { passwordResetEmail, requestPasswordReset, resetPasswordWithToken } from "@/lib/auth";
 
 // Coverage for docs/adr/0008-self-service-password-reset.md. The email
 // module is mocked globally (tests/setup.ts), so the token is read back off
@@ -75,7 +75,7 @@ describe("requesting a reset", () => {
 
     expect(sendMock).toHaveBeenCalledTimes(1);
     expect(sendMock.mock.calls[0][0].to).toBe(EMAIL);
-    expect(await isPasswordResetTokenUsable(tokenFromLastEmail())).toBe(true);
+    expect(await passwordResetEmail(tokenFromLastEmail())).toBe(EMAIL);
   });
 
   it("sends nothing, and doesn't throw, for an address with no account", async () => {
@@ -96,7 +96,7 @@ describe("requesting a reset", () => {
 
 describe("using the link", () => {
   it("rejects a token that was never issued", async () => {
-    expect(await isPasswordResetTokenUsable("not-a-real-token")).toBe(false);
+    expect(await passwordResetEmail("not-a-real-token")).toBeNull();
     const result = await resetPasswordWithToken("not-a-real-token", NEW_PASSWORD, new Headers());
     expect(result.ok).toBe(false);
   });
@@ -112,7 +112,8 @@ describe("using the link", () => {
     expect(before.length).toBeGreaterThan(0);
 
     const result = await resetPasswordWithToken(token, NEW_PASSWORD, new Headers());
-    expect(result).toEqual({ ok: true });
+    // The account it reset, so /login can be prefilled with it.
+    expect(result).toEqual({ ok: true, email: EMAIL });
     expect(await db.select().from(sessions).where(eq(sessions.userId, userId))).toEqual([]);
 
     expect(await canSignIn(NEW_PASSWORD)).toBe(true);
@@ -122,7 +123,7 @@ describe("using the link", () => {
     expect(user.must).toBe(false);
 
     // Single use.
-    expect(await isPasswordResetTokenUsable(token)).toBe(false);
+    expect(await passwordResetEmail(token)).toBeNull();
     expect((await resetPasswordWithToken(token, "another-pass-789", new Headers())).ok).toBe(false);
     expect(await canSignIn(NEW_PASSWORD)).toBe(true);
   });

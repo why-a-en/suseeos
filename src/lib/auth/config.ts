@@ -265,11 +265,19 @@ export const auth = betterAuth({
       // (ADR-0006 §5). Kept out of any service transaction by construction:
       // the plugin fires it after its own write.
       sendInvitationEmail: async (data) => {
+        // Inline rather than services/invitee.ts's emailHasAccount — the
+        // same one-row lookup, without config.ts reaching into services/.
+        const [account] = await db
+          .select({ id: schema.users.id })
+          .from(schema.users)
+          .where(eq(schema.users.email, data.email.toLowerCase()))
+          .limit(1);
         await sendInvitationEmail({
           to: data.email,
           storeName: data.organization.name,
           roleLabel: ROLE_LABEL[data.role] ?? data.role,
           token: data.id,
+          hasAccount: Boolean(account),
         });
       },
     }),

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { db } from "@/db/client";
 import { redirect } from "next/navigation";
 import { requirePlatformUser, roleLabel } from "@/lib/auth";
 import { assertDeliverableEmail, normalizeEmail } from "@/lib/email/address";
@@ -16,6 +17,7 @@ import {
   revokeStoreAccess,
   setStoreStatus,
 } from "@/services/platform";
+import { lookupInvitee, type InviteeStatus } from "@/services/invitee";
 import { ServiceError } from "@/services/types";
 
 // Thin wrappers — rules live in src/services/platform.ts. requirePlatformUser()
@@ -23,22 +25,42 @@ import { ServiceError } from "@/services/types";
 
 export type PlatformActionResult = { error?: string };
 
-/**
- * Live, as-you-type check behind the New Store sheet's admin-email field
- * (useEmailCheck) — the exact same assertDeliverableEmail() createStoreAction
- * runs at submit, just run early so a typo or a known-bouncing address is
- * caught before "Create Store" is even tappable, not after the Store
- * already exists.
- */
-export async function checkAdminEmailAction(email: string): Promise<PlatformActionResult> {
+/** The live check's answer: deliverable or not, and if so, what inviting
+ *  this address would mean (services/invitee.ts). */
+export type AdminEmailCheck = PlatformActionResult & { invitee?: InviteeStatus };
+
+async function checkInvitee(email: string, storeId: string | null): Promise<AdminEmailCheck> {
   await requirePlatformUser();
+  const normalized = normalizeEmail(email);
+  // Who they are first — a member's or an operator's address can't be
+  // invited whatever its domain does, and saying so is more useful.
+  const invitee = await lookupInvitee(db, { organizationId: storeId, email: normalized });
+  if (invitee.kind === "member" || invitee.kind === "operator") return { invitee };
   try {
-    await assertDeliverableEmail(normalizeEmail(email));
+    await assertDeliverableEmail(normalized);
   } catch (error) {
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
-  return {};
+  return { invitee };
+}
+
+/**
+ * Live, as-you-type check behind the New Store sheet's admin-email field
+ * (useEmailCheck) — the same checks createStoreAction runs at submit, run
+ * early so a typo, a known-bouncing address or an operator's address is
+ * caught before "Create Store" is even tappable, not after the Store
+ * already exists. The Store doesn't exist yet, so the answer can only be
+ * new, existing or operator.
+ */
+export async function checkAdminEmailAction(email: string): Promise<AdminEmailCheck> {
+  return checkInvitee(email, null);
+}
+
+/** The same, for the Invite Admin sheet on an existing Store — where the
+ *  address may also already be a member, or already invited. */
+export async function checkStoreAdminEmailAction(storeId: string, email: string): Promise<AdminEmailCheck> {
+  return checkInvitee(email, storeId);
 }
 
 /** On success, the address the new Admin's invitation was emailed to. */
@@ -47,6 +69,8 @@ export type NewStoreResult = PlatformActionResult & {
   storeId?: string;
   slug?: string;
   invitedEmail?: string;
+  /** They already have an account — the confirmation says so. */
+  hasAccount?: boolean;
 };
 
 export async function createStoreAction(
@@ -85,6 +109,7 @@ export async function createStoreAction(
       storeName,
       roleLabel: roleLabel("admin"),
       token: created.invitationId,
+      hasAccount: created.hasAccount,
     });
   } catch {
     return {
@@ -93,7 +118,12 @@ export async function createStoreAction(
     };
   }
 
-  return { storeId: created.storeId, slug: created.slug, invitedEmail: created.adminEmail };
+  return {
+    storeId: created.storeId,
+    slug: created.slug,
+    invitedEmail: created.adminEmail,
+    hasAccount: created.hasAccount,
+  };
 }
 
 export async function setStoreStatusAction(
@@ -138,6 +168,7 @@ export async function resendStoreInvitationAction(
       storeName: resent.storeName,
       roleLabel: roleLabel(resent.role),
       token: resent.invitationId,
+      hasAccount: resent.hasAccount,
     });
   } catch {
     return { error: "Resent, but the email failed to send." };
@@ -209,6 +240,7 @@ export async function inviteStoreAdminAction(
       storeName: invited.storeName,
       roleLabel: roleLabel("admin"),
       token: invited.invitationId,
+      hasAccount: invited.hasAccount,
     });
   } catch {
     return { error: "The invitation was recorded, but the email failed to send — resend it from Pending." };

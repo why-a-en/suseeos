@@ -21,6 +21,7 @@ export async function resetPasswordAction(
   if (!result.ok) return { error: result.error };
 
   // Outside any try/catch — redirect signals by throwing. Every session was
-  // just revoked, this browser's included, so they sign in fresh.
-  redirect("/login?reset=1");
+  // just revoked, this browser's included, so they sign in fresh — with the
+  // email prefilled, so autofill can't put a different saved account there.
+  redirect(`/login?reset=1&email=${encodeURIComponent(result.email)}`);
 }

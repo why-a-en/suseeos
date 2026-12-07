@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useMemo, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { toast } from "sonner";
 import { Screen, ScrollBody } from "@/components/ui/screen";
@@ -32,6 +32,7 @@ import { Icon } from "@/components/icon";
 import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
 import { useEmailCheck } from "@/lib/use-email-check";
+import { canInvite, InviteeStatusLine } from "@/components/invitee-status";
 import type { StoreDetail } from "@/services/platform";
 import {
   StoreMonogram,
@@ -43,7 +44,7 @@ import {
 } from "../../_components/store-bits";
 import {
   cancelStoreInvitationAction,
-  checkAdminEmailAction,
+  checkStoreAdminEmailAction,
   deletePlatformUserAction,
   deleteStoreAction,
   inviteStoreAdminAction,
@@ -540,7 +541,13 @@ function InviteAdminForm({
     inviteStoreAdminAction.bind(null, storeId),
     undefined,
   );
-  const emailCheck = useEmailCheck(checkAdminEmailAction);
+  // Memoized: useEmailCheck re-runs its check whenever `action` changes
+  // identity, and a fresh .bind() every render would loop.
+  const checkEmail = useMemo(() => checkStoreAdminEmailAction.bind(null, storeId), [storeId]);
+  const emailCheck = useEmailCheck(checkEmail);
+  // Only once the check has answered for the address in the field.
+  const invitee = emailCheck.status === "valid" ? emailCheck.result?.invitee : undefined;
+  const sendable = invitee !== undefined && canInvite(invitee);
 
   if (state?.invitedEmail) {
     return (
@@ -573,7 +580,9 @@ function InviteAdminForm({
             hint={
               emailCheck.status === "checking"
                 ? "Checking…"
-                : "Someone already in this Store? Open them under Members and make them Admin."
+                : invitee
+                  ? undefined
+                  : "Someone already in this Store? Open them under Members and make them Admin."
             }
             error={emailCheck.status === "invalid" ? emailCheck.error : undefined}
           >
@@ -585,15 +594,18 @@ function InviteAdminForm({
               placeholder="name@example.com"
               value={emailCheck.value}
               onChange={(e) => emailCheck.setValue(e.target.value)}
-              invalid={emailCheck.status === "invalid"}
+              invalid={emailCheck.status === "invalid" || (invitee !== undefined && !sendable)}
               className={cn(emailCheck.status === "checking" && "ds-working")}
             />
+            {invitee && (
+              <InviteeStatusLine status={invitee} memberHint="Make them Admin from Members instead." />
+            )}
           </Field>
           {state?.error && <p className="font-ui text-small text-danger">{state.error}</p>}
         </SheetBody>
         <SheetFooter>
-          <Button full type="submit" disabled={pending || emailCheck.status !== "valid"}>
-            {pending ? "Sending…" : "Send invitation"}
+          <Button full type="submit" disabled={pending || !sendable}>
+            {pending ? "Sending…" : invitee?.kind === "invited" ? "Resend invitation" : "Send invitation"}
           </Button>
         </SheetFooter>
       </form>
