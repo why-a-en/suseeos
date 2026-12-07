@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { isPasswordResetTokenUsable } from "@/lib/auth";
+import { passwordResetEmail } from "@/lib/auth";
 import { Logo } from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 import { ResetPasswordForm } from "./reset-password-form";
@@ -15,7 +15,7 @@ export default async function ResetPasswordPage({
   searchParams: Promise<{ token?: string }>;
 }) {
   const { token = "" } = await searchParams;
-  const usable = await isPasswordResetTokenUsable(token);
+  const email = await passwordResetEmail(token);
 
   return (
     <main className="ds-grain-surface flex min-h-full flex-1 items-center justify-center bg-surface-page p-4">
@@ -25,13 +25,14 @@ export default async function ResetPasswordPage({
           <p className="font-ui text-small text-text-muted">Choose a new password.</p>
         </div>
 
-        {usable ? (
+        {email ? (
           <>
             <p className="font-ui text-small text-text-muted">
-              This changes your password for every store you belong to, and signs you out on every
-              device.
+              You&rsquo;re choosing a new password for{" "}
+              <span className="break-all text-text-strong">{email}</span>. This changes it for every
+              store you belong to, and signs you out on every device.
             </p>
-            <ResetPasswordForm token={token} />
+            <ResetPasswordForm token={token} email={email} />
           </>
         ) : (
           <div className="space-y-4">

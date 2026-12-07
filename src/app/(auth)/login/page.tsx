@@ -7,7 +7,7 @@ import { LoginForm } from "./login-form";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ reset?: string }>;
+  searchParams: Promise<{ reset?: string; email?: string }>;
 }) {
   // Real validation (resolveSession), not cookie presence — see src/proxy.ts
   // for why that distinction is what stops this from looping. A signed-in
@@ -15,8 +15,10 @@ export default async function LoginPage({
   const home = await signedInHome();
   if (home) redirect(home);
 
-  // Set by /reset-password after a successful reset.
-  const { reset } = await searchParams;
+  // Set by /reset-password after a successful reset: `email` is the account
+  // just reset, prefilled so the browser can't autofill another one. Only a
+  // convenience — never trusted for anything.
+  const { reset, email } = await searchParams;
 
   return (
     <main className="ds-grain-surface flex min-h-full flex-1 items-center justify-center bg-surface-page p-4">
@@ -30,7 +32,7 @@ export default async function LoginPage({
             Password updated. Sign in with your new password.
           </p>
         )}
-        <LoginForm />
+        <LoginForm defaultEmail={email} />
         <Link
           href="/forgot-password"
           className="ds-nav-link block text-center font-ui text-small text-text-muted"
