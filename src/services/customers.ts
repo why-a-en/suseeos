@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, max, or, sql } from "drizzle-orm";
 import { customers, orders } from "@/db/schema";
 import { ServiceError, type AppRole, type ServiceContext } from "./types";
 
@@ -28,6 +28,86 @@ function cleanFields(input: { name: string; phone: string; address: string }) {
   if (!address) throw new ServiceError("Address is required.");
 
   return { name, phone, address };
+}
+
+/**
+ * A phone number in one comparable form: digits only, with Myanmar's
+ * international prefix folded back to the local 0 ("+95 9 7812 3456",
+ * "959781234560" and "09 7812 3456" all become "0978123456…"). Returns ""
+ * when there are no digits to compare.
+ */
+export function normalizePhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("95") && digits.length > 9) return `0${digits.slice(2)}`;
+  if (digits.startsWith("9") && !digits.startsWith("09") && digits.length >= 8 && digits.length <= 10) return `0${digits}`;
+  return digits;
+}
+
+/** A name in one comparable form: trimmed, single-spaced, lower case. */
+export function normalizeName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export type SameCustomer = {
+  id: string;
+  name: string;
+  phone: string;
+  address: string | null;
+  /** Phone is the stronger signal (two people can share a name), so a phone
+   *  match wins when both match, and phone matches sort first. */
+  matchedOn: "phone" | "name";
+  orderCount: number;
+  lastOrderAt: Date | null;
+};
+
+/**
+ * Existing Customers who might be the person about to be created: the same
+ * name (ignoring case and spacing) or the same phone (ignoring formatting
+ * and the +95 prefix). Asked before creating, so Support can pick the
+ * existing record instead of splitting one person's history across two.
+ * Phone matches first, then by most recent order.
+ */
+export async function findSameCustomers(ctx: ServiceContext, input: { name: string; phone: string }): Promise<SameCustomer[]> {
+  const name = normalizeName(input.name);
+  const phone = normalizePhone(input.phone);
+  // The last 7 digits narrow the candidates in SQL whatever prefix a stored
+  // number was typed with; the exact comparison happens below.
+  const tail = phone.length >= 7 ? phone.slice(-7) : null;
+  if (!name && !tail) return [];
+
+  const candidates = await ctx.tx
+    .select({
+      id: customers.id,
+      name: customers.name,
+      phone: customers.phone,
+      address: customers.address,
+      orderCount: count(orders.id),
+      lastOrderAt: max(orders.createdAt),
+    })
+    .from(customers)
+    .leftJoin(orders, eq(orders.customerId, customers.id))
+    .where(
+      and(
+        eq(customers.organizationId, ctx.organizationId),
+        or(
+          name ? sql`lower(regexp_replace(trim(${customers.name}), '\\s+', ' ', 'g')) = ${name}` : undefined,
+          tail ? sql`regexp_replace(${customers.phone}, '\\D', '', 'g') like ${`%${tail}`}` : undefined,
+        ),
+      ),
+    )
+    .groupBy(customers.id)
+    .limit(20);
+
+  const matches: SameCustomer[] = [];
+  for (const c of candidates) {
+    const matchedOn = phone && normalizePhone(c.phone) === phone ? "phone" : name && normalizeName(c.name) === name ? "name" : null;
+    if (matchedOn) matches.push({ ...c, matchedOn, orderCount: Number(c.orderCount) });
+  }
+  return matches.sort(
+    (a, b) =>
+      (a.matchedOn === "phone" ? 0 : 1) - (b.matchedOn === "phone" ? 0 : 1) ||
+      (b.lastOrderAt?.getTime() ?? 0) - (a.lastOrderAt?.getTime() ?? 0),
+  );
 }
 
 /**

@@ -127,6 +127,14 @@ Name, phone and address (address is needed to send anything). Searched
 or created inline while logging an Order. Admins and Support Agents can
 edit and delete Customers.
 
+One person is one Customer. Before creating one, the app checks for an
+existing Customer with the **same phone** (formatting and the +95 prefix
+ignored) or the **same name** (case and spacing ignored). If it finds
+any, it asks "Is this the same person?" and shows each match with its
+order history, phone matches first. Support then either uses the existing
+Customer or creates a new one. This keeps one person's orders together
+on one record.
+
 ### 5.4 Order
 
 One request from a Customer, logged by a Support Agent.

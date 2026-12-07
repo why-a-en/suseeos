@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { withCurrentOrganization } from "@/lib/tenancy";
-import { createCustomer } from "@/services/customers";
+import { createCustomer, findSameCustomers, type SameCustomer } from "@/services/customers";
 import { cancelOrderItem, deleteDraft, saveOrder, type SaveOrderInput } from "@/services/orders";
 import { cancelOrder } from "@/services/order-status";
 import { ServiceError } from "@/services/types";
@@ -57,6 +57,12 @@ export async function loadMoreOrdersAction(
  */
 export async function searchCustomersAction(query: string): Promise<WizardCustomer[]> {
   return searchCustomers(query);
+}
+
+/** Asked before "Create customer": anyone already here with this name or
+ *  phone. An empty list means go ahead and create. */
+export async function findSameCustomersAction(input: { name: string; phone: string }): Promise<SameCustomer[]> {
+  return withCurrentOrganization((ctx) => findSameCustomers(ctx, input));
 }
 
 export async function createCustomerAction(input: {

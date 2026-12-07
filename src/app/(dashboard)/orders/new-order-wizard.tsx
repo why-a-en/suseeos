@@ -38,7 +38,9 @@ import { armNavigationGuard, disarmNavigationGuard } from "@/lib/navigation-guar
 import { cn } from "@/lib/utils";
 import { formatPriceRange, priceRange, resolveCombination, type CombinationOverride } from "@/lib/combinations";
 import { createProductInlineAction } from "@/app/(dashboard)/products/actions";
-import { createCustomerAction, deleteDraftAction, saveOrderAction, searchCustomersAction } from "./actions";
+import { createCustomerAction, deleteDraftAction, findSameCustomersAction, saveOrderAction, searchCustomersAction } from "./actions";
+import { SameCustomerSheet } from "@/components/same-customer-sheet";
+import type { SameCustomer } from "@/services/customers";
 
 export interface WizardCustomer {
   id: string;
@@ -306,6 +308,7 @@ export function NewOrderWizard({
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerPhone, setNewCustomerPhone] = useState("");
   const [newCustomerAddress, setNewCustomerAddress] = useState("");
+  const [sameCustomers, setSameCustomers] = useState<SameCustomer[]>([]);
   const [customer, setCustomer] = useState<WizardCustomer | null>(resume?.customer ?? null);
 
   const [addingProduct, setAddingProduct] = useState(false);
@@ -438,10 +441,29 @@ export function NewOrderWizard({
   // A draft still needs a customer to save against.
   const canSaveDraft = customer !== null;
 
-  function handleCreateCustomer() {
+  /** "Use this one" in the same-person sheet: select the existing Customer
+   *  instead of creating a second record for them. */
+  function selectExistingCustomer(match: SameCustomer) {
+    setSameCustomers([]);
+    setCustomer({ id: match.id, name: match.name, phone: match.phone, address: match.address });
+    setAddingCustomer(false);
+    setStep("items");
+  }
+
+  /** Create, or — when `checkFirst` and someone with this name or phone is
+   *  already here — stop and ask whether it's the same person. */
+  function handleCreateCustomer(checkFirst = true) {
     setError(null);
     startTransition(async () => {
       try {
+        if (checkFirst) {
+          const found = await findSameCustomersAction({ name: newCustomerName, phone: newCustomerPhone });
+          if (found.length > 0) {
+            setSameCustomers(found);
+            return;
+          }
+        }
+        setSameCustomers([]);
         const created = await createCustomerAction({ name: newCustomerName, phone: newCustomerPhone, address: newCustomerAddress });
         setCustomer({ id: created.id, name: created.name, phone: created.phone, address: newCustomerAddress });
         // The create sub-step's job is done — close it the same way its own
@@ -452,6 +474,7 @@ export function NewOrderWizard({
         setStep("items");
         toast.success(`${created.name} added.`);
       } catch (e) {
+        setSameCustomers([]);
         setError(e instanceof Error ? e.message : "Couldn't create that customer.");
       }
     });
@@ -821,7 +844,7 @@ export function NewOrderWizard({
           full
           icon="user-plus"
           disabled={!newCustomerName || !newCustomerPhone || !newCustomerAddress || isPending}
-          onClick={handleCreateCustomer}
+          onClick={() => handleCreateCustomer(true)}
           className="flex-1 rounded-full shadow-raised"
         >
           {isPending ? "Creating…" : "Create customer"}
@@ -1145,6 +1168,13 @@ export function NewOrderWizard({
         <div className="pt-3 pb-12">{body}</div>
       </ScrollBody>
       {footer ? <Foot padded>{footer}</Foot> : null}
+      <SameCustomerSheet
+        matches={sameCustomers}
+        pending={isPending}
+        onUse={selectExistingCustomer}
+        onCreateNew={() => handleCreateCustomer(false)}
+        onClose={() => setSameCustomers([])}
+      />
       <ErrorDialog open={!!error} message={error} onOk={() => setError(null)} />
 
       <AlertDialog open={leaveTo !== null} onOpenChange={(open) => !open && setLeaveTo(null)}>
