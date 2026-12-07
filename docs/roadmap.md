@@ -1,165 +1,224 @@
-# Roadmap
+# 🗺️ Roadmap
 
-**As of:** 2026-12-07
-**Related:** [PRD.md](./PRD.md) (what the app is), [ARCHITECTURE_ROADMAP.md](./ARCHITECTURE_ROADMAP.md) (when the architecture changes)
+**As of:** 2026-12-07 · **Related:** [PRD.md](./PRD.md) (what the app is), [ARCHITECTURE_ROADMAP.md](./ARCHITECTURE_ROADMAP.md) (when the architecture changes)
 
-What's being built, in what order, and why. Weeks are counted from
-2026-12-07 and are intentions, not promises. When an item ships it moves
-to **Done** with its PR, and the PRD and feature docs say what it does.
+> [!IMPORTANT]
+> **The plan in one line:** 🧪 **verify** what's built → 🚀 **v1**, the
+> owner's shop goes live with payments, profit and invoices → 📦 **stock**
+> and staff KPIs → 🏪 **new Stores**.
 
-## The plan in one line
+Dates are intentions, not promises. When something ships it moves to
+[✅ Done](#-done) with its PR, and the PRD and feature docs say what it does.
 
-**v1** (the owner's own shop goes live) → **stock control** → **new
-Stores**. v1 is today's app plus customer payments, profit and printed
-invoices, with an activity log recording from day one.
+**Status:** 🟡 now · ⚪ next · 🔵 later · 🔭 horizon · ✅ done
 
-## Where things stand
+## 📅 Timeline
 
-- **Nobody uses production yet.** `main` holds test data only. At v1 the
-  data is wiped and the owner's shop starts for real, so the 240 commits
-  and 9 migrations waiting on `dev` carry no data risk. They ship as one
-  release at launch.
-- **What's built:** catalog with per-Combination prices, orders, the
-  Purchase Queue with part purchases, purchase records with invoice
-  photos, Parcels with per-Order sending, staff invitations, Insights, the
-  platform console, an installable app.
-- **What's missing for real use:** who pays what, what the shop earns,
-  a paper to put in the parcel, and a record of who did what.
+```mermaid
+gantt
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+    tickInterval 2week
+    todayMarker off
 
-## v1: the owner's shop goes live (weeks 0 to 8)
+    section 🧪 Verify
+    Test every current flow       :active, verify, 2026-12-07, 2w
 
-Launch when everything below is done: wipe the data, release `dev` →
-`main`, create the Store and invite the staff.
+    section 🚀 v1
+    💳 Customer payments          :pay, 2026-12-21, 3w
+    💱 Purchases in THB + profit  :profit, 2027-01-04, 2w
+    🧾 Printed invoices           :inv, 2027-01-11, 2w
+    📜 Activity log               :log, 2027-01-18, 3w
+    🛠️ Launch prep                :prep, 2026-12-21, 8w
+    🚀 v1 launch                  :milestone, crit, launch, 2027-02-15, 0d
 
-### Customer payments (weeks 0 to 3)
+    section 📦 After v1
+    📦 Inventory                  :stock, 2027-02-15, 6w
+    📊 Support Agent KPIs         :kpi, 2027-03-15, 4w
 
-- A payment belongs to an **Order**, not an item: amount, method
-  (KBZPay, WavePay, cash…), day, and a screenshot of the transfer. Several
-  payments per Order, so a deposit then the rest works.
-- Each Order shows **paid, still owed, or overpaid**, from its lines'
-  locked-in prices minus what's been paid.
-- An **unpaid filter** on the Purchase Queue and Orders, so the Supplier
-  can buy only what's funded.
-- Needs: an ADR, a Payments feature doc, a migration.
+    section 🏪 New Stores
+    🏪 Onboard Stores 2 and 3     :stores, 2027-04-12, 11w
+```
 
-### Purchases in baht, and profit (weeks 2 to 4)
+### What unlocks what
 
-The Supplier pays in **Thai baht**, but purchase totals are stored as
-MMK. Before profit means anything:
+```mermaid
+flowchart LR
+    V["🧪 Verify<br/>current flows"] --> P["💳 Payments"]
+    V --> I["🧾 Invoices"]
+    V --> L["📜 Activity log"]
+    P --> R["💱 Profit<br/>(THB)"]
+    P --> G(["🚀 v1"])
+    R --> G
+    I --> G
+    L --> G
+    G --> S["📦 Inventory"]
+    L --> K["📊 Agent KPIs"]
+    G --> K
+    S --> N(["🏪 New Stores"])
+    K --> N
+```
 
-- A Purchase records its **currency** (THB) and the **exchange rate**
-  used, so its cost in MMK is fixed when it's recorded and never moves
-  with later rates.
-- **Profit** in Insights: sales (locked-in line prices, MMK) minus
-  purchases (converted to MMK), per period and per Product.
-- Decide in the ADR: where the rate comes from (typed in per Purchase, or
-  one rate per day set by the Admin).
 
-### Printed invoices (weeks 3 to 5)
+## 🧪 Phase 0 · Verify what's built
 
-A sheet that goes in the parcel: the Customer, the Order Number and day,
-each item with its Combination, quantity and price, and the total. **No
-payment status** on it, so it doesn't depend on payments.
+`Dec 7 → Dec 20` · `2 weeks` · 🟡 **now**
 
-- Printed from the Order or from Parcels when sending; laid out for A5 or
-  a phone's share sheet (save as PDF, send in chat).
-- Name it first. "Invoice" already means the **marketplace's invoice
-  photo** on a Purchase (CONTEXT.md). Pick a separate word for the one the
-  Customer gets, and record it in CONTEXT.md before building.
+> [!IMPORTANT]
+> **Goal:** every flow that exists today works end to end, on real phones,
+> for every role, before anything new is built on top of it.
 
-### Activity log (weeks 4 to 7)
+The services have about 155 tests against a real database. What's
+missing is the screens themselves, and a few rules that live outside
+the services.
 
-One append-only record of who did what, when: the base for Support Agent
-KPIs, for disputes ("who marked this sent?") and for a second Supplier
-later.
+| Flow | Who | Automated tests | Check on phones |
+|---|---|---|---|
+| 🔐 Sign-in, invitations, password reset | Everyone | ✅ invitations, invitee, password-reset | ☐ |
+| 🛍️ Products, Modifiers, Combination prices | Support Agent | ✅ products | ☐ |
+| 🧾 Order wizard, drafts, cancel | Support Agent | ⚠️ cancelling doesn't check status or role | ☐ |
+| 🛒 Purchase Queue, part purchases | Supplier | ✅ purchasing | ☐ |
+| 🧮 Purchases: correct, invoice photos | Supplier | ✅ purchasing | ☐ |
+| 📦 Parcels: receive, pack, send | Support Agent | ⚠️ receive and pack skip the services, untested | ☐ |
+| 👥 Customers | Support Agent | ✅ customers | ☐ |
+| 🧑‍💼 Staff: invite, roles, suspend | Admin | ✅ staff | ☐ |
+| 📈 Insights | Admin | ❌ none | ☐ |
+| 🛠️ Platform console | Platform Admin | ✅ platform | ☐ |
+| 🔒 One Store can't see another's data | — | ✅ tenant-isolation | — |
+| 📲 Install as an app | Everyone | ✅ platform detection only | ☐ Android, iOS |
 
-- Written by the services, **in the same transaction** as the change it
-  records, so the log can't miss an action or record one that failed.
-- Covers: Order placed and cancelled; item received, packed, sent and
-  cancelled (with reason); Purchase recorded and corrected; payment
-  recorded; Customer and Product created or edited; staff invited,
-  changed and removed.
-- Each entry: Store, who, what, which record, when, and the details
-  needed to read it later (the old and new status, an amount).
-- Never edited or deleted from the app. Scoped by row-level security like
-  every other tenant table.
-- Shows up first as a **history on each Order** (who did what to it),
-  which also proves the log is right before KPIs are built on it.
+**How:**
 
-### Before launch (alongside, weeks 0 to 8)
+1. **Write each flow's feature doc while testing it.** Its Actions table
+   is the checklist, so docs and tests finish together.
+2. **Walk every role on staging** on Android Chrome and iOS Safari, with
+   fresh test data.
+3. **Fill the gaps:** put the cancel rule in the service, move receive and
+   pack into a service, add tests for both and for Insights.
+4. **File every bug** as a GitHub issue (`needs-triage`), fix the ones
+   that block real use.
+5. **Add a few end-to-end smoke tests** (Playwright) for the core loop:
+   place an Order → buy it → receive → pack → send.
 
-| Item | Why |
-|---|---|
-| Rebase and merge Sentry (#68) | Real use starts at v1; errors must reach us, not stay on a phone. |
-| Put the cancel rule in the server | A Sent line can be cancelled by a direct call, and nothing checks the role. Move mark received/packed into a service too, which the activity log needs anyway. |
-| Customers: index and normalise phone numbers, warn on duplicates | Duplicates split a Customer's history and skew KPIs and Insights. |
-| Drop the impersonation leftovers | `impersonation_events` and `sessions.impersonated_by` outlived the feature; the activity log replaces the need. |
-| Write the remaining feature docs | Orders, Parcels, Purchases, Products and pricing, Customers, Staff, Insights, Platform, Sign-in, plus Payments, Invoices and Activity log as they're built. |
-| Launch checklist | Wipe data, release, check `app_user` grants and RLS, create the Store, invite staff. |
+**Done when:**
 
-## After v1: stock and staff KPIs (weeks 8 to 16)
+- [ ] Every row above checked on both phones
+- [ ] Feature docs written for every flow
+- [ ] No open bug that blocks a real shop day
+- [ ] The core-loop smoke test runs on every PR
 
-### Inventory v1 (weeks 8 to 13)
 
-Sell from stock as well as pre-order. ADR and feature doc first.
+## 🚀 Phase 1 · v1: the owner's shop goes live
 
-- Stock counted **per Combination**, on rows that exist only for what is
-  actually held, each with an auto-generated, editable SKU. No SKU on
-  Product.
-- Every change is a **movement row** (bought in, sold, adjusted, with
-  who and why), not a number that's overwritten, so stock can be audited.
+`Dec 21 → Feb 15` · `8 weeks` · ⚪ **next**
+
+> [!IMPORTANT]
+> **Goal:** run the owner's real shop on the app: every Order paid for,
+> every parcel with its invoice, profit visible, and a record of who did
+> what from day one.
+
+| | Work | When | What it delivers |
+|---|---|---|---|
+| 💳 | **Customer payments** | Dec 21 → Jan 10 | Payments per **Order** (amount, KBZPay / WavePay / cash, day, transfer screenshot); several per Order, so deposits work. Paid / owed / overpaid on every Order. An **unpaid filter** on the Purchase Queue. |
+| 💱 | **Purchases in THB + profit** | Jan 4 → Jan 17 | The Supplier pays in **baht**: each Purchase records its currency and the rate used, so its MMK cost is fixed. **Profit** in Insights: sales minus purchases, per period and per Product. |
+| 🧾 | **Printed invoices** | Jan 11 → Jan 24 | A sheet for the parcel: Customer, Order Number, items with Combination, quantity and price, total. **No payment status.** Print from the Order or Parcels, or save as PDF to send in chat. |
+| 📜 | **Activity log** | Jan 18 → Feb 7 | An append-only record of who did what, when: Orders, items, Purchases, payments, Customers, Products, staff. Saved in the same transaction as each change. Shown first as a **history on each Order**. |
+| 🛠️ | **Launch prep** | Dec 21 → Feb 14 | Sentry (#68), phone-number duplicates, drop impersonation leftovers, launch checklist. |
+
+> [!NOTE]
+> **Why the activity log is in v1:** KPIs can only be worked out from
+> history the app has already kept. v1 starts from wiped data, so logging
+> has to be running from launch day.
+
+**Launch day:**
+
+- [ ] Wipe the test data
+- [ ] Release `dev` → `main`
+- [ ] Check the `app_user` grants and row-level security in production
+- [ ] Create the Store, invite the staff
+
+
+## 📦 Phase 2 · Stock and staff KPIs
+
+`Feb 15 → Apr 11` · `8 weeks` · 🔵 **later**
+
+> [!TIP]
+> **Goal:** sell from stock as well as pre-order, and see how each person
+> on the team is doing.
+
+### 📦 Inventory
+
+`Feb 15 → Mar 28`
+
+- Stock counted **per Combination**, on rows only for what's actually
+  held, each with an auto-generated, editable **SKU**. No SKU on Product.
+- Every change is a **movement** (bought in, sold, adjusted, with who and
+  why), never a number overwritten.
 - An Order Item either **draws from stock** or goes to the **Purchase
-  Queue**. One from stock can start at Received, so no new statuses.
-- **Over-buying fills stock**: let the Purchase Queue record more than was
-  ordered and put the extra into stock.
-- Removing an Option from a Product is blocked while stock exists for it.
-- Stock value in Insights, at what it cost.
+  Queue**. One from stock starts at Received, so there are no new statuses.
+- **Over-buying fills stock:** the Purchase Queue can record more than
+  was ordered.
+- Removing an Option is blocked while stock exists for it.
+- Stock value in Insights, at cost.
 
-### Support Agent KPIs (weeks 12 to 16)
+### 📊 Support Agent KPIs
+
+`Mar 15 → Apr 11`
 
 Built on the activity log, in Insights, per person and per period:
 
-- Orders logged, and their sales value.
-- Items packed and Orders sent.
-- **Speed:** from Received to Packed, and from all-Packed to Sent.
-- Cancellations by reason, and by who cancelled.
-- The same for Suppliers comes almost free: items bought, spend, how
-  often lines end up short.
+| KPI | From |
+|---|---|
+| 🧾 Orders logged, and their sales value | Orders placed |
+| 📦 Items packed, Orders sent | Item and Order events |
+| ⏱️ Received → Packed, Packed → Sent | Time between events |
+| ❌ Cancellations by reason and by person | Cancel events |
+| 🛒 Supplier: items bought, spend, how often short | Purchase events |
 
-Decide with the staff what counts as good before showing rankings.
+> [!WARNING]
+> Agree with the staff what counts as good **before** showing rankings.
 
-## Then: new Stores (months 4 to 6)
 
-- **Onboard Stores 2 and 3** by invitation, and use them to calibrate the
-  measurements in ARCHITECTURE_ROADMAP §5.
-- **Per-Store settings**: currency, time zone, language. Needed as soon
-  as a Store isn't in Myanmar paying in baht.
-- **How Stores pay for the platform.** No doc covers it yet; decide
-  before Store 2 if they're to pay from the start.
-- **Notifications** to the installed app ("5 new items to buy"), and a
-  daily summary for Admins, on Vercel Schedules and Queues
-  (ARCHITECTURE_ROADMAP Stage 2a).
-- **Customer order-status link**: a no-login page a Support Agent can
-  send. The first public page, so it brings its own security review.
+## 🏪 Phase 3 · New Stores
 
-## Horizon (months 6 to 12)
+`Apr 12 → Jun 27` · `months 4–6` · 🔵 **later**
 
-- **Social publishing**: post a Product to the Store's Facebook,
-  Instagram or TikTok (ARCHITECTURE_ROADMAP §6). Check now whether Meta and
-  TikTok will approve an app for a Myanmar-registered business; their
-  review takes weeks and costs nothing to start.
-- **Several Suppliers with claiming**, using the activity log.
-- **Bulk import** of products and customers.
-- **A native app, or not**, decided by the measurements in
-  ARCHITECTURE_ROADMAP §5.1.
+> [!TIP]
+> **Goal:** a second and third reseller running on the app.
 
-## Open decisions
+- 🏪 **Onboard Stores 2 and 3** by invitation; use them to calibrate
+  ARCHITECTURE_ROADMAP §5.
+- ⚙️ **Per-Store settings:** currency, time zone, language.
+- 💰 **How Stores pay for the platform.** No doc covers this yet; decide
+  before Store 2.
+- 🔔 **Notifications** to the installed app, and a daily summary for
+  Admins (ARCHITECTURE_ROADMAP Stage 2a).
+- 🔗 **Customer order-status link:** a no-login page to send customers.
+  The first public page, so it gets its own security review.
 
-1. The word for the Customer's printed invoice (see Printed invoices).
-2. Where the THB→MMK rate comes from: per Purchase or per day.
-3. Whether new Stores pay from the start, and how.
 
-## Done
+## 🔭 Horizon · months 6–12
+
+- 📣 **Social publishing** to Facebook, Instagram, TikTok
+  (ARCHITECTURE_ROADMAP §6). Check **now** whether Meta and TikTok will
+  approve an app for a Myanmar business: their review takes weeks.
+- 🛒 **Several Suppliers with claiming**, using the activity log.
+- 📥 **Bulk import** of products and customers.
+- 📱 **A native app, or not**, decided by ARCHITECTURE_ROADMAP §5.1.
+
+
+## ❓ Open decisions
+
+> [!CAUTION]
+> These block the work next to them. Decide before it starts.
+
+| Decision | Blocks | Options |
+|---|---|---|
+| What to call the Customer's printed invoice | 🧾 Invoices | "Invoice" already means the marketplace's photo on a Purchase (CONTEXT.md) |
+| Where the THB → MMK rate comes from | 💱 Profit | Typed per Purchase, or one rate per day set by the Admin |
+| Whether new Stores pay from the start | 🏪 New Stores | Free pilot, or billing from Store 2 |
+
+## ✅ Done
 
 | When | What |
 |---|---|

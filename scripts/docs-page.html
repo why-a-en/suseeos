@@ -62,7 +62,17 @@ pre{overflow-x:auto;background:var(--sunken);border:1px solid var(--hair);border
 pre code{background:none;border:0;padding:0;font-size:13px;overflow-wrap:normal}
 pre.mermaid{background:var(--card);display:flex;justify-content:center;padding:20px 12px;font:13px/1.4 var(--mono);color:var(--muted)}
 pre.mermaid svg{max-width:100%;height:auto}
+@media (max-width:700px){pre.mermaid{justify-content:flex-start;overflow-x:auto}pre.mermaid svg{max-width:none;min-width:680px}}
 blockquote{margin:0 0 16px;padding:2px 0 2px 16px;border-left:3px solid var(--line);color:var(--muted)}
+.callout{border-left:4px solid var(--line);background:var(--card);border-radius:0 10px 10px 0;padding:10px 16px;color:var(--body)}
+.callout-label{font-weight:700;color:var(--strong);margin:0 0 4px}
+.callout-label::before{margin-right:6px}
+.callout-note{border-left-color:#3b82f6}.callout-note .callout-label::before{content:"ℹ️"}
+.callout-tip{border-left-color:#2f9e5a}.callout-tip .callout-label::before{content:"💡"}
+.callout-important{border-left-color:#8b5cf6}.callout-important .callout-label::before{content:"⭐"}
+.callout-warning{border-left-color:#d4a017}.callout-warning .callout-label::before{content:"⚠️"}
+.callout-caution{border-left-color:#e5484d}.callout-caution .callout-label::before{content:"⛔"}
+.callout p:last-child{margin-bottom:0}
 hr{border:0;border-top:1px solid var(--line);margin:32px 0}
 .scroll{overflow-x:auto;margin:4px 0 22px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.5}
@@ -133,7 +143,9 @@ table{font-size:14px}
   }
 
   function slug(text, used) {
-    let base = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "section";
+    // GitHub's rule, so a #link works on GitHub and here alike: lowercase,
+    // drop punctuation and emoji, each space becomes "-" (no collapsing).
+    let base = text.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-") || "section";
     let id = base, n = 2;
     while (used.has(id)) id = base + "-" + n++;
     used.add(id);
@@ -147,6 +159,22 @@ table{font-size:14px}
     doc.innerHTML = marked.parse(data.markdown, { gfm: true, renderer });
   } else {
     doc.innerHTML = "<pre>" + esc(data.markdown) + "</pre>";
+  }
+
+  // GitHub's callouts: a blockquote starting "[!NOTE]" (TIP, IMPORTANT,
+  // WARNING, CAUTION) renders as a labelled box, here as on GitHub.
+  const CALLOUTS = { NOTE: "Note", TIP: "Tip", IMPORTANT: "Important", WARNING: "Warning", CAUTION: "Caution" };
+  for (const q of doc.querySelectorAll("blockquote")) {
+    const p = q.firstElementChild;
+    const m = p && p.tagName === "P" && p.innerHTML.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(<br>)?\s*/);
+    if (!m) continue;
+    p.innerHTML = p.innerHTML.slice(m[0].length);
+    if (!p.innerHTML.trim()) p.remove();
+    q.classList.add("callout", "callout-" + m[1].toLowerCase());
+    const label = document.createElement("p");
+    label.className = "callout-label";
+    label.textContent = CALLOUTS[m[1]];
+    q.prepend(label);
   }
 
   for (const a of doc.querySelectorAll("a[href]")) {
@@ -184,20 +212,41 @@ table{font-size:14px}
     s.onload = () => {
       const attr = document.documentElement.dataset.theme;
       const dark = attr ? attr === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-      const css = getComputedStyle(document.body);
       mermaid.initialize({
         startOnLoad: false,
         theme: "base",
         fontFamily: "Public Sans, system-ui, sans-serif",
+        // Drawn at a fixed width, then scaled to fit (pre.mermaid svg CSS);
+        // left to itself a Gantt shrinks to a few hundred pixels.
+        gantt: { useWidth: 1000, barHeight: 26, barGap: 8, topPadding: 40, leftPadding: 190, gridLineStartPadding: 30, fontSize: 13, sectionFontSize: 13, numberSectionStyles: 4 },
         themeVariables: {
           darkMode: dark,
-          background: css.getPropertyValue("--card"),
+          background: dark ? "#2b2a27" : "#ffffff", // a plain colour: mermaid rejects the light-dark() tokens
           primaryColor: dark ? "#33312e" : "#f4f3f0",
           primaryBorderColor: dark ? "#8c8984" : "#5d5a55",
           primaryTextColor: dark ? "#f6f5f2" : "#23211e",
           lineColor: dark ? "#a8a59f" : "#5d5a55",
           edgeLabelBackground: dark ? "#2b2a27" : "#ffffff",
           fontSize: "14px",
+          // Gantt: grey = planned, amber = in progress, green = done,
+          // red = milestone/critical — the roadmap's status colours.
+          taskBkgColor: dark ? "#4a4743" : "#dedbd5",
+          taskBorderColor: dark ? "#8c8984" : "#8c8984",
+          taskTextColor: dark ? "#f6f5f2" : "#23211e",
+          taskTextDarkColor: "#23211e",
+          taskTextLightColor: "#ffffff",
+          taskTextOutsideColor: dark ? "#f6f5f2" : "#23211e",
+          activeTaskBkgColor: "#f5c451",
+          activeTaskBorderColor: "#b8860b",
+          doneTaskBkgColor: "#5fb876",
+          doneTaskBorderColor: "#2f7d46",
+          critBkgColor: "#e5484d",
+          critBorderColor: "#a3262a",
+          sectionBkgColor: dark ? "#2b2a27" : "#f7f6f3",
+          altSectionBkgColor: dark ? "#33312e" : "#ffffff",
+          sectionBkgColor2: dark ? "#2b2a27" : "#f7f6f3",
+          gridColor: dark ? "#4a4743" : "#e4e1db",
+          todayLineColor: "#e5484d",
         },
       });
       mermaid.run({ querySelector: "pre.mermaid" }).catch(() => {});
