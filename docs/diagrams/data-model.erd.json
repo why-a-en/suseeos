@@ -4,12 +4,12 @@
   "meta": {
     "title": "SuSeeOS data model",
     "locale": "en",
-    "output": ".archify/erd-data-model/data-model.html",
+    "output": ".archify/erd-data-model-20261207-235500/data-model.html",
     "quality_profile": "standard",
     "repository": {
       "url": "https://github.com/why-a-en/suseeos.git",
       "provider": "github",
-      "revision": "fd1ad93138d4b51f2ab65e2306c4b19f9c9c2490"
+      "revision": "e7c97b45c474d0bfca168ab388161c5ec8ff9f57"
     },
     "views": [
       {
@@ -976,6 +976,32 @@
         },
         {
           "name": "cancelled_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "unsourced_reason",
+          "type": "unsourced_reason"
+        },
+        {
+          "name": "unsourced_note",
+          "type": "text"
+        },
+        {
+          "name": "unsourced_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "unsourced_by_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "retry_note",
+          "type": "text"
+        },
+        {
+          "name": "retried_at",
           "type": "timestamptz"
         },
         {

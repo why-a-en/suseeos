@@ -24,11 +24,9 @@ decides with the customer whether to try again or cancel it.
 
 ## How it flows
 
-From picking cards to where each line ends up, with the server's check in
+From the buy sheet to where each line ends up, with the server's check in
 between. **Open the [interactive version](https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1)**
-and tap a step to see the code behind it. (The diagram predates
-ADR-0013: its Can't source branch still ends in Cancelled rather than
-Unsourced.) Source:
+and tap a step to see the code behind it. Source:
 [`purchase-queue.workflow.json`](../diagrams/purchase-queue.workflow.json).
 
 [![Recording a purchase: Supplier's screens, the server's check, and where each line ends up](../diagrams/purchase-queue.workflow.svg)](https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1)
