@@ -27,8 +27,9 @@ export async function getProductImageUploadUrlAction(filename: string, contentTy
  * one transaction — see saveProduct.
  *
  * A broken rule comes back as `{ error }` rather than a throw, because
- * production Server Actions mask a thrown message. Success redirects: to the
- * new product's page on create, back to the same page (fresh data) on edit.
+ * production Server Actions mask a thrown message. Success redirects: back
+ * to the Products list on create (the agent is usually adding several in a
+ * row), to the product's own read-only page on edit (to see the result).
  */
 export async function saveProductAction(input: SaveProductInput): Promise<{ error: string }> {
   let productId: string;
@@ -41,9 +42,10 @@ export async function saveProductAction(input: SaveProductInput): Promise<{ erro
 
   revalidatePath("/products");
   revalidatePath(`/products/${productId}`);
+  revalidatePath(`/products/${productId}/edit`);
   revalidatePath("/orders/new");
   revalidatePath("/purchase-queue");
-  redirect(input.productId ? `/products/${productId}?saved=1` : `/products/${productId}?created=1`);
+  redirect(input.productId ? `/products/${productId}?saved=1` : "/products?created=1");
 }
 
 export interface InlineProduct {
@@ -111,4 +113,5 @@ export async function setProductStatusAction(productId: string, status: "active"
   });
   revalidatePath("/products");
   revalidatePath(`/products/${productId}`);
+  revalidatePath(`/products/${productId}/edit`);
 }

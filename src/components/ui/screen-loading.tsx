@@ -186,6 +186,25 @@ export function LoadingFields({ count = 3 }: { count?: number }) {
   );
 }
 
+/** A record that leads with its photo — the product page: a 4:3 gallery,
+ *  then a name and a price line, then a short paragraph. */
+export function LoadingHero() {
+  return (
+    <div className="grid gap-5 px-5 pt-4">
+      <Bar className="aspect-[4/3] w-full rounded-md" />
+      <div className="grid gap-2.5">
+        <Bar className="h-3 w-14 rounded-sm" />
+        <Bar className="h-7 w-2/3 rounded-sm" />
+        <Bar className="h-5 w-1/3 rounded-sm" />
+      </div>
+      <div className="grid gap-2">
+        <Bar className="h-3.5 w-full rounded-sm" />
+        <Bar className="h-3.5 w-4/5 rounded-sm" />
+      </div>
+    </div>
+  );
+}
+
 /** A wide single line — Home's greeting, the one piece of display text on
  *  that screen with no row/card shape of its own. */
 export function LoadingHeadline() {

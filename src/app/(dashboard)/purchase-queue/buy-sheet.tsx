@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ImageViewer } from "@/components/ui/image-viewer";
+import { PhotoGallery } from "@/components/ui/photo-gallery";
 import { Textarea } from "@/components/ui/textarea";
 import { Icon, type IconName } from "@/components/icon";
 import { savePhoto } from "@/lib/save-photo";
@@ -17,7 +18,6 @@ import type { PurchaseGroup } from "./query";
 type Step = "product" | "links" | "reason";
 
 const PRESS = "transition-[scale,background-color] duration-fast ease-standard";
-const HATCH = "repeating-linear-gradient(135deg, var(--surface-raised) 0 6px, var(--surface-sunken) 6px 12px)";
 
 /** "Black ×3 · Cream ×1": the checked-out quantity per Combination, which is
  *  what the Supplier has to pick in the shop — who ordered it comes second. */
@@ -215,7 +215,7 @@ function ProductStep({
 
   return (
     <div className="grid gap-4">
-      <Gallery images={group.images} name={group.productName} current={current} onCurrent={setCurrent} onOpen={setViewing} />
+      <PhotoGallery images={group.images} name={group.productName} current={current} onCurrent={setCurrent} onOpen={setViewing} />
 
       <div className="grid grid-cols-3 gap-2">
         {links.length === 1 ? (
@@ -299,96 +299,6 @@ function toolClass(off = false, on = false) {
       : on
         ? "cursor-pointer border-transparent bg-accent text-accent-ink active:scale-95"
         : "cursor-pointer border-line-hairline bg-surface-card text-text-strong active:scale-95",
-  );
-}
-
-/** Every photo, one at a time, as a native scroll-snap strip (the same
- *  approach as ImageViewer). The counter says which photo "Save photo" will
- *  save. Tapping a photo opens it full screen. The images keep the
- *  platform's long-press menu, so "Save image" works even if Save photo
- *  can't. */
-function Gallery({
-  images,
-  name,
-  current,
-  onCurrent,
-  onOpen,
-}: {
-  images: string[];
-  name: string;
-  current: number;
-  onCurrent: (i: number) => void;
-  onOpen: (i: number) => void;
-}) {
-  const strip = useRef<HTMLDivElement>(null);
-
-  if (images.length === 0) {
-    return (
-      <div
-        className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-md border border-line-hairline text-text-faint"
-        style={{ background: HATCH }}
-      >
-        <Icon name="image-off" size={22} />
-        <span className="rounded-xs bg-surface-page px-1.5 font-ui text-small">No photos for this product</span>
-      </div>
-    );
-  }
-
-  function handleScroll() {
-    const el = strip.current;
-    if (!el || el.clientWidth === 0) return;
-    const next = Math.round(el.scrollLeft / el.clientWidth);
-    if (next !== current) onCurrent(next);
-  }
-
-  function goTo(i: number) {
-    const el = strip.current;
-    if (!el) return;
-    el.scrollTo({ left: Math.max(0, Math.min(images.length - 1, i)) * el.clientWidth, behavior: "smooth" });
-  }
-
-  return (
-    <div className="relative">
-      <div
-        ref={strip}
-        onScroll={handleScroll}
-        className="flex aspect-[4/3] w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-md border border-line-hairline bg-surface-sunken [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {images.map((src, i) => (
-          <button
-            key={`${src}-${i}`}
-            type="button"
-            onClick={() => onOpen(i)}
-            aria-label={`Open photo ${i + 1} of ${images.length}`}
-            className="flex w-full shrink-0 cursor-zoom-in snap-center snap-always items-center justify-center outline-none focus-visible:shadow-[var(--focus-ring)]"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element -- remote R2 photo of unknown size; see ImageViewer */}
-            <img
-              src={src}
-              alt={`${name}, photo ${i + 1}`}
-              draggable={false}
-              className="max-h-full max-w-full object-contain [-webkit-touch-callout:default]"
-            />
-          </button>
-        ))}
-      </div>
-      {images.length > 1 ? (
-        <>
-          <span className="absolute top-2 right-2 rounded-full border border-line-hairline bg-surface-card px-2 font-mono text-label text-text-strong [font-variant-numeric:tabular-nums]">
-            {current + 1} / {images.length}
-          </span>
-          <div className="mt-2 flex justify-center gap-1.5" aria-hidden="true">
-            {images.map((src, i) => (
-              <span
-                key={`${src}-dot-${i}`}
-                onClick={() => goTo(i)}
-                className={cn("size-1.5 cursor-pointer rounded-full", i === current ? "bg-text-strong" : "bg-line-strong")}
-              />
-            ))}
-          </div>
-        </>
-      ) : null}
-    </div>
   );
 }
 

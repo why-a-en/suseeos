@@ -43,7 +43,9 @@ const EMPTY: ProductFormInitial = {
 };
 
 /**
- * The one product form, for both /products/new and a product's own page.
+ * The one product form, for both /products/new and /products/[id]/edit.
+ * Creating lands back on the list; editing lands on the product's own
+ * read-only page (saveProductAction).
  *
  * Photos lead (they're how staff recognise a product), then name, then the
  * type: Simple (one price, nothing to pick on an order) or With modifiers
@@ -64,15 +66,19 @@ export function ProductForm({
   initial = EMPTY,
   storeModifiers,
   title,
-  right,
+  backHref = "/products",
   banner,
+  after,
 }: {
   productId?: string;
   initial?: ProductFormInitial;
   storeModifiers: StoreModifier[];
   title: string;
-  right?: ReactNode;
+  /** Where Back goes: the list when creating, the product when editing. */
+  backHref?: string;
   banner?: ReactNode;
+  /** Below the form, outside it — the edit screen's Archive section. */
+  after?: ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [pending, startTransition] = useTransition();
@@ -187,7 +193,7 @@ export function ProductForm({
       {inPrices ? (
         <TopBar title="Prices" subtitle={`${name.trim() || "New product"} · ${active.map((m) => m.name).join(" × ")}`} onBack={() => setView("form")} />
       ) : (
-        <TopBar title={title} backHref="/products" right={right} />
+        <TopBar title={title} backHref={backHref} />
       )}
 
       <ScrollBody>
@@ -359,6 +365,7 @@ export function ProductForm({
 
             <SourceLinksField links={links} onChange={setLinks} draft={linkDraft} onDraftChange={setLinkDraft} />
           </form>
+          {after}
         </div>
 
         {inPrices ? (
