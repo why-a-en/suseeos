@@ -7,7 +7,7 @@ import type { ItemStatus } from "./item-status";
  *
  * - draft     — not placed yet (orders.placed_at is null).
  * - pending   — placed, and at least one item is still in progress
- *               (To buy, Purchased, Received or Packed).
+ *               (To buy, Unsourced, Purchased, Received or Packed).
  * - completed — nothing in progress, and at least one item was Sent; any
  *               others were Cancelled.
  * - cancelled — nothing in progress and nothing Sent: every item Cancelled.
@@ -18,7 +18,7 @@ import type { ItemStatus } from "./item-status";
 export type OrderStatus = "draft" | "pending" | "completed" | "cancelled";
 
 /** Item statuses that mean "still in progress". */
-export const OPEN_ITEM_STATUSES = ["to_buy", "purchased", "received", "packed"] as const satisfies readonly ItemStatus[];
+export const OPEN_ITEM_STATUSES = ["to_buy", "unsourced", "purchased", "received", "packed"] as const satisfies readonly ItemStatus[];
 
 export function orderStatusOf(placed: boolean, items: readonly { status: ItemStatus | string }[]): OrderStatus {
   if (!placed) return "draft";

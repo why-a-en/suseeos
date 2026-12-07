@@ -11,6 +11,8 @@ export interface PurchaseLine {
   qty: number;
   /** The pending remainder of a line the Supplier already bought part of. */
   short: boolean;
+  /** Support's note when it sent this line back from Unsourced (ADR-0013). */
+  retryNote: string | null;
 }
 
 export interface PurchaseGroup {
@@ -19,6 +21,8 @@ export interface PurchaseGroup {
   /** Every place the Supplier can buy it, in the order the product lists them. */
   sourceLinks: { url: string; note: string | null }[];
   imageUrl?: string;
+  /** Every photo, in the product's order — the buy sheet's gallery. */
+  images: string[];
   totalQuantity: number;
   orderCount: number;
   /** Oldest first — the order the confirm step allocates stock in. */
@@ -54,6 +58,7 @@ export async function loadPurchaseGroups(
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       splitFromId: orderItems.splitFromId,
+      retryNote: orderItems.retryNote,
       customerName: customers.name,
     })
     .from(orderItems)
@@ -92,9 +97,11 @@ export async function loadPurchaseGroups(
     loadSourceLinks(tx, foundProductIds),
   ]);
 
-  const primaryImageByProduct = new Map<string, string>();
+  const imagesByProduct = new Map<string, string[]>();
   for (const image of images) {
-    if (!primaryImageByProduct.has(image.productId)) primaryImageByProduct.set(image.productId, image.url);
+    const list = imagesByProduct.get(image.productId) ?? [];
+    list.push(image.url);
+    imagesByProduct.set(image.productId, list);
   }
   const selectionsByItem = new Map<string, string[]>();
   for (const s of selections) {
@@ -112,7 +119,8 @@ export async function loadPurchaseGroups(
         productId: row.productId,
         productName: row.productName,
         sourceLinks: linksByProduct.get(row.productId) ?? [],
-        imageUrl: primaryImageByProduct.get(row.productId),
+        imageUrl: imagesByProduct.get(row.productId)?.[0],
+        images: imagesByProduct.get(row.productId) ?? [],
         totalQuantity: 0,
         orderCount: 0,
         breakdown: [],
@@ -128,6 +136,7 @@ export async function loadPurchaseGroups(
       selection: (selectionsByItem.get(row.orderItemId) ?? []).join(" / "),
       qty: row.quantity,
       short: row.splitFromId !== null,
+      retryNote: row.retryNote,
     });
   }
 

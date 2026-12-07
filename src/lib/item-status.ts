@@ -1,10 +1,11 @@
 import type { OrderItemStatus } from "@/components/ui/badge";
 
 /** An Order Item's stored status (the `order_item_status` enum). */
-export type ItemStatus = "to_buy" | "purchased" | "received" | "packed" | "sent" | "cancelled";
+export type ItemStatus = "to_buy" | "unsourced" | "purchased" | "received" | "packed" | "sent" | "cancelled";
 
 const LABEL: Record<ItemStatus, OrderItemStatus> = {
   to_buy: "To buy",
+  unsourced: "Unsourced",
   purchased: "Purchased",
   received: "Received",
   packed: "Packed",

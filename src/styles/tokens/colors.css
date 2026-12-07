@@ -72,6 +72,11 @@
   --status-to-buy-ink:     oklch(0.690 0.006 90);
   --status-to-buy-bg:      transparent;
   --status-to-buy-line:    oklch(0.360 0.006 75);
+  /* unsourced — off the ramp (ADR-0013): empty like To buy, but the
+     strongest ink and line the theme has, because it waits on a person. */
+  --status-unsourced-ink:   oklch(0.965 0.004 90);
+  --status-unsourced-bg:    transparent;
+  --status-unsourced-line:  oklch(0.965 0.004 90);
   --status-purchased-ink:   oklch(0.965 0.004 90);
   --status-purchased-bg:    oklch(0.345 0.005 75);
   --status-purchased-line:  transparent;
@@ -161,6 +166,9 @@
   --status-to-buy-ink:     oklch(0.500 0.006 90);
   --status-to-buy-bg:      transparent;
   --status-to-buy-line:    oklch(0.870 0.005 100);
+  --status-unsourced-ink:   oklch(0.215 0.006 80);
+  --status-unsourced-bg:    transparent;
+  --status-unsourced-line:  oklch(0.215 0.006 80);
   --status-purchased-ink:   oklch(0.215 0.006 80);
   --status-purchased-bg:    oklch(0.820 0.005 100);
   --status-purchased-line:  transparent;

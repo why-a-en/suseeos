@@ -1,27 +1,23 @@
-/** "Lazada", "TikTok Shop", … from a Source Link; the bare host otherwise.
+/** The link's own host ("s.lazada.com.mm", "m.facebook.com"), never a
+ *  guessed platform name: where something is sold is often unclear — a
+ *  short link, a Facebook post, a forwarded shop — so the app shows what was
+ *  pasted and lets the note say the rest (docs/adr/0013-unsourced-and-buy-sheet.md).
  *  Display only — what's stored is the link itself. */
-export function shopName(url: string): string {
-  let host: string;
+export function linkHost(url: string): string {
   try {
-    host = new URL(url).hostname.replace(/^www\./, "");
+    return new URL(url).hostname.replace(/^www\./, "");
   } catch {
     return url;
   }
-  if (/(^|\.)lazada\./.test(host)) return "Lazada";
-  if (/tiktok\.com$/.test(host)) return "TikTok Shop";
-  if (/(^|\.)shopee\./.test(host)) return "Shopee";
-  if (/(^|\.)taobao\.com$/.test(host)) return "Taobao";
-  if (/(^|\.)1688\.com$/.test(host)) return "1688";
-  if (/(^|\.)facebook\.com$/.test(host)) return "Facebook";
-  return host;
 }
 
-/** The link without its scheme, for the line under the shop name. */
+/** The link without its scheme, for the line under the host. */
 export function shortUrl(url: string): string {
   return url.replace(/^https?:\/\/(www\.)?/, "");
 }
 
-/** "Lazada · DenimCo Official", or just the shop when there's no note. */
+/** A Source Link's name: its note when it has one ("DenimCo Official"),
+ *  else its host. */
 export function sourceLinkLabel(link: { url: string; note?: string | null }): string {
-  return link.note ? `${shopName(link.url)} · ${link.note}` : shopName(link.url);
+  return link.note || linkHost(link.url);
 }

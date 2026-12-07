@@ -32,6 +32,10 @@ happens to the shortfall: **keep in queue** (default — listings restock)
 or **can't source** (cancelled with `CANT_SOURCE_REASON`, lands on
 `/unsourced`).
 
+> **Can't source superseded by [ADR-0013](./0013-unsourced-and-buy-sheet.md).**
+> The shortfall is no longer cancelled: it goes to Support as Unsourced
+> (reason "Couldn't get enough"), and Support tries again or cancels it.
+
 **B. Whether an Order can be sent is derived, not stored.** An Order is
 **ready to send** when every one of its Order Items that isn't Cancelled or
 Completed is Packed; otherwise it is **waiting**. Parcels' Packed stage

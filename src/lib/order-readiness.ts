@@ -8,7 +8,7 @@
  * has open items and every one of them is Packed.
  */
 
-export type SiblingStatus = "to_buy" | "purchased" | "received" | "packed" | "sent" | "cancelled";
+export type SiblingStatus = "to_buy" | "unsourced" | "purchased" | "received" | "packed" | "sent" | "cancelled";
 
 export interface Sibling {
   id: string;

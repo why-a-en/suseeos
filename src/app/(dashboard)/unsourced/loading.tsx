@@ -1,11 +1,11 @@
-import { ScreenLoading, LoadingRows } from "@/components/ui/screen-loading";
+import { ScreenLoading, LoadingRows, LoadingSegmentedToolbar } from "@/components/ui/screen-loading";
 
-// Matches unsourced/page.tsx: rows with its own circular "×" badge, no
-// toolbar on this screen.
+// Matches unsourced/page.tsx: the two tabs, then product rows.
 export default function Loading() {
   return (
     <ScreenLoading title="Unsourced" backHref="/home">
-      <LoadingRows avatar="circle" />
+      <LoadingSegmentedToolbar segments={2} />
+      <LoadingRows avatar="square" />
     </ScreenLoading>
   );
 }

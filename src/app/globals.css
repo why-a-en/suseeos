@@ -142,6 +142,9 @@
   --color-status-to-buy-ink: var(--status-to-buy-ink);
   --color-status-to-buy-bg: var(--status-to-buy-bg);
   --color-status-to-buy-line: var(--status-to-buy-line);
+  --color-status-unsourced-ink: var(--status-unsourced-ink);
+  --color-status-unsourced-bg: var(--status-unsourced-bg);
+  --color-status-unsourced-line: var(--status-unsourced-line);
   --color-status-purchased-ink: var(--status-purchased-ink);
   --color-status-purchased-bg: var(--status-purchased-bg);
   --color-status-purchased-line: var(--status-purchased-line);

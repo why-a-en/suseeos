@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  *  Each rolling digit is a stack of all ten numerals clipped to one line box,
  *  so the DOM under a "7" literally reads 0123456789. That's hidden from
  *  assistive tech here, once, with the real value exposed alongside — rather
- *  than left for each of StatTile / PurchaseGroupCard / QtyDial to remember. */
+ *  than left for each of StatTile / QtyDial to remember. */
 export function Figure({ value, className }: { value: string | number; className?: string }) {
   const text = String(value ?? "");
   const chars = text.split("");

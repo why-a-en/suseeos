@@ -43,8 +43,9 @@ source [`order-item.lifecycle.json`](./diagrams/order-item.lifecycle.json)):
 | `organization_status` | `active`, `suspended` | `organizations.status` |
 | `member_status` | `active`, `suspended` | `members.status`: suspension is per Store, not per person |
 | `product_status` | `active`, `archived` | `products.status` |
-| `order_item_status` | `to_buy`, `purchased`, `received`, `packed`, `sent`, `cancelled` | `order_items.status` — `to_buy`/`sent` were `pending`/`completed` before ADR-0010 |
-| `purchase_platform` | `lazada`, `tiktok_shop`, `shopee`, `shein`, `other` | `purchases.platform` |
+| `order_item_status` | `to_buy`, `unsourced`, `purchased`, `received`, `packed`, `sent`, `cancelled` | `order_items.status` — `to_buy`/`sent` were `pending`/`completed` before ADR-0010; `unsourced` added by ADR-0013 |
+| `unsourced_reason` | `sold_out`, `not_found`, `too_expensive`, `short`, `other` | `order_items.unsourced_reason` — `short` is set only by the record step's shortfall, never picked |
+| `purchase_platform` | `lazada`, `tiktok_shop`, `shopee`, `shein`, `other` | `purchases.platform` — no longer written (ADR-0013) |
 
 **Roles are not a pg enum.** `members.role` is `text`, because better-auth
 writes comma-separated values for a member holding several roles, which an
@@ -360,7 +361,10 @@ here, not on `orders`** — see
 | `status` | `order_item_status` NOT NULL | default `to_buy` |
 | `split_from_id` | `uuid` FK → `order_items.id` | nullable, `ON DELETE SET NULL`. Set on the `to_buy` (or can't-source) remainder when a Supplier bought only part of a line: the original row keeps the bought quantity and moves to `purchased`, and the remainder row — same order, product, modifier options and `created_at` — points back to it. Only what lets the queues label it "short"; nothing else depends on it. See [ADR-0009](./adr/0009-partial-purchase-and-order-level-send.md) |
 | `purchase_id` | `uuid` FK → `purchases.id` | nullable. The Purchase that bought this line; null while `to_buy`, on a split's remainder, and on rows purchased before Purchases existed. See [ADR-0011](./adr/0011-purchase-records.md) |
-| `cancellation_reason` | `text` | nullable, set when status → `cancelled`. A fixed sentinel string (`CANT_SOURCE_REASON` in `db/schema.ts`) marks the Purchase Queue's "Can't source" path specifically — that's how `/unsourced` finds only those, distinct from a Support-initiated cancel on the Order detail page |
+| `cancellation_reason` | `text` | nullable, set when status → `cancelled`. A fixed sentinel string (`CANT_SOURCE_REASON` in `db/schema.ts`) marks the Purchase Queue's "Can't source" path specifically — that's how `/unsourced` finds only those, distinct from a Support-initiated cancel on the Order detail page. Since ADR-0013 it is set when Support cancels an Unsourced item |
+| `unsourced_reason` / `unsourced_note` | `unsourced_reason` / `text` | nullable. Why the Supplier handed it to Support, and their note (≤ 500). Kept after a retry so the history still says why. See [ADR-0013](./adr/0013-unsourced-and-buy-sheet.md) |
+| `unsourced_at` / `unsourced_by_id` | `timestamptz` / `uuid` FK → `users.id` | nullable, `ON DELETE SET NULL`. When and by whom; also what limits Undo to the same person within 2 minutes |
+| `retry_note` / `retried_at` | `text` / `timestamptz` | nullable. Support's note when sending it back To buy (shown on the queue line as *retry*); carried onto a split's remainder |
 | `cancelled_at` / `purchased_at` / `received_at` / `packed_at` / `sent_at` | `timestamptz` | nullable, set on each transition — `cancelled_at` is what makes cancellation a soft delete rather than the row silently going stale with no record of when |
 | `created_at` | `timestamptz` | |
 
@@ -373,7 +377,7 @@ here, not on `orders`** — see
 - `(purchase_id)` — a Purchase's items
 
 ### `purchases`
-One real checkout on Lazada/TikTok Shop — what was paid, when, where, by
+One real checkout — what was paid, when, by
 whom; its invoice photos are in `purchase_photos`. Spans as many Products as the checkout did; the
 lines it bought point here via `order_items.purchase_id`. See
 [ADR-0011](./adr/0011-purchase-records.md).
@@ -384,7 +388,7 @@ lines it bought point here via `order_items.purchase_id`. See
 | `organization_id` | `uuid` FK | denormalized, RLS (FORCE) |
 | `purchased_on` | `date` NOT NULL | the checkout's calendar day, as entered |
 | `total_amount` | `numeric(12,2)` NOT NULL | MMK, > 0 |
-| `platform` | `purchase_platform` NOT NULL | |
+| `platform` | `purchase_platform` | nullable since migration `0021`. No longer asked for (ADR-0013); kept on older Purchases |
 | `platform_order_ref` | `text` | nullable, the platform's own order number |
 | `purchased_by_id` | `uuid` FK → `users.id` | nullable, `ON DELETE SET NULL` |
 | `created_at` / `updated_at` | `timestamptz` | |

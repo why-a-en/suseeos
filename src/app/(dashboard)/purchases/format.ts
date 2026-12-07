@@ -11,8 +11,18 @@ export const PLATFORM_OPTIONS: { value: PurchasePlatform; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-export function platformLabel(platform: PurchasePlatform): string {
+/** The platform an older Purchase was recorded with; null on anything
+ *  recorded since ADR-0013 stopped asking. */
+export function platformLabel(platform: PurchasePlatform | null): string | null {
+  if (!platform) return null;
   return PLATFORM_OPTIONS.find((p) => p.value === platform)?.label ?? platform;
+}
+
+/** A Purchase's name in lists and titles: its order number if it has one,
+ *  else the platform an older one was recorded with, else just "Purchase". */
+export function purchaseTitle(p: { platform: PurchasePlatform | null; platformOrderRef: string | null }): string {
+  if (p.platformOrderRef) return `Order #${p.platformOrderRef}`;
+  return platformLabel(p.platform) ?? "Purchase";
 }
 
 /** "84,500 MMK" — whole kyat unless there's a fraction worth showing. */

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { shopName, shortUrl, type SourceLinkDraft } from "./model";
+import { linkHost, shortUrl, type SourceLinkDraft } from "./model";
 
 /**
  * Where the Supplier can buy this — any number of links, including two on
@@ -46,7 +46,7 @@ export function SourceLinksField({
       {links.length > 0 ? (
         <ul className="grid rounded-sm border border-line-hairline bg-surface-card">
           {links.map((link, i) => {
-            const shop = shopName(link.url);
+            const shop = linkHost(link.url);
             return (
               <li key={link.key} className={i > 0 ? "border-t border-line-hairline" : undefined}>
                 <div className="flex min-h-13 items-center gap-2 py-1 pr-1 pl-3">

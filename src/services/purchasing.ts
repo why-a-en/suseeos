@@ -1,10 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { CANT_SOURCE_REASON, orderItemModifiers, orderItems, purchasePhotos, purchases, purchasePlatformEnum } from "@/db/schema";
+import { orderItemModifiers, orderItems, purchasePhotos, purchases, purchasePlatformEnum } from "@/db/schema";
+import { unsourcedFields } from "./sourcing";
 import { ServiceError, type ServiceContext } from "./types";
 
 // Purchase Queue writes. No `next/*` imports — see ./types.ts.
 
-/** What the Supplier does with the part of a line they couldn't buy. */
+/** What the Supplier does with the part of a line they couldn't buy: keep
+ *  it To buy, or hand it to Support as Unsourced (ADR-0013). */
 export type Shortfall = "keep" | "cant_source";
 
 export type PurchaseLine = {
@@ -14,16 +16,15 @@ export type PurchaseLine = {
 };
 
 export type PurchasePlatform = (typeof purchasePlatformEnum.enumValues)[number];
-export const PURCHASE_PLATFORMS = purchasePlatformEnum.enumValues;
 
-/** The checkout itself, as the Supplier enters it — see `purchases` in
+/** The checkout itself, as the Supplier enters it. No platform: ADR-0013
+ *  stopped asking, since where something was bought is often unclear. — see `purchases` in
  *  db/schema.ts and docs/adr/0011-purchase-records.md. */
 export type PurchaseDetails = {
   /** Calendar day, YYYY-MM-DD. */
   purchasedOn: string;
   /** What was paid, in MMK. A string as typed ("84,500" is fine). */
   totalAmount: string;
-  platform: PurchasePlatform;
   platformOrderRef?: string | null;
   /** Public URLs of the uploaded invoice photos, in order. Optional — they
    *  can be added later. On an edit this is the full set to keep. */
@@ -35,8 +36,8 @@ export type PurchaseResult = {
   purchased: number;
   /** Units left Pending in the queue (shortfall "keep"). */
   kept: number;
-  /** Units cancelled as can't source (shortfall "cant_source"). */
-  cancelled: number;
+  /** Units handed to Support as Unsourced (shortfall "cant_source"). */
+  unsourced: number;
   /** The Purchase created for the bought units; null when nothing was bought. */
   purchaseId: string | null;
 };
@@ -64,8 +65,6 @@ export function normalizePurchaseDetails(details: PurchaseDetails, today: Date =
   const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   if (day > tomorrow) throw new ServiceError("The purchase date can't be in the future.");
 
-  if (!PURCHASE_PLATFORMS.includes(details.platform)) throw new ServiceError("Pick where you bought it.");
-
   const ref = details.platformOrderRef?.trim() || null;
   if (ref && ref.length > 100) throw new ServiceError("That order number is too long.");
 
@@ -77,7 +76,6 @@ export function normalizePurchaseDetails(details: PurchaseDetails, today: Date =
     header: {
       purchasedOn: day,
       totalAmount: total.toFixed(2),
-      platform: details.platform,
       platformOrderRef: ref,
     },
     photoUrls,
@@ -121,14 +119,15 @@ export async function updatePurchase(ctx: ServiceContext, purchaseId: string, de
  *
  * Per line:
  * - bought = quantity → the line moves to Purchased.
- * - bought = 0        → the line stays Pending, or is cancelled as can't
- *                       source, per `shortfall`.
+ * - bought = 0        → the line stays To buy, or is handed to Support as
+ *                       Unsourced ("Couldn't get enough"), per `shortfall`.
  * - in between        → the line is split: this row keeps `bought` and
  *                       moves to Purchased (keeping its id, so anything
  *                       already pointing at it still does), and a new row
  *                       with the rest — same Order, Product, Modifier
  *                       Options and createdAt, so it keeps its place in
- *                       oldest-first order — stays Pending or is cancelled,
+ *                       oldest-first order — stays To buy (keeping any
+ *                       retry note from Support) or goes to Unsourced,
  *                       with split_from_id pointing back.
  *
  * The bought units are recorded against one new Purchase (`details`:
@@ -158,6 +157,7 @@ export async function recordPurchase(
       productId: orderItems.productId,
       quantity: orderItems.quantity,
       unitPrice: orderItems.unitPrice,
+      retryNote: orderItems.retryNote,
       createdAt: orderItems.createdAt,
     })
     .from(orderItems)
@@ -195,20 +195,20 @@ export async function recordPurchase(
   }
 
   const now = new Date();
-  const result: PurchaseResult = { purchased: 0, kept: 0, cancelled: 0, purchaseId };
+  const result: PurchaseResult = { purchased: 0, kept: 0, unsourced: 0, purchaseId };
   const cantSource = input.shortfall === "cant_source";
-  const cancelFields = { status: "cancelled" as const, cancellationReason: CANT_SOURCE_REASON, cancelledAt: now };
+  const handOver = unsourcedFields(ctx, "short", null, now);
 
   for (const line of lines) {
     const row = byId.get(line.orderItemId)!;
     const short = row.quantity - line.bought;
     result.purchased += line.bought;
-    if (cantSource) result.cancelled += short;
+    if (cantSource) result.unsourced += short;
     else result.kept += short;
 
     if (line.bought === 0) {
       if (cantSource) {
-        await ctx.tx.update(orderItems).set(cancelFields).where(eq(orderItems.id, row.id));
+        await ctx.tx.update(orderItems).set(handOver).where(eq(orderItems.id, row.id));
       }
       continue;
     }
@@ -231,7 +231,7 @@ export async function recordPurchase(
         unitPrice: row.unitPrice,
         createdAt: row.createdAt,
         splitFromId: row.id,
-        ...(cantSource ? cancelFields : { status: "to_buy" as const }),
+        ...(cantSource ? handOver : { status: "to_buy" as const, retryNote: row.retryNote }),
       })
       .returning({ id: orderItems.id });
 
