@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import { accounts, invitations, members, organizations, users, verifications } from "@/db/schema";
 import { auth } from "./config";
@@ -321,20 +321,35 @@ export async function requestPasswordReset(email: string): Promise<void> {
   }
 }
 
-/** Whether a reset link's token can still be used — lets /reset-password
- *  say "this link has expired" up front instead of after they've typed a
- *  new password twice. resetPasswordWithToken re-checks it regardless. */
-export async function isPasswordResetTokenUsable(token: string): Promise<boolean> {
-  if (!token) return false;
+/**
+ * The email of the account a still-usable reset link belongs to, or null
+ * when the link has expired or was already used.
+ *
+ * /reset-password checks this before showing the form, so an expired link
+ * says so now instead of after they've typed a new password twice. The
+ * email matters too: the page names the account it's resetting and hands it
+ * to the browser's password manager. Without it the new password is saved
+ * under no username, and the next /login gets autofilled with whichever
+ * account the browser already knows. On a device that also holds a
+ * platform operator's login, that sends a Store Admin into /platform.
+ * resetPasswordWithToken re-checks the token regardless.
+ */
+export async function passwordResetEmail(token: string): Promise<string | null> {
+  if (!token) return null;
   const [row] = await db
-    .select({ id: verifications.id })
+    .select({ email: users.email })
     .from(verifications)
+    .innerJoin(users, sql`${users.id}::text = ${verifications.value}`)
     .where(and(eq(verifications.identifier, `reset-password:${token}`), gt(verifications.expiresAt, new Date())))
     .limit(1);
-  return Boolean(row);
+  return row?.email ?? null;
 }
 
-export type ResetPasswordResult = { ok: true } | { ok: false; error: string };
+const EXPIRED_RESET_LINK = "This reset link has expired or was already used. Ask for a new one.";
+
+/** `email` is the account that was reset, so /login can be prefilled with
+ *  it — see passwordResetEmail for why that matters. */
+export type ResetPasswordResult = { ok: true; email: string } | { ok: false; error: string };
 
 /**
  * Sets a new password from a reset link's token. Single-use: better-auth
@@ -353,10 +368,14 @@ export async function resetPasswordWithToken(
   newPassword: string,
   reqHeaders?: Headers,
 ): Promise<ResetPasswordResult> {
+  // Read before the reset: better-auth deletes the token as it uses it.
+  const email = await passwordResetEmail(token);
+  if (!email) return { ok: false, error: EXPIRED_RESET_LINK };
+
   try {
     await auth.api.resetPassword({ body: { token, newPassword } });
   } catch {
-    return { ok: false, error: "This reset link has expired or was already used. Ask for a new one." };
+    return { ok: false, error: EXPIRED_RESET_LINK };
   }
 
   try {
@@ -364,7 +383,7 @@ export async function resetPasswordWithToken(
   } catch {
     // Nobody was signed in here — the usual case, and nothing to undo.
   }
-  return { ok: true };
+  return { ok: true, email };
 }
 
 export async function logout(): Promise<void> {

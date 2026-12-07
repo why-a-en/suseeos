@@ -18,7 +18,7 @@ const TEST_ACCOUNTS = [
   { email: "supplier@test.local", password: "password123", note: "Supplier · both Stores → the switcher in Settings" },
 ] as const;
 
-export function LoginForm() {
+export function LoginForm({ defaultEmail }: { defaultEmail?: string }) {
   const [state, formAction, pending] = useActionState(loginAction, undefined);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -43,10 +43,26 @@ export function LoginForm() {
     <div className="grid gap-4">
       <form action={formAction} onSubmit={handleSubmit} className="grid gap-4">
         <Field label="Email" required>
-          <Input ref={emailRef} id="email" name="email" type="email" autoComplete="email" icon="at-sign" placeholder="you@example.com" />
+          <Input
+            ref={emailRef}
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            icon="at-sign"
+            placeholder="you@example.com"
+            defaultValue={defaultEmail}
+          />
         </Field>
         <Field label="Password" required>
-          <PasswordInput ref={passwordRef} id="password" name="password" autoComplete="current-password" placeholder="••••••••" />
+          <PasswordInput
+            ref={passwordRef}
+            id="password"
+            name="password"
+            autoComplete="current-password"
+            placeholder="••••••••"
+            autoFocus={Boolean(defaultEmail)}
+          />
         </Field>
         {state?.error && <p className="font-ui text-small text-danger">{state.error}</p>}
         <Button full type="submit" disabled={pending} icon="log-in">
