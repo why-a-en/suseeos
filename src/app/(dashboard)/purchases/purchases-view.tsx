@@ -39,7 +39,7 @@ export function PurchasesView({ purchases, window: dateWindow }: { purchases: Pu
     : purchases;
 
   const spent = filtered.reduce((n, p) => n + Number(p.totalAmount), 0);
-  const missingInvoice = filtered.filter((p) => !p.hasInvoice).length;
+  const missingInvoice = filtered.filter((p) => p.photoCount === 0).length;
   const rangeLabel = dateWindowSentence(dateWindow);
 
   const days: { day: string; rows: PurchaseSummary[] }[] = [];
@@ -85,11 +85,11 @@ export function PurchasesView({ purchases, window: dateWindow }: { purchases: Pu
                   <span
                     className={cn(
                       "flex size-9 shrink-0 items-center justify-center rounded-sm border",
-                      p.hasInvoice ? "border-line-hairline text-text-muted" : "border-line-strong text-text-strong",
+                      p.photoCount > 0 ? "border-line-hairline text-text-muted" : "border-line-strong text-text-strong",
                     )}
                     aria-hidden
                   >
-                    <Icon name={p.hasInvoice ? "receipt-text" : "image-off"} size={16} />
+                    <Icon name={p.photoCount > 0 ? "receipt-text" : "image-off"} size={16} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-ui text-body-strong text-text-strong">
@@ -104,7 +104,7 @@ export function PurchasesView({ purchases, window: dateWindow }: { purchases: Pu
                     <span className="font-ui text-small-strong text-text-strong [font-variant-numeric:tabular-nums]">
                       {formatMMK(p.totalAmount)}
                     </span>
-                    {p.hasInvoice ? (
+                    {p.photoCount > 0 ? (
                       <span className="font-mono text-label tracking-label uppercase text-text-faint">{p.buyerName ?? "—"}</span>
                     ) : (
                       <Badge tone="accent">No invoice</Badge>

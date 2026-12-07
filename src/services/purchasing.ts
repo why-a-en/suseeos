@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { CANT_SOURCE_REASON, orderItemModifiers, orderItems, purchases, purchasePlatformEnum } from "@/db/schema";
+import { CANT_SOURCE_REASON, orderItemModifiers, orderItems, purchasePhotos, purchases, purchasePlatformEnum } from "@/db/schema";
 import { ServiceError, type ServiceContext } from "./types";
 
 // Purchase Queue writes. No `next/*` imports — see ./types.ts.
@@ -25,8 +25,9 @@ export type PurchaseDetails = {
   totalAmount: string;
   platform: PurchasePlatform;
   platformOrderRef?: string | null;
-  /** Public URL of the uploaded invoice photo; optional, attachable later. */
-  invoiceUrl?: string | null;
+  /** Public URLs of the uploaded invoice photos, in order. Optional — they
+   *  can be added later. On an edit this is the full set to keep. */
+  photoUrls?: string[];
 };
 
 export type PurchaseResult = {
@@ -41,6 +42,7 @@ export type PurchaseResult = {
 };
 
 const MAX_TOTAL = 9_999_999_999.99; // numeric(12, 2)
+const MAX_PHOTOS = 10;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -67,31 +69,48 @@ export function normalizePurchaseDetails(details: PurchaseDetails, today: Date =
   const ref = details.platformOrderRef?.trim() || null;
   if (ref && ref.length > 100) throw new ServiceError("That order number is too long.");
 
-  const invoiceUrl = details.invoiceUrl?.trim() || null;
-  if (invoiceUrl && !/^https:\/\//.test(invoiceUrl)) throw new ServiceError("That invoice photo didn't upload properly.");
+  const photoUrls = (details.photoUrls ?? []).map((u) => u.trim()).filter(Boolean);
+  if (photoUrls.length > MAX_PHOTOS) throw new ServiceError(`At most ${MAX_PHOTOS} invoice photos.`);
+  if (photoUrls.some((u) => !/^https:\/\//.test(u))) throw new ServiceError("An invoice photo didn't upload properly.");
 
   return {
-    purchasedOn: day,
-    totalAmount: total.toFixed(2),
-    platform: details.platform,
-    platformOrderRef: ref,
-    invoiceUrl,
+    header: {
+      purchasedOn: day,
+      totalAmount: total.toFixed(2),
+      platform: details.platform,
+      platformOrderRef: ref,
+    },
+    photoUrls,
   };
 }
 
+async function insertPhotos(ctx: ServiceContext, purchaseId: string, urls: string[]) {
+  if (urls.length === 0) return;
+  await ctx.tx
+    .insert(purchasePhotos)
+    .values(urls.map((url, i) => ({ organizationId: ctx.organizationId, purchaseId, url, sortOrder: i })));
+}
+
 /**
- * Edits a Purchase's details after the fact — mostly to attach the invoice
- * photo once it turns up, or fix a mistyped total. The lines it bought are
- * not editable here: those moved on through receiving and packing.
+ * Edits a Purchase's details after the fact — mostly to add the invoice
+ * photos once they turn up, or fix a mistyped total. `photoUrls` is the
+ * whole set to keep, in order: photos left out are removed. The lines it
+ * bought are not editable here: those moved on through receiving and
+ * packing.
  */
 export async function updatePurchase(ctx: ServiceContext, purchaseId: string, details: PurchaseDetails): Promise<void> {
-  const values = normalizePurchaseDetails(details);
+  const { header, photoUrls } = normalizePurchaseDetails(details);
   const updated = await ctx.tx
     .update(purchases)
-    .set({ ...values, updatedAt: new Date() })
+    .set({ ...header, updatedAt: new Date() })
     .where(and(eq(purchases.organizationId, ctx.organizationId), eq(purchases.id, purchaseId)))
     .returning({ id: purchases.id });
   if (updated.length === 0) throw new ServiceError("That purchase no longer exists.");
+
+  await ctx.tx
+    .delete(purchasePhotos)
+    .where(and(eq(purchasePhotos.organizationId, ctx.organizationId), eq(purchasePhotos.purchaseId, purchaseId)));
+  await insertPhotos(ctx, purchaseId, photoUrls);
 }
 
 /**
@@ -165,12 +184,13 @@ export async function recordPurchase(
   let purchaseId: string | null = null;
   if (boughtAny) {
     if (!input.details) throw new ServiceError("Enter the purchase details.");
-    const values = normalizePurchaseDetails(input.details);
+    const { header, photoUrls } = normalizePurchaseDetails(input.details);
     const [purchase] = await ctx.tx
       .insert(purchases)
-      .values({ organizationId: ctx.organizationId, purchasedById: ctx.userId, ...values })
+      .values({ organizationId: ctx.organizationId, purchasedById: ctx.userId, ...header })
       .returning({ id: purchases.id });
     purchaseId = purchase.id;
+    await insertPhotos(ctx, purchaseId, photoUrls);
   }
 
   const now = new Date();

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import {
   CANT_SOURCE_REASON,
@@ -11,6 +11,7 @@ import {
   orders,
   organizations,
   products,
+  purchasePhotos,
   purchases,
   users,
 } from "@/db/schema";
@@ -48,6 +49,17 @@ async function placeLine(quantity: number, product: string = productId): Promise
     tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId)),
   );
   return item.id;
+}
+
+async function photosOf(purchaseId: string): Promise<string[]> {
+  const rows = await asOrg(orgId, ({ tx }) =>
+    tx
+      .select({ url: purchasePhotos.url })
+      .from(purchasePhotos)
+      .where(eq(purchasePhotos.purchaseId, purchaseId))
+      .orderBy(asc(purchasePhotos.sortOrder)),
+  );
+  return rows.map((r) => r.url);
 }
 
 async function linesOf(orderItemId: string) {
@@ -105,6 +117,7 @@ afterAll(async () => {
         }
         await tx.delete(orders).where(inArray(orders.id, orderIds));
       }
+      await tx.delete(purchasePhotos).where(eq(purchasePhotos.organizationId, org));
       await tx.delete(purchases).where(eq(purchases.organizationId, org));
       await tx.delete(modifierOptions).where(eq(modifierOptions.organizationId, org));
       await tx.delete(modifiers).where(eq(modifiers.organizationId, org));
@@ -237,7 +250,11 @@ describe("Purchases", () => {
           { orderItemId: b, bought: 2 },
         ],
         shortfall: "keep",
-        details: { ...DETAILS, platformOrderRef: "  LZ-8812 ", invoiceUrl: "https://files.example/invoice.jpg" },
+        details: {
+          ...DETAILS,
+          platformOrderRef: "  LZ-8812 ",
+          photoUrls: ["https://files.example/invoice-1.jpg", "https://files.example/invoice-2.jpg"],
+        },
       }),
     );
     expect(result.purchaseId).not.toBeNull();
@@ -247,8 +264,11 @@ describe("Purchases", () => {
     expect(purchase.purchasedOn).toBe("2026-12-01");
     expect(purchase.platform).toBe("lazada");
     expect(purchase.platformOrderRef).toBe("LZ-8812");
-    expect(purchase.invoiceUrl).toBe("https://files.example/invoice.jpg");
     expect(purchase.purchasedById).toBe(userId);
+    expect(await photosOf(result.purchaseId!)).toEqual([
+      "https://files.example/invoice-1.jpg",
+      "https://files.example/invoice-2.jpg",
+    ]);
 
     const lineA = await linesOf(a);
     expect(lineA.base.purchaseId).toBe(result.purchaseId);
@@ -281,19 +301,44 @@ describe("Purchases", () => {
     expect((await linesOf(id)).base.purchaseId).toBeNull();
   });
 
-  it("attaches the invoice later, and only within the Store", async () => {
+  it("adds and removes invoice photos later, and only within the Store", async () => {
     const id = await placeLine(1);
     const { purchaseId } = await asOrg(orgId, (ctx) =>
-      recordPurchase(ctx, { lines: [{ orderItemId: id, bought: 1 }], shortfall: "keep", details: DETAILS }),
+      recordPurchase(ctx, {
+        lines: [{ orderItemId: id, bought: 1 }],
+        shortfall: "keep",
+        details: { ...DETAILS, photoUrls: ["https://files.example/first.jpg"] },
+      }),
     );
-    const edited = { ...DETAILS, totalAmount: "90000", invoiceUrl: "https://files.example/later.jpg" };
+    // The edit sends the whole set to keep: the first photo dropped, two added.
+    const edited = {
+      ...DETAILS,
+      totalAmount: "90000",
+      photoUrls: ["https://files.example/later-1.jpg", "https://files.example/later-2.jpg"],
+    };
 
     await expect(asOrg(otherOrgId, (ctx) => updatePurchase(ctx, purchaseId!, edited))).rejects.toThrow(ServiceError);
+    expect(await photosOf(purchaseId!)).toEqual(["https://files.example/first.jpg"]);
 
     await asOrg(orgId, (ctx) => updatePurchase(ctx, purchaseId!, edited));
     const [purchase] = await asOrg(orgId, ({ tx }) => tx.select().from(purchases).where(eq(purchases.id, purchaseId!)));
-    expect(purchase.invoiceUrl).toBe("https://files.example/later.jpg");
     expect(purchase.totalAmount).toBe("90000.00");
+    expect(await photosOf(purchaseId!)).toEqual(["https://files.example/later-1.jpg", "https://files.example/later-2.jpg"]);
+  });
+
+  it("can't read another Store's invoice photos", async () => {
+    const id = await placeLine(1);
+    const { purchaseId } = await asOrg(orgId, (ctx) =>
+      recordPurchase(ctx, {
+        lines: [{ orderItemId: id, bought: 1 }],
+        shortfall: "keep",
+        details: { ...DETAILS, photoUrls: ["https://files.example/private.jpg"] },
+      }),
+    );
+    const seen = await asOrg(otherOrgId, ({ tx }) =>
+      tx.select().from(purchasePhotos).where(eq(purchasePhotos.purchaseId, purchaseId!)),
+    );
+    expect(seen).toEqual([]);
   });
 });
 
@@ -302,12 +347,15 @@ describe("normalizePurchaseDetails", () => {
 
   it("accepts a typed total with separators and trims the order number", () => {
     expect(normalizePurchaseDetails({ ...DETAILS, totalAmount: "1,250.5", platformOrderRef: "   " }, today)).toEqual({
-      purchasedOn: "2026-12-01",
-      totalAmount: "1250.50",
-      platform: "lazada",
-      platformOrderRef: null,
-      invoiceUrl: null,
+      header: { purchasedOn: "2026-12-01", totalAmount: "1250.50", platform: "lazada", platformOrderRef: null },
+      photoUrls: [],
     });
+  });
+
+  it("rejects a photo that isn't an uploaded https URL, and too many photos", () => {
+    expect(() => normalizePurchaseDetails({ ...DETAILS, photoUrls: ["blob:abc"] }, today)).toThrow(ServiceError);
+    const eleven = Array.from({ length: 11 }, (_, i) => `https://files.example/${i}.jpg`);
+    expect(() => normalizePurchaseDetails({ ...DETAILS, photoUrls: eleven }, today)).toThrow(ServiceError);
   });
 
   it("rejects a bad day, a future day and an unknown platform", () => {
@@ -315,6 +363,12 @@ describe("normalizePurchaseDetails", () => {
     expect(() => normalizePurchaseDetails({ ...DETAILS, purchasedOn: "2026-12-20" }, today)).toThrow(ServiceError);
     // One day ahead is the Supplier's own timezone, not the future.
     expect(() => normalizePurchaseDetails({ ...DETAILS, purchasedOn: "2026-12-08" }, today)).not.toThrow();
-    expect(() => normalizePurchaseDetails({ ...DETAILS, platform: "shopee" as never }, today)).toThrow(ServiceError);
+    expect(() => normalizePurchaseDetails({ ...DETAILS, platform: "amazon" as never }, today)).toThrow(ServiceError);
+  });
+
+  it("accepts every platform the business buys from", () => {
+    for (const platform of ["lazada", "tiktok_shop", "shopee", "shein", "other"] as const) {
+      expect(normalizePurchaseDetails({ ...DETAILS, platform }, today).header.platform).toBe(platform);
+    }
   });
 });

@@ -1,5 +1,5 @@
 {
-  "id": "7635df7d-1057-478f-8014-ca0af018e997",
+  "id": "0efd3a79-2827-4d31-91a2-e95af0929b5c",
   "prevId": "de48caf6-22b7-40f0-b9d1-27ab21335d32",
   "version": "7",
   "dialect": "postgresql",
@@ -1859,6 +1859,117 @@
       "checkConstraints": {},
       "isRLSEnabled": true
     },
+    "public.purchase_photos": {
+      "name": "purchase_photos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purchase_id": {
+          "name": "purchase_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "purchase_photos_purchase_sort_idx": {
+          "name": "purchase_photos_purchase_sort_idx",
+          "columns": [
+            {
+              "expression": "purchase_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sort_order",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "purchase_photos_organization_id_organizations_id_fk": {
+          "name": "purchase_photos_organization_id_organizations_id_fk",
+          "tableFrom": "purchase_photos",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "purchase_photos_purchase_id_purchases_id_fk": {
+          "name": "purchase_photos_purchase_id_purchases_id_fk",
+          "tableFrom": "purchase_photos",
+          "tableTo": "purchases",
+          "columnsFrom": [
+            "purchase_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "tenant_isolation": {
+          "name": "tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "organization_id = current_setting('app.organization_id')::uuid"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
     "public.purchases": {
       "name": "purchases",
       "schema": "",
@@ -1897,12 +2008,6 @@
         },
         "platform_order_ref": {
           "name": "platform_order_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoice_url": {
-          "name": "invoice_url",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -2367,6 +2472,8 @@
       "values": [
         "lazada",
         "tiktok_shop",
+        "shopee",
+        "shein",
         "other"
       ]
     }

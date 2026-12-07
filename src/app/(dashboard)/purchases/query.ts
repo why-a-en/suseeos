@@ -7,6 +7,7 @@ import {
   orderItems,
   orders,
   products,
+  purchasePhotos,
   purchases,
   users,
 } from "@/db/schema";
@@ -19,7 +20,8 @@ export interface PurchaseSummary {
   totalAmount: string;
   platform: PurchasePlatform;
   platformOrderRef: string | null;
-  hasInvoice: boolean;
+  /** Invoice photos attached; 0 is what the list flags. */
+  photoCount: number;
   buyerName: string | null;
   units: number;
   products: string[];
@@ -38,7 +40,6 @@ export async function listPurchases(tx: Db, organizationId: string, dateWindow: 
       totalAmount: purchases.totalAmount,
       platform: purchases.platform,
       platformOrderRef: purchases.platformOrderRef,
-      invoiceUrl: purchases.invoiceUrl,
       buyerName: users.name,
     })
     .from(purchases)
@@ -53,20 +54,28 @@ export async function listPurchases(tx: Db, organizationId: string, dateWindow: 
     .orderBy(desc(purchases.purchasedOn), desc(purchases.createdAt));
 
   const ids = rows.map((r) => r.id);
-  const lines =
+  const [lines, photoCounts] =
     ids.length === 0
-      ? []
-      : await tx
-          .select({
-            purchaseId: orderItems.purchaseId,
-            productName: products.name,
-            units: sql<number>`sum(${orderItems.quantity})::int`,
-          })
-          .from(orderItems)
-          .innerJoin(products, eq(products.id, orderItems.productId))
-          .where(and(eq(orderItems.organizationId, organizationId), inArray(orderItems.purchaseId, ids)))
-          .groupBy(orderItems.purchaseId, products.name)
-          .orderBy(asc(products.name));
+      ? [[], []]
+      : await Promise.all([
+          tx
+            .select({
+              purchaseId: orderItems.purchaseId,
+              productName: products.name,
+              units: sql<number>`sum(${orderItems.quantity})::int`,
+            })
+            .from(orderItems)
+            .innerJoin(products, eq(products.id, orderItems.productId))
+            .where(and(eq(orderItems.organizationId, organizationId), inArray(orderItems.purchaseId, ids)))
+            .groupBy(orderItems.purchaseId, products.name)
+            .orderBy(asc(products.name)),
+          tx
+            .select({ purchaseId: purchasePhotos.purchaseId, count: sql<number>`count(*)::int` })
+            .from(purchasePhotos)
+            .where(and(eq(purchasePhotos.organizationId, organizationId), inArray(purchasePhotos.purchaseId, ids)))
+            .groupBy(purchasePhotos.purchaseId),
+        ]);
+  const photoCountByPurchase = new Map(photoCounts.map((p) => [p.purchaseId, p.count]));
 
   const byPurchase = new Map<string, { units: number; products: string[] }>();
   for (const l of lines) {
@@ -76,9 +85,9 @@ export async function listPurchases(tx: Db, organizationId: string, dateWindow: 
     byPurchase.set(l.purchaseId!, entry);
   }
 
-  return rows.map(({ invoiceUrl, ...r }) => ({
+  return rows.map((r) => ({
     ...r,
-    hasInvoice: invoiceUrl !== null,
+    photoCount: photoCountByPurchase.get(r.id) ?? 0,
     units: byPurchase.get(r.id)?.units ?? 0,
     products: byPurchase.get(r.id)?.products ?? [],
   }));
@@ -101,7 +110,7 @@ export interface PurchaseDetail {
   totalAmount: string;
   platform: PurchasePlatform;
   platformOrderRef: string | null;
-  invoiceUrl: string | null;
+  photos: { id: string; url: string }[];
   buyerName: string | null;
   createdAt: Date;
   items: PurchaseItem[];
@@ -117,7 +126,6 @@ export async function loadPurchase(tx: Db, organizationId: string, purchaseId: s
       totalAmount: purchases.totalAmount,
       platform: purchases.platform,
       platformOrderRef: purchases.platformOrderRef,
-      invoiceUrl: purchases.invoiceUrl,
       buyerName: users.name,
       createdAt: purchases.createdAt,
     })
@@ -157,8 +165,15 @@ export async function loadPurchase(tx: Db, organizationId: string, purchaseId: s
     selectionByItem.set(s.orderItemId, [...(selectionByItem.get(s.orderItemId) ?? []), s.value]);
   }
 
+  const photos = await tx
+    .select({ id: purchasePhotos.id, url: purchasePhotos.url })
+    .from(purchasePhotos)
+    .where(and(eq(purchasePhotos.organizationId, organizationId), eq(purchasePhotos.purchaseId, purchaseId)))
+    .orderBy(asc(purchasePhotos.sortOrder), asc(purchasePhotos.createdAt));
+
   return {
     ...header,
+    photos,
     items: rows.map((r) => ({ ...r, selection: (selectionByItem.get(r.orderItemId) ?? []).join(" / ") })),
   };
 }

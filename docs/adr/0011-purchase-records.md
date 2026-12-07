@@ -15,9 +15,14 @@ disputed delivery had no order number to look up on Lazada or TikTok Shop.
 **A `purchases` table, one row per real checkout.** It holds the day of the
 checkout (`purchased_on`, a date — it's often recorded the day after, and a
 time would claim a precision nobody entered), the total paid in MMK, the
-platform (`lazada`, `tiktok_shop`, `other`), the platform's own order
-number, the invoice photo's URL, and who recorded it. Order Items it
-bought point at it through `order_items.purchase_id`.
+platform (`lazada`, `tiktok_shop`, `shopee`, `shein`, `other`), the platform's own order
+number, and who recorded it. Order Items it bought point at it through
+`order_items.purchase_id`.
+
+**Invoice photos live in their own table, several per Purchase.** A long
+invoice is often more than one screenshot, so `purchase_photos` holds them
+in order, shaped like `product_images` (the files in R2 under
+`{org}/invoice/`). Up to ten per Purchase.
 
 **One Purchase can span several Products.** A real checkout usually does,
 so the Purchase Queue's cards are now picked into a basket ("Add to
@@ -27,10 +32,10 @@ unchanged, for each picked Product, and adds the checkout's fields. Only
 bought rows get `purchase_id`; a split's remainder stays unlinked until a
 later Purchase buys it.
 
-**The total is required; the invoice photo is not.** Invoices often arrive
-after the fact (an email, a later screenshot). A Purchase without one is
-flagged "No invoice" on the list, and the photo is attached later from the
-Purchase's own page, which can also correct the other fields. The bought
+**The total is required; invoice photos are not.** Invoices often arrive
+after the fact (an email, a later screenshot). A Purchase without any is
+flagged "No invoice" on the list, and photos are added or removed later
+from the Purchase's own page, which can also correct the other fields. The bought
 lines can't be changed there — they've moved on through receiving and
 packing.
 
@@ -53,8 +58,8 @@ check the role, not just the navigation.
 - **Invoice photo required.** The strictest record, but it would block the
   Supplier at the moment of buying whenever the invoice isn't to hand,
   and they would work around it with a placeholder photo.
-- **Several invoice photos per Purchase.** One covers every case seen so
-  far; it's a small step to a `purchase_images` table if that changes.
+- **One `invoice_url` column on `purchases`.** The first draft; dropped
+  because a single photo can't hold a multi-screenshot invoice.
 
 Rows purchased before this change have `purchase_id = null`; there is no
 backfill, since nothing recorded what their checkouts were.

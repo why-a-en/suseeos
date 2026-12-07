@@ -6,6 +6,8 @@ import type { PurchasePlatform } from "@/services/purchasing";
 export const PLATFORM_OPTIONS: { value: PurchasePlatform; label: string }[] = [
   { value: "lazada", label: "Lazada" },
   { value: "tiktok_shop", label: "TikTok Shop" },
+  { value: "shopee", label: "Shopee" },
+  { value: "shein", label: "Shein" },
   { value: "other", label: "Other" },
 ];
 

@@ -162,7 +162,7 @@ erDiagram
 | `organization_status` | `active`, `suspended` | `organizations.status` |
 | `product_status` | `active`, `archived` | `products.status` |
 | `order_item_status` | `to_buy`, `purchased`, `received`, `packed`, `sent`, `cancelled` | `order_items.status` — `to_buy`/`sent` were `pending`/`completed` before ADR-0010 |
-| `purchase_platform` | `lazada`, `tiktok_shop`, `other` | `purchases.platform` |
+| `purchase_platform` | `lazada`, `tiktok_shop`, `shopee`, `shein`, `other` | `purchases.platform` |
 
 **Roles are not a pg enum.** `members.role` is `text`, because better-auth
 writes comma-separated values for a member holding several roles, which an
@@ -442,7 +442,7 @@ here, not on `orders`** — see
 
 ### `purchases`
 One real checkout on Lazada/TikTok Shop — what was paid, when, where, by
-whom, and its invoice. Spans as many Products as the checkout did; the
+whom; its invoice photos are in `purchase_photos`. Spans as many Products as the checkout did; the
 lines it bought point here via `order_items.purchase_id`. See
 [ADR-0011](./adr/0011-purchase-records.md).
 
@@ -454,11 +454,26 @@ lines it bought point here via `order_items.purchase_id`. See
 | `total_amount` | `numeric(12,2)` NOT NULL | MMK, > 0 |
 | `platform` | `purchase_platform` NOT NULL | |
 | `platform_order_ref` | `text` | nullable, the platform's own order number |
-| `invoice_url` | `text` | nullable — attachable after the fact; R2 public URL under `{org}/invoice/` |
 | `purchased_by_id` | `uuid` FK → `users.id` | nullable, `ON DELETE SET NULL` |
 | `created_at` / `updated_at` | `timestamptz` | |
 
 **Index:** `(organization_id, purchased_on, created_at)` — the Purchases list
+
+### `purchase_photos`
+A Purchase's invoice photos, in order — several, since a long invoice is
+often more than one screenshot. Optional; added after the fact as often as
+not. Same shape as `product_images`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK | |
+| `organization_id` | `uuid` FK | denormalized, RLS (FORCE) |
+| `purchase_id` | `uuid` FK → `purchases.id` NOT NULL | `ON DELETE CASCADE` |
+| `url` | `text` NOT NULL | R2 public URL under `{org}/invoice/` |
+| `sort_order` | `int` NOT NULL | default `0` |
+| `created_at` | `timestamptz` | |
+
+**Index:** `(purchase_id, sort_order)`
 
 ### `order_item_modifiers`
 Join table: which Modifier Option(s) were selected for this line — e.g.

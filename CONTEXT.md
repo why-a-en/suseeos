@@ -137,9 +137,9 @@ _Avoid_: Pending orders, buyer view.
 
 ### Purchase
 
-One real checkout on Lazada/TikTok Shop, recorded by a Supplier or Admin:
+One real checkout on Lazada, TikTok Shop, Shopee or Shein, recorded by a Supplier or Admin:
 the day, the total paid, the platform and its order number, who bought
-it, and the invoice photo (attachable later). Can span several Products;
+it, and the invoice photos (several, attachable later). Can span several Products;
 the Order Items it bought point at it (ADR-0011). Listed under Purchases.
 _Avoid_: Purchase order, PO, transaction, receipt (the photo is the
 **invoice**).

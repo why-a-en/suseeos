@@ -223,7 +223,7 @@ export function RecordPurchaseView({
               icon={boughtTotal === 0 && cantSource ? "x" : "check-check"}
               disabled={pending || uploading || (boughtTotal === 0 && !cantSource)}
             >
-              {pending ? "Saving…" : uploading ? "Uploading invoice…" : label}
+              {pending ? "Saving…" : uploading ? "Uploading photos…" : label}
             </Button>
             {boughtTotal > 0 && cantSource ? (
               <p className="text-center font-ui text-small text-text-muted">and cancels {short} as can&apos;t source</p>

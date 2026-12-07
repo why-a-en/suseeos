@@ -15,6 +15,7 @@ import { ErrorDialog } from "@/components/ui/error-dialog";
 import { Icon } from "@/components/icon";
 import { itemStatusLabel } from "@/lib/item-status";
 import { parseISODay } from "@/lib/date-range";
+import { cn } from "@/lib/utils";
 import { PurchaseDetailsFields, readPurchaseDetails } from "../purchase-details-fields";
 import { formatMMK, platformLabel } from "../format";
 import { updatePurchaseAction } from "../actions";
@@ -46,7 +47,7 @@ export function PurchaseDetailView({
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const details = readPurchaseDetails(new FormData(e.currentTarget), purchase.invoiceUrl);
+    const details = readPurchaseDetails(new FormData(e.currentTarget), purchase.photos);
     startTransition(async () => {
       try {
         const res = await updatePurchaseAction(purchase.id, details);
@@ -85,17 +86,17 @@ export function PurchaseDetailView({
             <PurchaseDetailsFields
               today={today}
               onUploadingChange={setUploading}
+              photos={purchase.photos}
               initial={{
                 totalAmount: purchase.totalAmount,
                 platform: purchase.platform,
                 platformOrderRef: purchase.platformOrderRef,
                 purchasedOn: purchase.purchasedOn,
-                invoiceUrl: purchase.invoiceUrl,
               }}
             />
             <div className="grid gap-2">
               <Button type="submit" full icon="check" disabled={pending || uploading}>
-                {pending ? "Saving…" : uploading ? "Uploading invoice…" : "Save changes"}
+                {pending ? "Saving…" : uploading ? "Uploading photos…" : "Save changes"}
               </Button>
               <Button type="button" variant="ghost" full onClick={() => setEditing(false)}>
                 Cancel
@@ -105,23 +106,34 @@ export function PurchaseDetailView({
         ) : (
           <>
             <div className="px-5 pt-3 pb-4">
-              {purchase.invoiceUrl ? (
-                <button
-                  type="button"
-                  onClick={() => setViewing(0)}
-                  aria-label="View invoice"
-                  className="block w-full overflow-hidden rounded-md border border-line-hairline bg-surface-sunken outline-none transition-transform duration-fast ease-standard active:scale-[0.985] focus-visible:shadow-[var(--focus-ring)]"
-                >
-                  {/* R2 public URL; a plain <img>, as in ImageUploadField. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={purchase.invoiceUrl} alt="Invoice" className="max-h-72 w-full object-contain" />
-                </button>
+              {purchase.photos.length > 0 ? (
+                // One photo fills the width; several scroll sideways, each
+                // opening the viewer at itself.
+                <ul className="flex list-none snap-x snap-mandatory gap-2.5 overflow-x-auto p-0">
+                  {purchase.photos.map((p, i) => (
+                    <li
+                      key={p.id}
+                      className={cn("shrink-0 snap-start", purchase.photos.length === 1 ? "w-full" : "w-[72%]")}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setViewing(i)}
+                        aria-label={`View invoice photo ${i + 1} of ${purchase.photos.length}`}
+                        className="block w-full overflow-hidden rounded-md border border-line-hairline bg-surface-sunken outline-none transition-transform duration-fast ease-standard active:scale-[0.985] focus-visible:shadow-[var(--focus-ring)]"
+                      >
+                        {/* R2 public URL; a plain <img>, as in ImageUploadField. */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.url} alt="" className="h-72 w-full object-contain" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               ) : (
                 <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-line-strong px-5 py-6 text-center">
                   <Icon name="image-off" size={22} color="var(--color-text-faint)" />
-                  <div className="font-ui text-small text-text-muted">No invoice photo yet.</div>
+                  <div className="font-ui text-small text-text-muted">No invoice photos yet.</div>
                   <Button size="sm" variant="secondary" icon="plus" onClick={() => setEditing(true)}>
-                    Add invoice
+                    Add photos
                   </Button>
                 </div>
               )}
@@ -169,9 +181,7 @@ export function PurchaseDetailView({
         )}
       </ScrollBody>
 
-      {purchase.invoiceUrl ? (
-        <ImageViewer images={[purchase.invoiceUrl]} index={viewing} onIndexChange={setViewing} title="Invoice" />
-      ) : null}
+      <ImageViewer images={purchase.photos.map((p) => p.url)} index={viewing} onIndexChange={setViewing} title="Invoice photos" />
       <ErrorDialog open={!!error} message={error} onOk={() => setError(null)} />
     </Screen>
   );
