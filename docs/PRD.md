@@ -302,10 +302,10 @@ What is actually planned, and in what order, is in the
 11. **A separate "Shipped" (in transit) status**, only if people start
     asking "is it shipped yet".
 12. **Inventory**: sell from stock as well as pre-order. On the roadmap,
-    right after v1.
-13. **Printed invoices** for the parcel: items, prices and total. In v1.
+    after the first updates that follow v1.
+13. **Printed invoices** for the parcel: items, prices and total. A first update after v1.
 14. **Activity log and staff KPIs**: who did what and when, then
-    per-person measures for Support Agents and Suppliers. Logging in v1,
+    per-person measures for Support Agents and Suppliers. Logging right after v1,
     KPIs after.
 
 ## 10. Success measures
@@ -323,9 +323,9 @@ What is actually planned, and in what order, is in the
 
 1. ~~Does the Supplier pay in THB?~~ **Yes.** Purchase totals are stored
    as MMK today, so Purchases gain a currency and an exchange rate before
-   profit is shown (roadmap, v1).
+   profit is shown. Until then the purchase screens are labelled THB (roadmap, launch fixes).
 2. ~~Which Stores are live in production?~~ **None yet.** Production
-   holds test data; it is wiped at v1, when the owner's shop goes live.
+   holds test data; it is wiped at the v1 launch on 2026-12-21, when the owner's shop goes live.
 3. **What the Customer's printed invoice is called**, since "invoice"
    already names the marketplace's photo on a Purchase.
 4. **Where the THB→MMK rate comes from**: typed per Purchase, or one rate

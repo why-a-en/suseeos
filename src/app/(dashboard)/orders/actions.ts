@@ -2,8 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { createCustomer, findSameCustomers, type SameCustomer } from "@/services/customers";
+import { canWorkParcels } from "@/services/parcels";
 import { cancelOrderItem, deleteDraft, saveOrder, type SaveOrderInput } from "@/services/orders";
 import { cancelOrder } from "@/services/order-status";
 import { ServiceError } from "@/services/types";
@@ -112,6 +114,8 @@ export async function deleteDraftAction(orderId: string): Promise<void> {
  * a broken rule, since production Server Actions mask a thrown message.
  */
 export async function cancelOrderAction(orderId: string): Promise<{ count: number } | { error: string }> {
+  const user = await requireUser();
+  if (!canWorkParcels(user.role)) return { error: NOT_YOURS_TO_CANCEL };
   let count: number;
   try {
     count = await withCurrentOrganization((ctx) => cancelOrder(ctx, { orderId }));
@@ -126,10 +130,25 @@ export async function cancelOrderAction(orderId: string): Promise<{ count: numbe
   return { count };
 }
 
-export async function cancelOrderItemAction(orderItemId: string, orderId: string) {
-  await withCurrentOrganization((ctx) => cancelOrderItem(ctx, { orderItemId }));
+/** Cancelling is for the people who talk to the customer (and Admins); a
+ *  Supplier hands what they can't buy to Support instead (ADR-0013). */
+const NOT_YOURS_TO_CANCEL = "Only Support or an Admin can cancel items.";
+
+/** Cancels one item. Returns `{ error }` for a broken rule (already sent,
+ *  waiting on Support, wrong role), since production Server Actions mask a
+ *  thrown message. */
+export async function cancelOrderItemAction(orderItemId: string, orderId: string): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  if (!canWorkParcels(user.role)) return { error: NOT_YOURS_TO_CANCEL };
+  try {
+    await withCurrentOrganization((ctx) => cancelOrderItem(ctx, { orderItemId }));
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
 
   revalidatePath(`/orders/${orderId}`);
   revalidatePath("/purchase-queue");
   revalidatePath("/parcels");
+  return { ok: true };
 }
