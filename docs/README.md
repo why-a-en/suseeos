@@ -106,6 +106,10 @@ like code; Archify renders it to an interactive page.
   `node ~/.claude/skills/archify/bin/archify.mjs finalize <type> docs/diagrams/<name>.<type>.json .archify/<name>/<name>.html --repo-root . --json`.
   Output goes to `.archify/`, which git ignores; the page is published, not
   committed.
+- **One exception is committed:** `order-item.lifecycle.svg`, a static
+  export shown on the repo's front page (GitHub can't show the interactive
+  page). Re-export it whenever its source changes:
+  `node ~/.claude/skills/archify/bin/export-svg.mjs .archify/<name>/<name>.html docs/diagrams/order-item.lifecycle.svg auto`.
 - **When the code changes**, update the source, move `meta.repository.revision`
   to a commit that has the change (on GitHub, so links work), fix any
   citation whose lines moved, re-render, and republish to the same link.

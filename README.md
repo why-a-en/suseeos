@@ -16,11 +16,9 @@ you installed, not a page you loaded.
 
 Every line of every order moves through its own lifecycle:
 
-```mermaid
-flowchart LR
-    P[To buy] --> B[Purchased] --> R[Received] --> K[Packed] --> C[Sent]
-    P & B & R & K -.-> X[Cancelled]
-```
+[![Order Item lifecycle: To buy → Purchased → Received → Packed → Sent, with Cancelled reachable before Sent](./docs/diagrams/order-item.lifecycle.svg)](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1)
+
+<sub>Drawn with Archify from [`docs/diagrams/order-item.lifecycle.json`](./docs/diagrams/order-item.lifecycle.json). Click it for the interactive version, with the code behind each step.</sub>
 
 Any stage before Sent can drop to **Cancelled** (couldn't source it,
 customer changed their mind). `Received` is the pivotal one — the physical signal that
