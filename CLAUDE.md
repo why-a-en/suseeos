@@ -12,7 +12,16 @@ app, not a versioned release:
 Rules:
 
 - Work happens on short-lived branches off `dev`, prefixed by type:
-  `feat/…`, `fix/…`, `chore/…` (e.g. `feat/order-status`, `fix/image-upload`).
+  `feat/…`, `fix/…`, `docs/…`, `chore/…` (e.g. `feat/order-status`,
+  `fix/image-upload`, `docs/orders-feature-doc`).
+  - `docs/…` is for changes that are **only** docs: a new feature doc, an
+    ADR written ahead of the code, a doc brought back in line with what
+    the app does. It merges like any other branch, into `dev`.
+  - A doc change that goes with a code change stays on that code's
+    branch: a `feat/…` that changes what a feature does updates its
+    feature doc in the same PR (`docs/README.md`), not in a separate
+    `docs/…` follow-up.
+  - `chore/…` is tooling, dependencies, CI and config, not docs.
 - Open a PR **into `dev`** to get a Vercel Preview URL automatically; review
   the diff and the live preview, then merge. Don't push directly to `dev`
   or `main`.
