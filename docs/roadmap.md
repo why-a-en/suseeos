@@ -71,7 +71,7 @@ Refused COD parcels go back into stock, which is why 📦 comes before 💳.
 
 ### ✅ Check every flow
 
-The services have about 155 tests against a real database. What's
+The services have about 180 tests against a real database. What's
 missing is the screens themselves, and a few rules that live outside
 the services.
 
@@ -79,10 +79,11 @@ the services.
 |---|---|---|---|
 | 🔐 Sign-in, invitations, password reset | Everyone | ✅ invitations, invitee, password-reset | ☐ |
 | 🛍️ Products, Modifiers, Combination prices | Support Agent | ✅ products | ☐ |
-| 🧾 Order wizard, drafts, cancel | Support Agent | ⚠️ cancelling doesn't check status or role | ☐ |
-| 🛒 Purchase Queue, part purchases | Supplier | ✅ purchasing | ☐ |
+| 🧾 Order wizard, drafts, cancel | Support Agent | ✅ orders · status and role checks in #98 | ☐ |
+| 🛒 Purchase Queue, buy sheet, part purchases | Supplier | ✅ purchasing | ☐ |
+| ⚠️ Can't source → Unsourced → Support decides | Supplier, Support Agent | ✅ sourcing (ADR-0013) | ☐ |
 | 🧮 Purchases: correct, invoice photos | Supplier | ✅ purchasing | ☐ |
-| 📦 Parcels: receive, pack, send | Support Agent | ⚠️ receive and pack skip the services, untested | ☐ |
+| 📦 Parcels: receive, pack, send | Support Agent | ✅ parcels · receive and pack moved into services in #98 | ☐ |
 | 👥 Customers | Support Agent | ✅ customers | ☐ |
 | 🧑‍💼 Staff: invite, roles, suspend | Admin | ✅ staff | ☐ |
 | 📈 Insights | Admin | ❌ none | ☐ |
@@ -96,17 +97,17 @@ real shop day.
 
 ### 🔧 Fix before launch
 
-| | Fix | Why it can't wait |
-|---|---|---|
-| 💱 | **Purchase totals in THB** | The record form and Purchases list say MMK, but the Supplier pays in baht. Relabel to THB so real purchases are right from day one; the exchange-rate update later converts them. |
-| 👥 | **"Is this the same Customer?"** | Creating a Customer whose **name or phone** matches an existing one shows the match first: *use this one* or *no, create new*. Phone matches come first, since a phone almost always means the same person. Phone numbers are compared in one format (`09…` and `+959…` alike). |
-| 🛡️ | **Server checks on cancel, receive and pack** | Cancelling doesn't check the item's status or the person's role, so a Sent item can be cancelled by a hand-crafted request. Receive and pack write directly from the screen. Move all three into services, with tests. |
-| 🚨 | **Sentry (#68)** | Without it, a crash is only known if a staff member mentions it. |
-| 🧪 | **One end-to-end test of the core loop** | Place an Order → buy → receive → pack → send, run on every PR, so a later change can't quietly break the shop's day. |
+| | Fix | Why it can't wait | PR |
+|---|---|---|---|
+| 💱 | **Purchase totals in THB** | The record form and Purchases list say MMK, but the Supplier pays in baht. Relabel to THB so real purchases are right from day one; the exchange-rate update later converts them. | #97 |
+| 👥 | **"Is this the same Customer?"** | Creating a Customer whose **name or phone** matches an existing one shows the match first: *use this one* or *no, create new*. Phone matches come first, since a phone almost always means the same person. Phone numbers are compared in one format (`09…` and `+959…` alike). | #99 |
+| 🛡️ | **Server checks on cancel, receive and pack** | Cancelling doesn't check the item's status or the person's role, so a Sent item can be cancelled by a hand-crafted request. Receive and pack write directly from the screen. Move all three into services, with tests. Unsourced items are cancelled only from Support's inbox. | #98 |
+| 🚨 | **Sentry (#68)** | Without it, a crash is only known if a staff member mentions it. | #68 |
+| 🧪 | **One end-to-end test of the core loop** | Place an Order → buy (part of it, the rest Unsourced) → Support decides → receive → pack → send, run on every PR, so a later change can't quietly break the shop's day. | #100 |
 
 ### 🚀 Launch day (Dec 21)
 
-- [ ] Run the waiting migrations (0012 to 0020) on a Neon copy of production first; 0014 drops tables and 0018 renames statuses
+- [ ] Run the waiting migrations (0012 to 0021) on a Neon copy of production first; 0014 drops tables, 0018 renames statuses and 0021 adds Unsourced
 - [ ] Wipe the test data, release `dev` → `main`
 - [ ] Check the `app_user` grants and row-level security in production
 - [ ] Create the platform admin and the Store with the scripts
