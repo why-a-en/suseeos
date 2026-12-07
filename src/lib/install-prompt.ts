@@ -66,3 +66,43 @@ export function initInstallPromptCapture(): void {
     listeners.forEach((cb) => cb(capturedEvent!));
   });
 }
+
+/**
+ * Where this page is running, as far as installing it is concerned. Pure —
+ * takes the UA and a couple of facts rather than reading `window` — so the
+ * branching can be tested without a browser.
+ *
+ * - `installed`: already launched from the home screen.
+ * - `ios`: iPhone/iPad in a browser that offers "Add to Home Screen" in its
+ *   Share sheet — Safari, and since iOS 16.4 Chrome/Edge/Firefox too. Apple
+ *   exposes no API to start that from a page (no `beforeinstallprompt`, no
+ *   `navigator.install`), so the best we can do is point at the button.
+ * - `ios-inapp`: an app's built-in browser (Facebook, Instagram, LINE…).
+ *   Those have no Add to Home Screen at all; the only way forward is to
+ *   open the page in Safari first.
+ * - `android`: a real Android browser — Chrome fires `beforeinstallprompt`
+ *   for a true one-tap install; others still offer it from their menu.
+ * - `android-inapp`: an Android WebView (`; wv)` in the UA) — same story as
+ *   `ios-inapp`, open in Chrome first.
+ * - `desktop`: anything else. Not nagged — this is a phone app, and the
+ *   Settings row still offers install where the browser supports it.
+ */
+export type InstallPlatform = "installed" | "ios" | "ios-inapp" | "android" | "android-inapp" | "desktop";
+
+const IN_APP_UA = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Messenger|TikTok|musical_ly|Snapchat|Twitter/i;
+
+export function detectInstallPlatform(
+  ua: string,
+  opts: { standalone: boolean; maxTouchPoints?: number; coarsePointer?: boolean },
+): InstallPlatform {
+  if (opts.standalone) return "installed";
+  // iPadOS 13+ reports a desktop Mac UA; touch support is what gives it away.
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (opts.maxTouchPoints ?? 0) > 1);
+  if (isIOS) return IN_APP_UA.test(ua) ? "ios-inapp" : "ios";
+  if (/Android/.test(ua)) return IN_APP_UA.test(ua) || /; wv\)/.test(ua) ? "android-inapp" : "android";
+  // Chrome on Android tablets defaults to "desktop site", sending a Linux
+  // desktop UA. A touch-first primary pointer is what still marks it as a
+  // tablet; its install flow (Chrome prompt, or ⋮ → Install) is Android's.
+  if (opts.coarsePointer) return "android";
+  return "desktop";
+}
