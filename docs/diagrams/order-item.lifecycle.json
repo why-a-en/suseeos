@@ -4,12 +4,12 @@
   "meta": {
     "title": "Order Item lifecycle",
     "locale": "en",
-    "output": ".archify/lifecycle-order-item/order-item.html",
+    "output": ".archify/lifecycle-order-item-20261207-234500/order-item.html",
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/why-a-en/suseeos.git",
       "provider": "github",
-      "revision": "fd1ad93138d4b51f2ab65e2306c4b19f9c9c2490"
+      "revision": "e7c97b45c474d0bfca168ab388161c5ec8ff9f57"
     }
   },
   "mainPath": ["to_buy", "purchased", "received", "packed", "sent"],
@@ -21,10 +21,23 @@
       "sublabel": "on the Purchase Queue",
       "tag": "Supplier",
       "step": "01",
-      "explanation": "Every line starts here when its Order is placed. It shows on the Purchase Queue, grouped with everyone else's request for the same Product. The leftover of a part-bought line comes back here as a new line.",
+      "explanation": "Every line starts here when its Order is placed. It shows on the Purchase Queue, grouped with everyone else's request for the same Product. The leftover of a part-bought line comes back here as a new line, and so does a line Support sends back with 'Try again'.",
       "sources": [
-        { "path": "src/db/schema.ts", "line": 36, "end_line": 43, "label": "status values" },
-        { "path": "src/services/purchasing.ts", "line": 222, "end_line": 236, "label": "split leftover" }
+        { "path": "src/db/schema.ts", "line": 42, "end_line": 50, "label": "status values" },
+        { "path": "src/services/purchasing.ts", "line": 226, "end_line": 236, "label": "split leftover" }
+      ]
+    },
+    {
+      "id": "unsourced",
+      "type": "decision",
+      "label": "Unsourced",
+      "sublabel": "Support decides",
+      "tag": "Support Agent",
+      "explanation": "The Supplier couldn't buy it: 'Can't source' on the buy sheet (with a reason and note), or the short part of a purchase. Nothing is cancelled yet. Support talks to the customer and either tries again (back to To buy, with a note for the Supplier) or cancels it. The Supplier can undo a mis-tap for 2 minutes.",
+      "sources": [
+        { "path": "src/services/sourcing.ts", "line": 39, "end_line": 76, "label": "markUnsourced" },
+        { "path": "src/services/sourcing.ts", "line": 78, "end_line": 98, "label": "try again / cancel" },
+        { "path": "src/services/sourcing.ts", "line": 109, "end_line": 132, "label": "undo" }
       ]
     },
     {
@@ -34,9 +47,9 @@
       "sublabel": "bought, on its way",
       "tag": "Supplier",
       "step": "02",
-      "explanation": "Recorded on the Purchase Queue's record step, together with the real checkout (a purchases row). Only the quantity actually bought moves here: a part-bought line splits, and the rest stays To buy as a new line.",
+      "explanation": "Recorded on the buy sheet together with the real checkout (a purchases row, total in THB). Only the quantity actually bought moves here: a part-bought line splits, and the rest stays To buy or goes to Unsourced.",
       "sources": [
-        { "path": "src/services/purchasing.ts", "line": 143, "end_line": 147, "label": "recordPurchase" },
+        { "path": "src/services/purchasing.ts", "line": 142, "end_line": 147, "label": "recordPurchase" },
         { "path": "src/services/purchasing.ts", "line": 216, "end_line": 219, "label": "moves to Purchased" }
       ]
     },
@@ -47,9 +60,9 @@
       "sublabel": "arrived, ready to pack",
       "tag": "Support Agent",
       "step": "03",
-      "explanation": "Marked on Parcels when the item physically arrives. This, not Purchased, is what unlocks packing.",
+      "explanation": "Marked on Parcels when the item physically arrives, only from Purchased. This, not Purchased, is what unlocks packing.",
       "sources": [
-        { "path": "src/app/(dashboard)/parcels/actions.ts", "line": 10, "end_line": 34, "label": "markReceived" }
+        { "path": "src/services/parcels.ts", "line": 114, "end_line": 122, "label": "markReceived" }
       ]
     },
     {
@@ -59,9 +72,9 @@
       "sublabel": "waits for the rest of its Order",
       "tag": "Support Agent",
       "step": "04",
-      "explanation": "Boxed and ready. Sending is decided per Order: the Order is ready to send when every line that isn't Sent or Cancelled is Packed.",
+      "explanation": "Boxed and ready, only from Received. Sending is decided per Order: the Order is ready to send when every line that isn't Sent or Cancelled is Packed.",
       "sources": [
-        { "path": "src/app/(dashboard)/parcels/actions.ts", "line": 36, "end_line": 38, "label": "markPacked" }
+        { "path": "src/services/parcels.ts", "line": 124, "end_line": 132, "label": "markPacked" }
       ]
     },
     {
@@ -71,9 +84,10 @@
       "sublabel": "out to the Customer",
       "tag": "final",
       "step": "05",
-      "explanation": "Sent with the rest of its Order, or early with 'Send what's here'. Nothing moves a Sent line anywhere else in the normal flow.",
+      "explanation": "Sent with the rest of its Order, or early with 'Send what's here'. Final: the server refuses to cancel a Sent line.",
       "sources": [
-        { "path": "src/services/parcels.ts", "line": 48, "end_line": 62, "label": "sendPackedItems" }
+        { "path": "src/services/parcels.ts", "line": 48, "end_line": 62, "label": "sendPackedItems" },
+        { "path": "src/services/orders.ts", "line": 246, "end_line": 262, "label": "refuses Sent" }
       ]
     },
     {
@@ -82,10 +96,10 @@
       "label": "Cancelled",
       "sublabel": "kept, with a reason",
       "tag": "final",
-      "explanation": "A soft delete: the row stays so the Order and the Customer's history still show it, with a reason and the time. It drops out of the Purchase Queue and Parcels.",
+      "explanation": "A soft delete: the row stays so the Order and the Customer's history still show it, with a reason and the time. It drops out of the Purchase Queue and Parcels. Only Support Agents and Admins cancel.",
       "sources": [
-        { "path": "src/services/orders.ts", "line": 240, "end_line": 257, "label": "cancel one line" },
-        { "path": "src/services/parcels.ts", "line": 70, "end_line": 83, "label": "cancel the rest" },
+        { "path": "src/services/orders.ts", "line": 237, "end_line": 271, "label": "cancel one line" },
+        { "path": "src/services/sourcing.ts", "line": 92, "end_line": 98, "label": "cancel unsourced" },
         { "path": "src/services/order-status.ts", "line": 40, "end_line": 60, "label": "cancel order" }
       ]
     }
@@ -95,7 +109,10 @@
     { "id": "receive", "from": "purchased", "to": "received", "label": "arrived" },
     { "id": "pack", "from": "received", "to": "packed", "label": "boxed" },
     { "id": "send", "from": "packed", "to": "sent", "label": "send" },
-    { "id": "cant-source", "from": "to_buy", "to": "cancelled", "label": "can't source" },
+    { "id": "cant-source", "from": "to_buy", "to": "unsourced", "label": "can't source" },
+    { "id": "try-again", "from": "unsourced", "to": "to_buy", "label": "try again" },
+    { "id": "cancel-unsourced", "from": "unsourced", "to": "cancelled", "label": "cancel item" },
+    { "id": "cancel-to-buy", "from": "to_buy", "to": "cancelled", "label": "cancel" },
     { "id": "cancel-purchased", "from": "purchased", "to": "cancelled", "label": "cancel" },
     { "id": "cancel-received", "from": "received", "to": "cancelled", "label": "cancel" },
     { "id": "cancel-packed", "from": "packed", "to": "cancelled", "label": "cancel" }
@@ -106,26 +123,28 @@
       "title": "The Order's status is worked out, not stored",
       "items": [
         "Draft: not placed yet.",
-        "Pending: placed, and some line is To buy, Purchased, Received or Packed.",
+        "Pending: placed, and some line is To buy, Unsourced, Purchased, Received or Packed.",
         "Completed: nothing in progress and at least one line Sent.",
         "Cancelled: every line Cancelled."
       ]
     },
     {
       "dot": "amber",
-      "title": "Four ways a line gets cancelled",
+      "title": "Ways a line gets cancelled",
       "items": [
-        "Can't source, on the Purchase Queue's record step.",
-        "Cancel the rest, on a waiting parcel: lines still To buy, Purchased or Received.",
+        "Cancel item, from Unsourced: Support's call after talking to the customer.",
+        "Cancel the rest, on a waiting parcel: every line not Packed yet.",
         "Cancel order: every line still in progress.",
-        "Cancel one line, from the Order page, with an optional reason."
+        "Cancel one line, from the Order page: not Sent, and not Unsourced."
       ]
     },
     {
-      "dot": "rose",
-      "title": "Known gap",
+      "dot": "violet",
+      "title": "Who moves a line",
       "items": [
-        "Sent lines are meant to be final, but cancelling one line doesn't check its status on the server: only the screen keeps a Sent line from being cancelled."
+        "Supplier: buys, or hands over as Unsourced (undo within 2 minutes).",
+        "Support Agent: decides on Unsourced, receives, packs, sends, cancels.",
+        "Admin: everything either can."
       ]
     }
   ]

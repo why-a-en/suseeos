@@ -915,7 +915,7 @@ opened. The complete license is preserved in
         <rect width="100%" height="100%" fill="url(#grid)"/>
 
         <!-- Composite phases -->
-        <rect x="278" y="18" width="694" height="84" rx="14" data-lifecycle-frame="" fill="none" stroke="var(--arrow)" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="1.5 3.5" stroke-linecap="round" aria-hidden="true"/>
+        <rect x="46" y="18" width="926" height="84" rx="14" data-lifecycle-frame="" fill="none" stroke="var(--arrow)" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="1.5 3.5" stroke-linecap="round" aria-hidden="true"/>
 
         <!-- Transition paths -->
         <g data-graph-role="automatic-crossover" style="--step:0">
@@ -935,20 +935,32 @@ opened. The complete license is preserved in
           <path data-edge-from="packed" data-edge-to="sent" data-edge-label="send" data-edge-key="3" data-edge-id="send" data-composition-points="962,60;1034,60" data-composition-crossover="halo" data-composition-independent="true" d="M 962 60 L 1034 60" class="a-emphasis" data-animate="edge" style="--step: 3;" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
-          <path data-graph-role="automatic-crossover-underlay" d="M 192 92 L 192 114 Q 192 126 204 126 L 541.2 126 Q 553.2 126 553.2 138 L 553.2 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="to_buy" data-edge-to="cancelled" data-edge-label="can't source" data-edge-key="4" data-edge-id="cant-source" data-composition-points="192,92;192,126;553.2,126;553.2,184" data-composition-crossover="halo" data-composition-independent="true" d="M 192 92 L 192 114 Q 192 126 204 126 L 541.2 126 Q 553.2 126 553.2 138 L 553.2 184" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 122 92 L 122 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="to_buy" data-edge-to="unsourced" data-edge-label="can't source" data-edge-key="4" data-edge-id="cant-source" data-composition-points="122,92;122,184" data-composition-crossover="halo" data-composition-independent="true" d="M 122 92 L 122 184" class="a-default" data-animate="edge" style="--step: 4;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
-          <path data-graph-role="automatic-crossover-underlay" d="M 625 102 L 625 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="purchased" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="5" data-edge-id="cancel-purchased" data-composition-points="625,102;625,184" data-composition-crossover="halo" data-composition-independent="true" data-composition-junction="purchased+received+packed" d="M 625 102 L 625 184" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 148 184 L 148 92" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="unsourced" data-edge-to="to_buy" data-edge-label="try again" data-edge-key="5" data-edge-id="try-again" data-composition-points="148,184;148,92" data-composition-crossover="halo" data-composition-independent="true" d="M 148 184 L 148 92" class="a-default" data-animate="edge" style="--step: 5;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
-          <path data-graph-role="automatic-crossover-underlay" d="M 625 102 L 625 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="received" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="6" data-edge-id="cancel-received" data-composition-points="625,102;625,184" data-composition-crossover="halo" data-composition-independent="true" data-composition-junction="purchased+received+packed" d="M 625 102 L 625 184" class="a-default" data-animate="edge" style="--step: 6;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 205 216 L 413.75 216" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="unsourced" data-edge-to="cancelled" data-edge-label="cancel item" data-edge-key="6" data-edge-id="cancel-unsourced" data-composition-points="205,216;413.75,216" data-composition-crossover="halo" data-composition-independent="true" d="M 205 216 L 413.75 216" class="a-default" data-animate="edge" style="--step: 6;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
-          <path data-graph-role="automatic-crossover-underlay" d="M 625 102 L 625 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="packed" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="7" data-edge-id="cancel-packed" data-composition-points="625,102;625,184" data-composition-crossover="halo" data-composition-independent="true" data-composition-junction="purchased+received+packed" d="M 625 102 L 625 184" class="a-default" data-animate="edge" style="--step: 7;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 509 102 L 509 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="to_buy" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="7" data-edge-id="cancel-to-buy" data-composition-points="509,102;509,184" data-composition-crossover="halo" data-composition-independent="true" data-composition-junction="to_buy+purchased+received+packed" d="M 509 102 L 509 184" class="a-default" data-animate="edge" style="--step: 7;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:8">
+          <path data-graph-role="automatic-crossover-underlay" d="M 509 102 L 509 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="purchased" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="8" data-edge-id="cancel-purchased" data-composition-points="509,102;509,184" data-composition-crossover="halo" data-composition-independent="true" data-composition-junction="to_buy+purchased+received+packed" d="M 509 102 L 509 184" class="a-default" data-animate="edge" style="--step: 8;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:9">
+          <path data-graph-role="automatic-crossover-underlay" d="M 509 102 L 509 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="received" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="9" data-edge-id="cancel-received" data-composition-points="509,102;509,184" data-composition-crossover="halo" data-composition-independent="true" data-composition-junction="to_buy+purchased+received+packed" d="M 509 102 L 509 184" class="a-default" data-animate="edge" style="--step: 9;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:10">
+          <path data-graph-role="automatic-crossover-underlay" d="M 509 102 L 509 184" fill="none" stroke="var(--mask)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="packed" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="10" data-edge-id="cancel-packed" data-composition-points="509,102;509,184" data-composition-crossover="halo" data-composition-independent="true" data-composition-junction="to_buy+purchased+received+packed" d="M 509 102 L 509 184" class="a-default" data-animate="edge" style="--step: 10;" stroke-width="1.2" marker-end="url(#arrowhead)"/>
         </g>
 
 
@@ -963,6 +975,18 @@ opened. The complete license is preserved in
           <text data-node-label="" x="135" y="51" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">To buy</text>
           <text x="135" y="68" class="t-muted" font-size="9" text-anchor="middle">on the Purchase Queue</text>
           <text x="135" y="83" class="t-frontend" font-size="8" text-anchor="middle">Supplier</text>
+        </g>
+
+        <g id="node-unsourced" data-node-id="unsourced" data-node-label="Unsourced" tabindex="0" role="button" aria-label="Focus Unsourced, Support decides, Lifecycle state" aria-pressed="false" data-node-kind="decision" data-node-sublabel="Support decides" data-node-tag="Support Agent" data-node-context="Lifecycle state">
+          <title>Unsourced · Support decides · Lifecycle state · Support Agent</title>
+          <rect x="65" y="184" width="140" height="64" rx="8" class="c-mask"/>
+          <rect x="65" y="184" width="140" height="64" rx="8" class="c-database" data-animate="node" style="--step: 5;" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="decision" class="semantic-sigil s-database" transform="translate(71 190) scale(0.6875)">
+            <path d="M8 2.2 13.8 8 8 13.8 2.2 8Z"/>
+          </g>
+          <text data-node-label="" x="130.6" y="207" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Unsourced</text>
+          <text x="135" y="224" class="t-muted" font-size="9" text-anchor="middle">Support decides</text>
+          <text x="135" y="239" class="t-database" font-size="8" text-anchor="middle">Support Agent</text>
         </g>
 
         <g id="node-purchased" data-node-id="purchased" data-node-label="Purchased" tabindex="0" role="button" aria-label="Focus Purchased, bought, on its way, Lifecycle state" aria-pressed="false" data-node-kind="active" data-node-sublabel="bought, on its way" data-node-tag="Supplier" data-node-context="Lifecycle state">
@@ -1017,16 +1041,16 @@ opened. The complete license is preserved in
 
         <g id="node-cancelled" data-node-id="cancelled" data-node-label="Cancelled" tabindex="0" role="button" aria-label="Focus Cancelled, kept, with a reason, Lifecycle state" aria-pressed="false" data-node-kind="failure" data-node-sublabel="kept, with a reason" data-node-tag="final" data-node-context="Lifecycle state">
           <title>Cancelled · kept, with a reason · Lifecycle state · final</title>
-          <rect x="531.1666666666666" y="184" width="147" height="64" rx="8" class="c-mask"/>
-          <rect x="531.1666666666666" y="184" width="147" height="64" rx="8" class="c-security" data-animate="node" style="--step: 5;" stroke-width="1.5"/>
-          <rect x="534.1666666666666" y="187" width="141" height="58" rx="5" class="c-security" style="fill: none" stroke-width="1"/>
-          <g aria-hidden="true" data-semantic-sigil="failure" class="semantic-sigil s-security" transform="translate(537.1666666666666 190) scale(0.6875)">
+          <rect x="413.75" y="184" width="147" height="64" rx="8" class="c-mask"/>
+          <rect x="413.75" y="184" width="147" height="64" rx="8" class="c-security" data-animate="node" style="--step: 7;" stroke-width="1.5"/>
+          <rect x="416.75" y="187" width="141" height="58" rx="5" class="c-security" style="fill: none" stroke-width="1"/>
+          <g aria-hidden="true" data-semantic-sigil="failure" class="semantic-sigil s-security" transform="translate(419.75 190) scale(0.6875)">
             <circle cx="8" cy="8" r="5.3"/>
             <path d="m5.7 5.7 4.6 4.6m0-4.6-4.6 4.6"/>
           </g>
-          <text data-node-label="" x="603.7666666666667" y="207" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Cancelled</text>
-          <text x="604.6666666666666" y="224" class="t-muted" font-size="9" text-anchor="middle">kept, with a reason</text>
-          <text x="604.6666666666666" y="239" class="t-security" font-size="8" text-anchor="middle">final</text>
+          <text data-node-label="" x="486.35" y="207" class="t-primary" font-size="12" font-weight="600" text-anchor="middle">Cancelled</text>
+          <text x="487.25" y="224" class="t-muted" font-size="9" text-anchor="middle">kept, with a reason</text>
+          <text x="487.25" y="239" class="t-security" font-size="8" text-anchor="middle">final</text>
         </g>
 
         <!-- Transition labels -->
@@ -1046,13 +1070,21 @@ opened. The complete license is preserved in
           <rect x="980" y="38" width="36" height="16" rx="4" class="c-mask"/>
           <text x="998" y="49.5" class="t-edge-emphasis" font-size="10" text-anchor="middle">send</text>
         </g>
-        <g data-edge-from="to_buy" data-edge-to="cancelled" data-edge-label="can't source" data-edge-key="4" data-edge-id="cant-source">
-          <rect x="463.20000000000005" y="147" width="84" height="16" rx="4" class="c-mask"/>
-          <text x="505.20000000000005" y="158.5" class="t-muted" font-size="10" text-anchor="middle">can't source</text>
+        <g data-edge-from="to_buy" data-edge-to="unsourced" data-edge-label="can't source" data-edge-key="4" data-edge-id="cant-source">
+          <rect x="32" y="130" width="84" height="16" rx="4" class="c-mask"/>
+          <text x="74" y="141.5" class="t-muted" font-size="10" text-anchor="middle">can't source</text>
         </g>
-        <g data-edge-from="purchased" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="5" data-edge-id="cancel-purchased">
-          <rect x="631" y="135" width="48" height="16" rx="4" class="c-mask"/>
-          <text x="655" y="146.5" class="t-muted" font-size="10" text-anchor="middle">cancel</text>
+        <g data-edge-from="unsourced" data-edge-to="to_buy" data-edge-label="try again" data-edge-key="5" data-edge-id="try-again">
+          <rect x="154" y="130" width="66" height="16" rx="4" class="c-mask"/>
+          <text x="187" y="141.5" class="t-muted" font-size="10" text-anchor="middle">try again</text>
+        </g>
+        <g data-edge-from="unsourced" data-edge-to="cancelled" data-edge-label="cancel item" data-edge-key="6" data-edge-id="cancel-unsourced">
+          <rect x="270.375" y="194" width="78" height="16" rx="4" class="c-mask"/>
+          <text x="309.375" y="205.5" class="t-muted" font-size="10" text-anchor="middle">cancel item</text>
+        </g>
+        <g data-edge-from="to_buy" data-edge-to="cancelled" data-edge-label="cancel" data-edge-key="7" data-edge-id="cancel-to-buy">
+          <rect x="515" y="135" width="48" height="16" rx="4" class="c-mask"/>
+          <text x="539" y="146.5" class="t-muted" font-size="10" text-anchor="middle">cancel</text>
         </g>
 
         <!-- Legend -->
@@ -1070,17 +1102,21 @@ opened. The complete license is preserved in
             <rect x="301" y="286" width="14" height="9" rx="2" class="c-cloud" stroke-width="1"/>
             <text x="323" y="294" class="t-muted" font-size="10" font-weight="500">waiting</text>
           </g>
-          <g data-legend-semantic-kind="success" data-legend-x="410" data-legend-baseline="294" data-legend-width="87">
-            <rect x="410" y="286" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
-            <text x="432" y="294" class="t-muted" font-size="10" font-weight="500">success</text>
+          <g data-legend-semantic-kind="decision" data-legend-x="410" data-legend-baseline="294" data-legend-width="93">
+            <rect x="410" y="286" width="14" height="9" rx="2" class="c-database" stroke-width="1"/>
+            <text x="432" y="294" class="t-muted" font-size="10" font-weight="500">decision</text>
           </g>
-          <g data-legend-semantic-kind="failure" data-legend-x="519" data-legend-baseline="294" data-legend-width="130">
-            <rect x="519" y="286" width="14" height="9" rx="2" class="c-security" stroke-width="1"/>
-            <text x="541" y="294" class="t-muted" font-size="10" font-weight="500">failure / exit</text>
+          <g data-legend-semantic-kind="success" data-legend-x="525" data-legend-baseline="294" data-legend-width="87">
+            <rect x="525" y="286" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
+            <text x="547" y="294" class="t-muted" font-size="10" font-weight="500">success</text>
           </g>
-          <g data-legend-semantic-kind="final" data-legend-x="671" data-legend-baseline="294" data-legend-width="93">
-            <rect x="671" y="286" width="14" height="9" rx="2" class="c-external" stroke-width="1"/><rect x="673.5" y="288.5" width="9" height="4" rx="1" class="c-external" style="fill: none" stroke-width="0.8"/>
-            <text x="695" y="294" class="t-muted" font-size="10" font-weight="500">final state</text>
+          <g data-legend-semantic-kind="failure" data-legend-x="634" data-legend-baseline="294" data-legend-width="130">
+            <rect x="634" y="286" width="14" height="9" rx="2" class="c-security" stroke-width="1"/>
+            <text x="656" y="294" class="t-muted" font-size="10" font-weight="500">failure / exit</text>
+          </g>
+          <g data-legend-semantic-kind="final" data-legend-x="786" data-legend-baseline="294" data-legend-width="93">
+            <rect x="786" y="286" width="14" height="9" rx="2" class="c-external" stroke-width="1"/><rect x="788.5" y="288.5" width="9" height="4" rx="1" class="c-external" style="fill: none" stroke-width="0.8"/>
+            <text x="810" y="294" class="t-muted" font-size="10" font-weight="500">final state</text>
           </g>
         </g>
       </svg>
