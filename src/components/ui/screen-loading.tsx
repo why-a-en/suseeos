@@ -148,10 +148,10 @@ export function LoadingLabelRow() {
   );
 }
 
-/** A bordered card, matching `PurchaseGroupCard`'s own
- *  `rounded-md border bg-surface-card shadow-raised` shell — Purchase-queue
- *  renders cards, not flat hairline rows, so a row-shaped skeleton there
- *  would read as the wrong screen. */
+/** A bordered card, matching the `rounded-md border bg-surface-card
+ *  shadow-raised` shell of a summary card (a Purchase, a Store) — not flat
+ *  hairline rows, so a row-shaped skeleton there would read as the wrong
+ *  screen. */
 export function LoadingCards({ count = 4 }: { count?: number }) {
   return (
     <div className="grid gap-3 px-5 pb-12">

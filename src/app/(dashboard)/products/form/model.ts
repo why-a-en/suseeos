@@ -58,7 +58,7 @@ export function overrideKey(modifiers: Pick<FormModifier, "name">[], values: str
     .join("|");
 }
 
-export { shopName, shortUrl } from "@/lib/source-links";
+export { linkHost, shortUrl } from "@/lib/source-links";
 
 /** Digits and one dot — what a price field keeps of what was typed. */
 export function cleanPriceInput(raw: string): string {

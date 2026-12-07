@@ -15,6 +15,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { UNSOURCED_REASONS } from "@/lib/unsourced";
 
 // --- Enums ---------------------------------------------------------------
 
@@ -25,22 +26,33 @@ export const organizationStatusEnum = pgEnum("organization_status", ["active", "
 // by the membership, so it is revoked there too.
 export const memberStatusEnum = pgEnum("member_status", ["active", "suspended"]);
 export const productStatusEnum = pgEnum("product_status", ["active", "archived"]);
-// Where a Purchase was checked out. "other" covers a shop that isn't one of
-// the ones the business normally buys from, rather than forcing a wrong label.
+// Where a Purchase was checked out. No longer asked for (ADR-0013: it's often
+// impossible to say — a Facebook seller, a link someone forwarded), so it's
+// only set on Purchases recorded before that; kept so they still say it.
 export const purchasePlatformEnum = pgEnum("purchase_platform", ["lazada", "tiktok_shop", "shopee", "shein", "other"]);
 // See docs/adr/0001-order-item-lifecycle-and-packing.md for why this has
 // five stages, not three, and why cancelled is reachable from all of them.
 // `to_buy` and `sent` were `pending` and `completed` until ADR-0010: those
 // two words now belong to the Order's own (derived) status, and an item's
 // lifecycle uses its own vocabulary so the two never read alike.
+//
+// `unsourced` (ADR-0013) sits beside `to_buy`, not after it: the Supplier
+// couldn't get it, and it waits for Support to decide — back to `to_buy`, or
+// `cancelled` once the customer has been told.
 export const orderItemStatusEnum = pgEnum("order_item_status", [
   "to_buy",
+  "unsourced",
   "purchased",
   "received",
   "packed",
   "sent",
   "cancelled",
 ]);
+
+// Why a Supplier handed an item to Support as Unsourced (ADR-0013). `short`
+// is set by the record step when a checkout got fewer than were ordered;
+// the rest are picked by the Supplier from the buy sheet.
+export const unsourcedReasonEnum = pgEnum("unsourced_reason", UNSOURCED_REASONS);
 
 // A cancelled Order Item is a soft delete — the row stays (Order.notes,
 // Customer history, and every other stage's own timestamp below all still
@@ -573,7 +585,7 @@ export const purchases = pgTable(
     // a precision nobody entered.
     purchasedOn: date("purchased_on", { mode: "string" }).notNull(),
     totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
-    platform: purchasePlatformEnum("platform").notNull(),
+    platform: purchasePlatformEnum("platform"),
     // The platform's own order number, for finding it again in the app.
     platformOrderRef: text("platform_order_ref"),
     purchasedById: uuid("purchased_by_id").references(() => users.id, { onDelete: "set null" }),
@@ -644,6 +656,17 @@ export const orderItems = pgTable(
     // The Purchase that bought this line; null while To buy, and on rows
     // purchased before Purchases existed.
     purchaseId: uuid("purchase_id").references(() => purchases.id),
+    // Unsourced (ADR-0013): set when a Supplier hands the item to Support,
+    // and kept after Support decides, so the Unsourced log's Closed tab can
+    // still say what happened. Overwritten if it's handed over again.
+    unsourcedReason: unsourcedReasonEnum("unsourced_reason"),
+    unsourcedNote: text("unsourced_note"),
+    unsourcedAt: timestamp("unsourced_at", { withTimezone: true }),
+    unsourcedById: uuid("unsourced_by_id").references(() => users.id, { onDelete: "set null" }),
+    // Support's answer when sending it back to the queue ("customer is OK
+    // with Black instead") — shown to the Supplier on the line.
+    retryNote: text("retry_note"),
+    retriedAt: timestamp("retried_at", { withTimezone: true }),
     cancellationReason: text("cancellation_reason"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),

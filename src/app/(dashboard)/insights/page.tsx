@@ -15,6 +15,7 @@ import { parseInsightsRange } from "./range";
 // See docs/adr/0001-order-item-lifecycle-and-packing.md.
 const PIPELINE = [
   { status: "to_buy", label: "To buy" },
+  { status: "unsourced", label: "Unsourced" },
   { status: "purchased", label: "Purchased" },
   { status: "received", label: "Received" },
   { status: "packed", label: "Packed" },
@@ -68,7 +69,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
 
     const orderIds = new Set<string>();
     const customerIds = new Set<string>();
-    const pipeline = { to_buy: 0, purchased: 0, received: 0, packed: 0, sent: 0 };
+    const pipeline = { to_buy: 0, unsourced: 0, purchased: 0, received: 0, packed: 0, sent: 0 };
     const byProduct = new Map<string, { productId: string; name: string; quantity: number }>();
     let sales = 0;
     let salesIncomplete = false;

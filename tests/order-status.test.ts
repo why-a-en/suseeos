@@ -123,6 +123,7 @@ describe("orderStatusWhere", () => {
     const cases: { statuses: ItemStatus[]; place?: boolean; expected: OrderStatus }[] = [
       { statuses: ["to_buy"], place: false, expected: "draft" },
       { statuses: ["to_buy", "purchased"], expected: "pending" },
+      { statuses: ["unsourced", "sent"], expected: "pending" },
       { statuses: ["sent", "packed"], expected: "pending" },
       { statuses: ["sent", "sent"], expected: "completed" },
       { statuses: ["sent", "cancelled"], expected: "completed" },

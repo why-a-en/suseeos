@@ -32,11 +32,11 @@ const SHORTFALL: { value: Shortfall; label: string }[] = [
  * uneventful purchase needs no changes. Changing a Product's total re-fills
  * its lines oldest order first; any line can then be nudged by hand, and
  * the total follows. Whatever wasn't bought either stays in the queue (the
- * default — the listing may restock) or is cancelled as can't source
+ * default — the listing may restock) or goes to Support as Unsourced (ADR-0013)
  * (docs/adr/0009-partial-purchase-and-order-level-send.md).
  *
  * Then the checkout itself: total paid (required), invoice photo (can come
- * later), platform, its order number and the day — saved as one Purchase
+ * later), the shop's order number and the day — saved as one Purchase
  * that every bought line points at (docs/adr/0011-purchase-records.md).
  */
 export function RecordPurchaseView({
@@ -94,11 +94,11 @@ export function RecordPurchaseView({
           setError(res.error);
           return;
         }
-        const { purchased, kept, cancelled, purchaseId } = res.result;
+        const { purchased, kept, unsourced, purchaseId } = res.result;
         const parts = [
           purchased ? `${purchased} purchased` : null,
           kept ? `${kept} still to buy` : null,
-          cancelled ? `${cancelled} can't source` : null,
+          unsourced ? `${unsourced} sent to Support` : null,
         ].filter(Boolean);
         toast.success(
           purchaseId ? `Purchase recorded: ${parts.join(", ")}` : parts.join(", "),
@@ -115,7 +115,7 @@ export function RecordPurchaseView({
     boughtTotal > 0
       ? `Save purchase · ${boughtTotal} bought`
       : cantSource
-        ? `Mark ${short} can't source`
+        ? `Send ${short} to Support`
         : "Nothing bought yet";
 
   return (
@@ -196,7 +196,7 @@ export function RecordPurchaseView({
                 <p className="mt-2 font-ui text-small text-text-muted">
                   {shortfall === "keep"
                     ? "They stay in the queue, marked short, for when the listing restocks. Packed items from the same order wait for them."
-                    : "They're cancelled and listed under Unsourced, so Support can tell the customer. This can't be undone."}
+                    : "They go to Support as Unsourced. Support talks to the customer, then sends them back to buy or cancels them."}
                 </p>
               </div>
             </>
@@ -226,7 +226,7 @@ export function RecordPurchaseView({
               {pending ? "Saving…" : uploading ? "Uploading photos…" : label}
             </Button>
             {boughtTotal > 0 && cantSource ? (
-              <p className="text-center font-ui text-small text-text-muted">and cancels {short} as can&apos;t source</p>
+              <p className="text-center font-ui text-small text-text-muted">and sends {short} to Support</p>
             ) : null}
           </div>
         </form>

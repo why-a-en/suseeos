@@ -17,7 +17,7 @@ import { itemStatusLabel } from "@/lib/item-status";
 import { parseISODay } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 import { PurchaseDetailsFields, readPurchaseDetails } from "../purchase-details-fields";
-import { formatMMK, platformLabel } from "../format";
+import { formatMMK, platformLabel, purchaseTitle } from "../format";
 import { updatePurchaseAction } from "../actions";
 import type { PurchaseDetail } from "../query";
 
@@ -43,7 +43,7 @@ export function PurchaseDetailView({
 
   const units = purchase.items.reduce((n, i) => n + i.quantity, 0);
   const day = parseISODay(purchase.purchasedOn);
-  const title = `${platformLabel(purchase.platform)}${purchase.platformOrderRef ? ` #${purchase.platformOrderRef}` : ""}`;
+  const title = purchaseTitle(purchase);
 
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -89,7 +89,6 @@ export function PurchaseDetailView({
               photos={purchase.photos}
               initial={{
                 totalAmount: purchase.totalAmount,
-                platform: purchase.platform,
                 platformOrderRef: purchase.platformOrderRef,
                 purchasedOn: purchase.purchasedOn,
               }}
@@ -148,9 +147,11 @@ export function PurchaseDetailView({
             <SettingRow label="Date">
               <span className="font-ui text-body-strong text-text-strong">{day ? DAY.format(day) : purchase.purchasedOn}</span>
             </SettingRow>
-            <SettingRow label="Bought on">
-              <span className="font-ui text-body-strong text-text-strong">{platformLabel(purchase.platform)}</span>
-            </SettingRow>
+            {purchase.platform ? (
+              <SettingRow label="Bought on">
+                <span className="font-ui text-body-strong text-text-strong">{platformLabel(purchase.platform)}</span>
+              </SettingRow>
+            ) : null}
             <SettingRow label="Order no.">
               <span className="truncate font-mono text-code text-text-strong">{purchase.platformOrderRef ?? "—"}</span>
             </SettingRow>

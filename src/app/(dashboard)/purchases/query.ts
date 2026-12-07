@@ -18,7 +18,7 @@ export interface PurchaseSummary {
   id: string;
   purchasedOn: string;
   totalAmount: string;
-  platform: PurchasePlatform;
+  platform: PurchasePlatform | null;
   platformOrderRef: string | null;
   /** Invoice photos attached; 0 is what the list flags. */
   photoCount: number;
@@ -108,7 +108,7 @@ export interface PurchaseDetail {
   id: string;
   purchasedOn: string;
   totalAmount: string;
-  platform: PurchasePlatform;
+  platform: PurchasePlatform | null;
   platformOrderRef: string | null;
   photos: { id: string; url: string }[];
   buyerName: string | null;

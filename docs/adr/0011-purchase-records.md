@@ -19,6 +19,10 @@ platform (`lazada`, `tiktok_shop`, `shopee`, `shein`, `other`), the platform's o
 number, and who recorded it. Order Items it bought point at it through
 `order_items.purchase_id`.
 
+> **Platform superseded by [ADR-0013](./0013-unsourced-and-buy-sheet.md).**
+> The platform is no longer asked for; the column is nullable and kept on
+> older Purchases.
+
 **Invoice photos live in their own table, several per Purchase.** A long
 invoice is often more than one screenshot, so `purchase_photos` holds them
 in order, shaped like `product_images` (the files in R2 under

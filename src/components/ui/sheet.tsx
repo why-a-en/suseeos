@@ -79,6 +79,7 @@ function SheetHeader({
   title,
   eyebrow,
   dismissible = true,
+  onBack,
   className,
 }: {
   title?: React.ReactNode;
@@ -86,6 +87,10 @@ function SheetHeader({
    *  form inside one sheet. */
   eyebrow?: string;
   dismissible?: boolean;
+  /** A step inside the sheet (a sub-list, a confirm): leads with a back
+   *  arrow that returns to the sheet's previous step, the in-sheet version
+   *  of TopBar's onBack (CLAUDE.md "Every nested screen has a back button"). */
+  onBack?: () => void;
   className?: string;
 }) {
   return (
@@ -96,6 +101,7 @@ function SheetHeader({
         </div>
       ) : null}
       <div className={cn("flex items-center gap-2 px-5 pb-2", dismissible ? "pt-2.5" : "pt-4")}>
+        {onBack ? <IconButton icon="chevron-left" label="Back" size="icon-sm" className="-ml-1.5" onClick={onBack} /> : null}
         <div className="min-w-0 flex-1">
           {eyebrow ? <div className="mb-0.5 font-mono text-label tracking-label uppercase text-text-faint">{eyebrow}</div> : null}
           <SheetPrimitive.Title asChild>

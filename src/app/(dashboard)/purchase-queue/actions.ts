@@ -11,13 +11,57 @@ import {
   type PurchaseResult,
   type Shortfall,
 } from "@/services/purchasing";
+import { markUnsourced, undoUnsourced, type UnsourcedReason } from "@/services/sourcing";
+
+function revalidateSourcing() {
+  revalidatePath("/purchase-queue");
+  revalidatePath("/unsourced", "layout");
+  revalidatePath("/home");
+  revalidatePath("/orders", "layout");
+  revalidatePath("/parcels", "layout");
+}
+
+/**
+ * The buy sheet's "Can't source": hands a Product's lines to Support as
+ * Unsourced, with the Supplier's reason and note
+ * (docs/adr/0013-unsourced-and-buy-sheet.md). Nothing is cancelled —
+ * Support decides that with the customer.
+ */
+export async function markUnsourcedAction(
+  orderItemIds: string[],
+  reason: UnsourcedReason,
+  note: string,
+): Promise<{ units: number } | { error: string }> {
+  const user = await requireUser();
+  if (user.role === "support_agent") return { error: "Only a Supplier or an Admin can hand items over." };
+  try {
+    const units = await withCurrentOrganization((ctx) => markUnsourced(ctx, { orderItemIds, reason, note }));
+    revalidateSourcing();
+    return { units };
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+}
+
+/** "Undo" on the toast after markUnsourcedAction. */
+export async function undoUnsourcedAction(orderItemIds: string[]): Promise<{ ok: true } | { error: string }> {
+  await requireUser();
+  try {
+    await withCurrentOrganization((ctx) => undoUnsourced(ctx, { orderItemIds }));
+    revalidateSourcing();
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+}
 
 /**
  * The record step's submit: what the Supplier actually bought, line by
  * line across every Product in the checkout, what happens to whatever they
- * couldn't, and the checkout itself (total, day, platform, invoice). Lines
- * bought in part are split, the rest kept To buy or cancelled as can't
- * source — see recordPurchase in src/services/purchasing.ts,
+ * couldn't, and the checkout itself (total, day, invoice). Lines bought in
+ * part are split, the rest kept To buy or handed to Support as Unsourced — see recordPurchase in src/services/purchasing.ts,
  * docs/adr/0009-partial-purchase-and-order-level-send.md and
  * docs/adr/0011-purchase-records.md.
  *
@@ -46,6 +90,9 @@ export async function recordPurchaseAction(
   revalidatePath("/purchase-queue");
   revalidatePath("/parcels");
   if (result.purchaseId) revalidatePath("/purchases");
-  if (result.cancelled > 0) revalidatePath("/unsourced");
+  if (result.unsourced > 0) {
+    revalidatePath("/unsourced");
+    revalidatePath("/home");
+  }
   return { result };
 }

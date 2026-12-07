@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import {
-  CANT_SOURCE_REASON,
   customers,
   modifierOptions,
   modifiers,
@@ -30,7 +29,7 @@ let productId: string;
 let otherProductId: string;
 let optionId: string;
 
-const DETAILS: PurchaseDetails = { purchasedOn: "2026-12-01", totalAmount: "84,500", platform: "lazada" };
+const DETAILS: PurchaseDetails = { purchasedOn: "2026-12-01", totalAmount: "84,500" };
 
 function asOrg<T>(org: string, fn: (ctx: ServiceContext) => Promise<T>) {
   return withOrganizationScope(org, (tx) => fn({ organizationId: org, userId, tx }));
@@ -142,7 +141,7 @@ describe("recordPurchase", () => {
     const id = await placeLine(3);
     const result = await asOrg(orgId, (ctx) => recordPurchase(ctx, { lines: [{ orderItemId: id, bought: 3 }], shortfall: "keep", details: DETAILS }));
 
-    expect(result).toEqual({ purchased: 3, kept: 0, cancelled: 0, purchaseId: expect.any(String) });
+    expect(result).toEqual({ purchased: 3, kept: 0, unsourced: 0, purchaseId: expect.any(String) });
     const { base, remainder, count } = await linesOf(id);
     expect(base.status).toBe("purchased");
     expect(base.quantity).toBe(3);
@@ -155,7 +154,7 @@ describe("recordPurchase", () => {
     const id = await placeLine(5);
     const result = await asOrg(orgId, (ctx) => recordPurchase(ctx, { lines: [{ orderItemId: id, bought: 1 }], shortfall: "keep", details: DETAILS }));
 
-    expect(result).toEqual({ purchased: 1, kept: 4, cancelled: 0, purchaseId: expect.any(String) });
+    expect(result).toEqual({ purchased: 1, kept: 4, unsourced: 0, purchaseId: expect.any(String) });
     const { base, remainder } = await linesOf(id);
     expect(base.status).toBe("purchased");
     expect(base.quantity).toBe(1);
@@ -172,33 +171,35 @@ describe("recordPurchase", () => {
     expect(copied.map((m) => m.modifierOptionId)).toEqual([optionId]);
   });
 
-  it("cancels the remainder as can't source when asked to", async () => {
+  it("hands the remainder to Support as Unsourced when asked to (ADR-0013)", async () => {
     const id = await placeLine(5);
     const result = await asOrg(orgId, (ctx) =>
       recordPurchase(ctx, { lines: [{ orderItemId: id, bought: 2 }], shortfall: "cant_source", details: DETAILS }),
     );
 
-    expect(result).toEqual({ purchased: 2, kept: 0, cancelled: 3, purchaseId: expect.any(String) });
+    expect(result).toEqual({ purchased: 2, kept: 0, unsourced: 3, purchaseId: expect.any(String) });
     const { base, remainder } = await linesOf(id);
     expect(base.status).toBe("purchased");
-    expect(remainder!.status).toBe("cancelled");
+    expect(remainder!.status).toBe("unsourced");
     expect(remainder!.quantity).toBe(3);
-    expect(remainder!.cancellationReason).toBe(CANT_SOURCE_REASON);
+    expect(remainder!.unsourcedReason).toBe("short");
+    expect(remainder!.unsourcedById).toBe(userId);
+    expect(remainder!.cancellationReason).toBeNull();
   });
 
-  it("leaves an unbought line pending, or cancels it whole, without splitting", async () => {
+  it("leaves an unbought line pending, or hands it over whole, without splitting", async () => {
     const kept = await placeLine(2);
     const dropped = await placeLine(2);
     const result = await asOrg(orgId, (ctx) =>
       recordPurchase(ctx, { lines: [{ orderItemId: kept, bought: 0 }], shortfall: "keep", details: DETAILS }),
     );
-    expect(result).toEqual({ purchased: 0, kept: 2, cancelled: 0, purchaseId: null });
+    expect(result).toEqual({ purchased: 0, kept: 2, unsourced: 0, purchaseId: null });
     expect((await linesOf(kept)).base.status).toBe("to_buy");
 
     await asOrg(orgId, (ctx) => recordPurchase(ctx, { lines: [{ orderItemId: dropped, bought: 0 }], shortfall: "cant_source", details: DETAILS }));
     const { base, count } = await linesOf(dropped);
-    expect(base.status).toBe("cancelled");
-    expect(base.cancellationReason).toBe(CANT_SOURCE_REASON);
+    expect(base.status).toBe("unsourced");
+    expect(base.unsourcedReason).toBe("short");
     expect(count).toBe(1);
   });
 
@@ -262,7 +263,8 @@ describe("Purchases", () => {
     const [purchase] = await asOrg(orgId, ({ tx }) => tx.select().from(purchases).where(eq(purchases.id, result.purchaseId!)));
     expect(purchase.totalAmount).toBe("84500.00");
     expect(purchase.purchasedOn).toBe("2026-12-01");
-    expect(purchase.platform).toBe("lazada");
+    // Not asked for any more (ADR-0013).
+    expect(purchase.platform).toBeNull();
     expect(purchase.platformOrderRef).toBe("LZ-8812");
     expect(purchase.purchasedById).toBe(userId);
     expect(await photosOf(result.purchaseId!)).toEqual([
@@ -347,7 +349,7 @@ describe("normalizePurchaseDetails", () => {
 
   it("accepts a typed total with separators and trims the order number", () => {
     expect(normalizePurchaseDetails({ ...DETAILS, totalAmount: "1,250.5", platformOrderRef: "   " }, today)).toEqual({
-      header: { purchasedOn: "2026-12-01", totalAmount: "1250.50", platform: "lazada", platformOrderRef: null },
+      header: { purchasedOn: "2026-12-01", totalAmount: "1250.50", platformOrderRef: null },
       photoUrls: [],
     });
   });
@@ -358,17 +360,10 @@ describe("normalizePurchaseDetails", () => {
     expect(() => normalizePurchaseDetails({ ...DETAILS, photoUrls: eleven }, today)).toThrow(ServiceError);
   });
 
-  it("rejects a bad day, a future day and an unknown platform", () => {
+  it("rejects a bad day and a future day", () => {
     expect(() => normalizePurchaseDetails({ ...DETAILS, purchasedOn: "2026-02-30" }, today)).toThrow(ServiceError);
     expect(() => normalizePurchaseDetails({ ...DETAILS, purchasedOn: "2026-12-20" }, today)).toThrow(ServiceError);
     // One day ahead is the Supplier's own timezone, not the future.
     expect(() => normalizePurchaseDetails({ ...DETAILS, purchasedOn: "2026-12-08" }, today)).not.toThrow();
-    expect(() => normalizePurchaseDetails({ ...DETAILS, platform: "amazon" as never }, today)).toThrow(ServiceError);
-  });
-
-  it("accepts every platform the business buys from", () => {
-    for (const platform of ["lazada", "tiktok_shop", "shopee", "shein", "other"] as const) {
-      expect(normalizePurchaseDetails({ ...DETAILS, platform }, today).header.platform).toBe(platform);
-    }
   });
 });

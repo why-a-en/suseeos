@@ -1,75 +1,122 @@
-import { and, desc, eq } from "drizzle-orm";
+import Link from "next/link";
+import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
-import { orderItems, orders, products, customers, CANT_SOURCE_REASON } from "@/db/schema";
-import { Screen, ScrollBody } from "@/components/ui/screen";
+import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Thumb } from "@/components/ui/thumb";
+import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/icon";
+import { itemStatusLabel } from "@/lib/item-status";
+import { UNSOURCED_REASON_LABEL } from "@/lib/unsourced";
+import { cn } from "@/lib/utils";
+import { loadUnsourcedList, parseUnsourcedTab, type UnsourcedItem, type UnsourcedTab } from "./query";
+import { timeAgo } from "./time-ago";
 
-function timeAgo(date: Date): string {
-  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (seconds < 3600) return `${Math.max(1, Math.floor(seconds / 60))}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  return `${Math.floor(seconds / 86400)}d ago`;
-}
-
-/** A soft-delete log, not an action screen — items land here once a
- *  Supplier marks a shortfall "Can't source" in the Purchase Queue's
- *  confirm step (see recordPurchase in services/purchasing.ts) and stay visible
- *  here, read-only, instead of disappearing with no record. Filtered on
- *  CANT_SOURCE_REASON specifically — a Support-initiated cancel from the
- *  Order detail page uses the same "cancelled" status for a different
- *  reason and doesn't belong on this list. Both roles land here: Supplier
- *  caused it, Support needs to know their customer's order has a gap. */
-export default async function UnsourcedPage() {
-  const rows = await withCurrentOrganization(({ organizationId, tx }) =>
-    tx
-      .select({
-        id: orderItems.id,
-        quantity: orderItems.quantity,
-        cancelledAt: orderItems.cancelledAt,
-        productName: products.name,
-        customerName: customers.name,
-      })
-      .from(orderItems)
-      .innerJoin(products, eq(products.id, orderItems.productId))
-      .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .innerJoin(customers, eq(customers.id, orders.customerId))
-      .where(
-        and(
-          eq(orderItems.organizationId, organizationId),
-          eq(orderItems.status, "cancelled"),
-          eq(orderItems.cancellationReason, CANT_SOURCE_REASON),
-        ),
-      )
-      .orderBy(desc(orderItems.cancelledAt)),
-  );
+/**
+ * Support's inbox for items a Supplier couldn't buy
+ * (docs/adr/0013-unsourced-and-buy-sheet.md). "Needs decision" is the to-do
+ * list, oldest first: each row already says the Supplier's reason and note,
+ * so most calls to the customer can start from here. "Closed" is what was
+ * decided — sent back to buy, or cancelled — including can't-source cancels
+ * from before Unsourced existed.
+ *
+ * Every role can read it: Support decides, a Supplier sees what happened to
+ * what they handed over, an Admin does either.
+ */
+export default async function UnsourcedPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  await requireUser();
+  const tab = parseUnsourcedTab((await searchParams).tab);
+  const { items, openCount } = await withCurrentOrganization(({ organizationId, tx }) => loadUnsourcedList(tx, organizationId, tab));
 
   return (
     <Screen>
-      <TopBar backHref="/home" title="Unsourced" eyebrow={`${rows.length} item${rows.length === 1 ? "" : "s"}`} />
+      <TopBar backHref="/home" title="Unsourced" eyebrow={openCount ? `${openCount} need a decision` : "all decided"} />
+      <Toolbar>
+        <Tabs tab={tab} openCount={openCount} />
+      </Toolbar>
       <ScrollBody>
-        {rows.length === 0 ? (
-          <EmptyState icon="check-check" title="Nothing here." body="Items a Supplier couldn't source land here instead of just disappearing." />
+        {items.length === 0 ? (
+          <EmptyState
+            icon="check-check"
+            title={tab === "open" ? "Nothing to decide." : "Nothing closed yet."}
+            body={
+              tab === "open"
+                ? "When a Supplier can't buy something, it comes here so Support can decide with the customer."
+                : "Items you send back to buy or cancel are listed here."
+            }
+          />
         ) : (
-          rows.map((r) => (
-            <div key={r.id} className="flex items-center gap-3 border-b border-line-hairline px-5 py-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-line-hairline text-text-faint">
-                <Icon name="x" size={16} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-ui text-body-strong text-text-strong">
-                  {r.productName} <span className="font-normal text-text-faint">×{r.quantity}</span>
-                </div>
-                <div className="truncate font-ui text-small text-text-faint">
-                  {r.customerName}
-                  {r.cancelledAt ? ` · ${timeAgo(r.cancelledAt)}` : ""}
-                </div>
-              </div>
-            </div>
-          ))
+          <ul className="list-none pb-12">
+            {items.map((item) => (
+              <UnsourcedRow key={item.id} item={item} tab={tab} />
+            ))}
+          </ul>
         )}
       </ScrollBody>
     </Screen>
+  );
+}
+
+function Tabs({ tab, openCount }: { tab: UnsourcedTab; openCount: number }) {
+  const options: { value: UnsourcedTab; label: string; href: string }[] = [
+    { value: "open", label: openCount ? `Needs decision · ${openCount}` : "Needs decision", href: "/unsourced" },
+    { value: "closed", label: "Closed", href: "/unsourced?tab=closed" },
+  ];
+  return (
+    <nav aria-label="Unsourced" className="grid w-full grid-cols-2 overflow-hidden rounded-sm border border-line-strong">
+      {options.map((o) => (
+        <Link
+          key={o.value}
+          href={o.href}
+          replace
+          aria-current={o.value === tab ? "page" : undefined}
+          className={cn(
+            "flex h-10 items-center justify-center font-ui text-small-strong no-underline outline-none",
+            "transition-[scale,background-color] duration-fast ease-standard focus-visible:shadow-[var(--focus-ring)] active:scale-[0.985]",
+            o.value === tab ? "bg-accent text-accent-ink" : "text-text-strong active:bg-surface-hover",
+          )}
+        >
+          {o.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function outcome(item: UnsourcedItem): string {
+  if (item.status === "cancelled") return item.cancelledAt ? `Cancelled ${timeAgo(item.cancelledAt)}` : "Cancelled";
+  if (item.retriedAt) return `Sent back to buy ${timeAgo(item.retriedAt)}`;
+  return "Decided";
+}
+
+function UnsourcedRow({ item, tab }: { item: UnsourcedItem; tab: UnsourcedTab }) {
+  return (
+    <li className="border-t border-line-hairline first:border-t-0">
+      <Link
+        href={`/unsourced/${item.id}`}
+        className="flex items-start gap-3 px-5 py-3 text-text-strong no-underline outline-none transition-colors duration-fast ease-standard active:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]"
+      >
+        <Thumb src={item.imageUrl} size={48} label="product" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-ui text-body-strong">
+            {item.productName} <span className="font-normal text-text-faint">×{item.quantity}</span>
+          </span>
+          <span className="mt-0.5 block truncate font-ui text-small text-text-faint">
+            {item.customerName}
+            {item.selection ? ` · ${item.selection}` : ""}
+            {tab === "open" && item.unsourcedAt ? ` · ${timeAgo(item.unsourcedAt)}` : ""}
+          </span>
+          {item.reason ? (
+            <span className="mt-1.5 inline-block rounded-xs border border-surface-invert px-1.5 font-ui text-small-strong">
+              {UNSOURCED_REASON_LABEL[item.reason]}
+            </span>
+          ) : null}
+          {item.note ? <span className="mt-1 block font-ui text-small text-text-body">“{item.note}”</span> : null}
+          {tab === "closed" ? <span className="mt-1 block font-ui text-small text-text-muted">{outcome(item)}</span> : null}
+        </span>
+        {tab === "closed" ? <Badge status={itemStatusLabel(item.status)} /> : <Icon name="chevron-right" size={16} color="var(--color-text-faint)" />}
+      </Link>
+    </li>
   );
 }

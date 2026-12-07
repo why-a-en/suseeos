@@ -63,7 +63,7 @@ export async function sendPackedItems(ctx: ServiceContext, input: { orderId: str
 
 /**
  * "Cancel the rest": gives up on every item of an Order that isn't Packed
- * yet (To buy, Purchased or Received), so its packed items can be sent as
+ * yet (To buy, Unsourced, Purchased or Received), so its packed items can be sent as
  * the whole Order. Cancelled with CANCEL_REST_REASON, so it's clear later
  * why. Returns how many items were cancelled.
  */
@@ -75,7 +75,7 @@ export async function cancelRest(ctx: ServiceContext, input: { orderId: string }
       and(
         eq(orderItems.organizationId, ctx.organizationId),
         eq(orderItems.orderId, input.orderId),
-        inArray(orderItems.status, ["to_buy", "purchased", "received"]),
+        inArray(orderItems.status, ["to_buy", "unsourced", "purchased", "received"]),
       ),
     )
     .returning({ id: orderItems.id });
