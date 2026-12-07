@@ -8,6 +8,7 @@ import {
   boolean,
   integer,
   numeric,
+  date,
   timestamp,
   index,
   uniqueIndex,
@@ -24,6 +25,9 @@ export const organizationStatusEnum = pgEnum("organization_status", ["active", "
 // by the membership, so it is revoked there too.
 export const memberStatusEnum = pgEnum("member_status", ["active", "suspended"]);
 export const productStatusEnum = pgEnum("product_status", ["active", "archived"]);
+// Where a Purchase was checked out. "other" covers a shop that isn't one of
+// the ones the business normally buys from, rather than forcing a wrong label.
+export const purchasePlatformEnum = pgEnum("purchase_platform", ["lazada", "tiktok_shop", "shopee", "shein", "other"]);
 // See docs/adr/0001-order-item-lifecycle-and-packing.md for why this has
 // five stages, not three, and why cancelled is reachable from all of them.
 // `to_buy` and `sent` were `pending` and `completed` until ADR-0010: those
@@ -493,6 +497,60 @@ export const orders = pgTable(
   ],
 ).enableRLS();
 
+// One real checkout (Lazada, TikTok Shop, Shopee, Shein…): what was paid, when, by whom,
+// and the invoice photos to prove it (purchase_photos). The Order Items it
+// bought point here (order_items.purchase_id), so a Purchase can span
+// several Products — one checkout usually does. Photos are optional at
+// creation (the invoice often arrives after the fact) and can be added
+// later; the total is not. See docs/adr/0011-purchase-records.md.
+export const purchases = pgTable(
+  "purchases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    // The calendar day of the checkout, as the Supplier states it — not a
+    // timestamp: it's often recorded the day after, and a time would claim
+    // a precision nobody entered.
+    purchasedOn: date("purchased_on", { mode: "string" }).notNull(),
+    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
+    platform: purchasePlatformEnum("platform").notNull(),
+    // The platform's own order number, for finding it again in the app.
+    platformOrderRef: text("platform_order_ref"),
+    purchasedById: uuid("purchased_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("purchases_org_purchased_on_idx").on(table.organizationId, table.purchasedOn, table.createdAt),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+// A Purchase's invoice photos — several, since a long invoice is often
+// more than one screenshot. Same shape as product_images: ordered, the
+// file itself in R2 under `{org}/invoice/`.
+export const purchasePhotos = pgTable(
+  "purchase_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    purchaseId: uuid("purchase_id")
+      .notNull()
+      .references(() => purchases.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("purchase_photos_purchase_sort_idx").on(table.purchaseId, table.sortOrder),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
 // One line of an order — a product + a modifier-option combination (see
 // orderItemModifiers) + quantity. Carries its OWN status, independently of
 // every other item on the same order: the Supplier's Purchase Queue
@@ -520,6 +578,9 @@ export const orderItems = pgTable(
     // only what lets the Purchase Queue and Parcels say "short" about it.
     // See docs/adr/0009-partial-purchase-and-order-level-send.md.
     splitFromId: uuid("split_from_id").references((): AnyPgColumn => orderItems.id, { onDelete: "set null" }),
+    // The Purchase that bought this line; null while To buy, and on rows
+    // purchased before Purchases existed.
+    purchaseId: uuid("purchase_id").references(() => purchases.id),
     cancellationReason: text("cancellation_reason"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),
@@ -543,6 +604,7 @@ export const orderItems = pgTable(
       table.createdAt,
     ),
     index("order_items_org_order_idx").on(table.organizationId, table.orderId),
+    index("order_items_purchase_idx").on(table.purchaseId),
     tenantIsolationPolicy(),
   ],
 ).enableRLS();

@@ -162,6 +162,7 @@ erDiagram
 | `organization_status` | `active`, `suspended` | `organizations.status` |
 | `product_status` | `active`, `archived` | `products.status` |
 | `order_item_status` | `to_buy`, `purchased`, `received`, `packed`, `sent`, `cancelled` | `order_items.status` — `to_buy`/`sent` were `pending`/`completed` before ADR-0010 |
+| `purchase_platform` | `lazada`, `tiktok_shop`, `shopee`, `shein`, `other` | `purchases.platform` |
 
 **Roles are not a pg enum.** `members.role` is `text`, because better-auth
 writes comma-separated values for a member holding several roles, which an
@@ -426,6 +427,7 @@ here, not on `orders`** — see
 | `quantity` | `int` NOT NULL | default `1` |
 | `status` | `order_item_status` NOT NULL | default `to_buy` |
 | `split_from_id` | `uuid` FK → `order_items.id` | nullable, `ON DELETE SET NULL`. Set on the `to_buy` (or can't-source) remainder when a Supplier bought only part of a line: the original row keeps the bought quantity and moves to `purchased`, and the remainder row — same order, product, modifier options and `created_at` — points back to it. Only what lets the queues label it "short"; nothing else depends on it. See [ADR-0009](./adr/0009-partial-purchase-and-order-level-send.md) |
+| `purchase_id` | `uuid` FK → `purchases.id` | nullable. The Purchase that bought this line; null while `to_buy`, on a split's remainder, and on rows purchased before Purchases existed. See [ADR-0011](./adr/0011-purchase-records.md) |
 | `cancellation_reason` | `text` | nullable, set when status → `cancelled`. A fixed sentinel string (`CANT_SOURCE_REASON` in `db/schema.ts`) marks the Purchase Queue's "Can't source" path specifically — that's how `/unsourced` finds only those, distinct from a Support-initiated cancel on the Order detail page |
 | `cancelled_at` / `purchased_at` / `received_at` / `packed_at` / `sent_at` | `timestamptz` | nullable, set on each transition — `cancelled_at` is what makes cancellation a soft delete rather than the row silently going stale with no record of when |
 | `created_at` | `timestamptz` | |
@@ -436,6 +438,42 @@ here, not on `orders`** — see
 - `(organization_id, status, created_at)` — powers the Packing
   Queue and general order-log filtering
 - `(organization_id, order_id)` — look up an order's items
+- `(purchase_id)` — a Purchase's items
+
+### `purchases`
+One real checkout on Lazada/TikTok Shop — what was paid, when, where, by
+whom; its invoice photos are in `purchase_photos`. Spans as many Products as the checkout did; the
+lines it bought point here via `order_items.purchase_id`. See
+[ADR-0011](./adr/0011-purchase-records.md).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK | |
+| `organization_id` | `uuid` FK | denormalized, RLS (FORCE) |
+| `purchased_on` | `date` NOT NULL | the checkout's calendar day, as entered |
+| `total_amount` | `numeric(12,2)` NOT NULL | MMK, > 0 |
+| `platform` | `purchase_platform` NOT NULL | |
+| `platform_order_ref` | `text` | nullable, the platform's own order number |
+| `purchased_by_id` | `uuid` FK → `users.id` | nullable, `ON DELETE SET NULL` |
+| `created_at` / `updated_at` | `timestamptz` | |
+
+**Index:** `(organization_id, purchased_on, created_at)` — the Purchases list
+
+### `purchase_photos`
+A Purchase's invoice photos, in order — several, since a long invoice is
+often more than one screenshot. Optional; added after the fact as often as
+not. Same shape as `product_images`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK | |
+| `organization_id` | `uuid` FK | denormalized, RLS (FORCE) |
+| `purchase_id` | `uuid` FK → `purchases.id` NOT NULL | `ON DELETE CASCADE` |
+| `url` | `text` NOT NULL | R2 public URL under `{org}/invoice/` |
+| `sort_order` | `int` NOT NULL | default `0` |
+| `created_at` | `timestamptz` | |
+
+**Index:** `(purchase_id, sort_order)`
 
 ### `order_item_modifiers`
 Join table: which Modifier Option(s) were selected for this line — e.g.
