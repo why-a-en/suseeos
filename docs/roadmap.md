@@ -3,9 +3,10 @@
 **As of:** 2026-12-07 · **Related:** [PRD.md](./PRD.md) (what the app is), [ARCHITECTURE_ROADMAP.md](./ARCHITECTURE_ROADMAP.md) (when the architecture changes)
 
 > [!IMPORTANT]
-> **The plan in one line:** 🧪 **verify** what's built → 🚀 **v1**, the
-> owner's shop goes live with profit, invoices and an activity log →
-> 📦 **stock**, 💳 **payments and COD**, staff KPIs → 🏪 **new Stores**.
+> **The plan in one line:** 🧪 **verify and fix** what's built → 🚀 **v1
+> launches Dec 21** as it is → 📜 activity log, 💱 profit, 🧾 invoices as
+> the first updates → 📦 **stock**, 💳 **payments and COD**, staff KPIs →
+> 🏪 **new Stores**.
 
 Dates are intentions, not promises. When something ships it moves to
 [✅ Done](#-done) with its PR, and the PRD and feature docs say what it does.
@@ -21,23 +22,22 @@ gantt
     tickInterval 2week
     todayMarker off
 
-    section 🧪 Verify
-    Test every current flow       :active, verify, 2026-12-07, 2w
+    section 🧪 Launch
+    Test flows + launch fixes     :active, verify, 2026-12-07, 2w
+    🚀 v1 launch                  :milestone, crit, launch, 2026-12-21, 0d
 
-    section 🚀 v1
-    💱 Purchases in THB + profit  :profit, 2026-12-21, 2w
-    🧾 Printed invoices           :inv, 2026-12-28, 2w
-    📜 Activity log               :log, 2027-01-04, 3w
-    🛠️ Launch prep                :prep, 2026-12-21, 6w
-    🚀 v1 launch                  :milestone, crit, launch, 2027-02-01, 0d
+    section 🔁 First updates
+    📜 Activity log               :log, 2026-12-21, 3w
+    💱 Exchange rate + profit     :profit, 2027-01-04, 2w
+    🧾 Printed invoices           :inv, 2027-01-11, 2w
 
-    section 📦 After v1
-    📦 Inventory                  :stock, 2027-02-01, 6w
-    💳 Payments and COD           :pay, 2027-03-01, 5w
-    📊 Support Agent KPIs         :kpi, 2027-03-29, 4w
+    section 📦 Stock and money
+    📦 Inventory                  :stock, 2027-01-25, 6w
+    💳 Payments and COD           :pay, 2027-02-22, 5w
+    📊 Support Agent KPIs         :kpi, 2027-03-22, 4w
 
     section 🏪 New Stores
-    🏪 Onboard Stores 2 and 3     :stores, 2027-04-26, 10w
+    🏪 Onboard Stores 2 and 3     :stores, 2027-04-19, 10w
 ```
 
 ### What unlocks what
@@ -45,17 +45,14 @@ gantt
 ```mermaid
 %%{init: {"flowchart": {"htmlLabels": false}}}%%
 flowchart LR
-    V["🧪 Verify flows"] --> R["💱 Profit in THB"]
-    V --> I["🧾 Invoices"]
-    V --> L["📜 Activity log"]
-    R --> G(["🚀 v1"])
-    I --> G
-    L --> G
+    V["🧪 Test + fixes"] --> G(["🚀 v1"])
+    G --> L["📜 Activity log"]
+    G --> R["💱 Profit"]
+    G --> I["🧾 Invoices"]
     G --> S["📦 Inventory"]
     S --> P["💳 Payments + COD"]
     L --> K["📊 Agent KPIs"]
     P --> K
-    G --> K
     P --> N(["🏪 New Stores"])
     K --> N
 ```
@@ -63,13 +60,16 @@ flowchart LR
 Refused COD parcels go back into stock, which is why 📦 comes before 💳.
 
 
-## 🧪 Phase 0 · Verify what's built
+## 🧪 Phase 0 · Test, fix, launch
 
-`Dec 7 → Dec 20` · `2 weeks` · 🟡 **now**
+`Dec 7 → Dec 20` · `2 weeks` · 🚀 **launch Dec 21** · 🟡 **now**
 
 > [!IMPORTANT]
-> **Goal:** every flow that exists today works end to end, on real phones,
-> for every role, before anything new is built on top of it.
+> **Goal:** launch the owner's shop on the app as it is today. Nothing real
+> is in production yet, so this is the last chance to wipe data freely.
+> Payments, invoices and profit stay off the app for now, as they are today.
+
+### ✅ Check every flow
 
 The services have about 155 tests against a real database. What's
 missing is the screens themselves, and a few rules that live outside
@@ -90,64 +90,62 @@ the services.
 | 🔒 One Store can't see another's data | — | ✅ tenant-isolation | — |
 | 📲 Install as an app | Everyone | ✅ platform detection only | ☐ Android, iOS |
 
-**How:**
+Walk every role on staging on Android Chrome and iOS Safari. File each
+bug as a GitHub issue (`needs-triage`); fix the ones that would stop a
+real shop day.
 
-1. **Write each flow's feature doc while testing it.** Its Actions table
-   is the checklist, so docs and tests finish together.
-2. **Walk every role on staging** on Android Chrome and iOS Safari, with
-   fresh test data.
-3. **Fill the gaps:** put the cancel rule in the service, move receive and
-   pack into a service, add tests for both and for Insights.
-4. **File every bug** as a GitHub issue (`needs-triage`), fix the ones
-   that block real use.
-5. **Add a few end-to-end smoke tests** (Playwright) for the core loop:
-   place an Order → buy it → receive → pack → send.
+### 🔧 Fix before launch
 
-**Done when:**
+| | Fix | Why it can't wait |
+|---|---|---|
+| 💱 | **Purchase totals in THB** | The record form and Purchases list say MMK, but the Supplier pays in baht. Relabel to THB so real purchases are right from day one; the exchange-rate update later converts them. |
+| 👥 | **"Is this the same Customer?"** | Creating a Customer whose **name or phone** matches an existing one shows the match first: *use this one* or *no, create new*. Phone matches come first, since a phone almost always means the same person. Phone numbers are compared in one format (`09…` and `+959…` alike). |
+| 🛡️ | **Server checks on cancel, receive and pack** | Cancelling doesn't check the item's status or the person's role, so a Sent item can be cancelled by a hand-crafted request. Receive and pack write directly from the screen. Move all three into services, with tests. |
+| 🚨 | **Sentry (#68)** | Without it, a crash is only known if a staff member mentions it. |
+| 🧪 | **One end-to-end test of the core loop** | Place an Order → buy → receive → pack → send, run on every PR, so a later change can't quietly break the shop's day. |
 
-- [ ] Every row above checked on both phones
-- [ ] Feature docs written for every flow
-- [ ] No open bug that blocks a real shop day
-- [ ] The core-loop smoke test runs on every PR
+### 🚀 Launch day (Dec 21)
 
-
-## 🚀 Phase 1 · v1: the owner's shop goes live
-
-`Dec 21 → Feb 1` · `6 weeks` · ⚪ **next**
-
-> [!IMPORTANT]
-> **Goal:** run the owner's real shop on the app: every parcel with its
-> invoice, profit visible, and a record of who did what from day one.
-> Customer payments stay off the app until Phase 2 (see below).
-
-| | Work | When | What it delivers |
-|---|---|---|---|
-| 💱 | **Purchases in THB + profit** | Dec 21 → Jan 3 | The Supplier pays in **baht**: each Purchase records its currency and the rate used, so its MMK cost is fixed. **Profit** in Insights: sales minus purchases, per period and per Product. |
-| 🧾 | **Printed invoices** | Dec 28 → Jan 10 | A sheet for the parcel: Customer, Order Number, items with Combination, quantity and price, total. **No payment status.** Print from the Order or Parcels, or save as PDF to send in chat. |
-| 📜 | **Activity log** | Jan 4 → Jan 24 | An append-only record of who did what, when: Orders, items, Purchases, Customers, Products, staff. Saved in the same transaction as each change. Shown first as a **history on each Order**. |
-| 🛠️ | **Launch prep** | Dec 21 → Jan 31 | Sentry (#68), phone-number duplicates, drop impersonation leftovers, launch checklist. |
-
-> [!NOTE]
-> **Why the activity log is in v1:** KPIs can only be worked out from
-> history the app has already kept. v1 starts from wiped data, so logging
-> has to be running from launch day.
+- [ ] Run the waiting migrations (0012 to 0020) on a Neon copy of production first; 0014 drops tables and 0018 renames statuses
+- [ ] Wipe the test data, release `dev` → `main`
+- [ ] Check the `app_user` grants and row-level security in production
+- [ ] Create the platform admin and the Store with the scripts
+- [ ] Send one test invitation: production sends from `support@suseeos.com` by default, so that domain must be verified in Resend
+- [ ] Invite the staff
 
 > [!WARNING]
-> **Profit in v1 counts sales, not cash.** It uses the prices locked in on
-> each order line. A COD parcel the customer refuses still counts as sold
+> **After launch there's no more wiping.** Every migration runs against
+> real data, so each one gets a dry run on a Neon copy of production first.
+
+
+## 🔁 Phase 1 · First updates
+
+`Dec 21 → Jan 24` · `5 weeks` · ⚪ **next**
+
+> [!TIP]
+> **Goal:** add what the shop needs while it's running, starting with the
+> log, since every day without it is history the KPIs will never have.
+
+| | Update | When | What it delivers |
+|---|---|---|---|
+| 📜 | **Activity log** | Dec 21 → Jan 10 | An append-only record of who did what, when: Orders, items, Purchases, Customers, Products, staff. Saved in the same transaction as each change. Shown first as a **history on each Order**. |
+| 💱 | **Exchange rate + profit** | Jan 4 → Jan 17 | Each Purchase records its currency (THB, including everything entered since launch) and the rate, so its MMK cost is fixed. **Profit** in Insights: sales minus purchases, per period and per Product. |
+| 🧾 | **Printed invoices** | Jan 11 → Jan 24 | A sheet for the parcel: Customer, Order Number, items with Combination, quantity and price, total. **No payment status.** Print from the Order or Parcels, or save as PDF to send in chat. |
+| 📝 | **Feature docs** | through January | One per flow, written from the Phase 0 testing: Orders, Parcels, Purchases, Products, Customers, Staff, Insights, Platform, Sign-in. |
+
+> [!NOTE]
+> **The weeks before the log ships** still record *when* each item was
+> received, packed and sent, just not *by whom*.
+
+> [!WARNING]
+> **Profit counts sales, not cash.** It uses the prices locked in on each
+> order line. A COD parcel the customer refuses still counts as sold
 > until Payments and COD ship and record what was actually collected.
-
-**Launch day:**
-
-- [ ] Wipe the test data
-- [ ] Release `dev` → `main`
-- [ ] Check the `app_user` grants and row-level security in production
-- [ ] Create the Store, invite the staff
 
 
 ## 📦 Phase 2 · Stock, payments and staff KPIs
 
-`Feb 1 → Apr 25` · `12 weeks` · 🔵 **later**
+`Jan 25 → Apr 18` · `12 weeks` · 🔵 **later**
 
 > [!TIP]
 > **Goal:** sell from stock as well as pre-order, know who has paid
@@ -156,7 +154,7 @@ the services.
 
 ### 📦 Inventory
 
-`Feb 1 → Mar 14`
+`Jan 25 → Mar 7`
 
 - Stock counted **per Combination**, on rows only for what's actually
   held, each with an auto-generated, editable **SKU**. No SKU on Product.
@@ -171,7 +169,7 @@ the services.
 
 ### 💳 Payments and COD
 
-`Mar 1 → Apr 4`
+`Feb 22 → Mar 28`
 
 Why it's not in v1: **cash on delivery** turns "has this Order been
 paid?" into a process with a courier in the middle.
@@ -201,7 +199,7 @@ For COD the app also needs:
 
 ### 📊 Support Agent KPIs
 
-`Mar 29 → Apr 25`
+`Mar 22 → Apr 18`
 
 Built on the activity log, in Insights, per person and per period:
 
@@ -220,7 +218,7 @@ Built on the activity log, in Insights, per person and per period:
 
 ## 🏪 Phase 3 · New Stores
 
-`Apr 26 → Jul 4` · `months 5–7` · 🔵 **later**
+`Apr 19 → Jun 27` · `months 5–7` · 🔵 **later**
 
 > [!TIP]
 > **Goal:** a second and third reseller running on the app.
