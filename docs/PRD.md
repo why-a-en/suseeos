@@ -73,7 +73,7 @@ Replace the chat-group-as-database with a phone-first tool where:
 | Purchases | **Each real checkout is recorded**: total paid in MMK, day, platform, its order number and invoice photos ([ADR-0011](./adr/0011-purchase-records.md)). |
 | Modifiers and pricing | **Structured, Store-wide Modifiers** (Colour, Size); each Product picks the Options it offers. A Product has a base price; individual Combinations can have their own price or be marked not sold ([ADR-0012](./adr/0012-combination-pricing.md)). |
 | Customer | **A real, searchable record** (name, phone, address), not free text on each order. |
-| Payment from customers | **Not built yet.** No deposit or paid/unpaid tracking; it stays off-platform until payments per Order ship in v1 ([roadmap](./roadmap.md)). |
+| Payment from customers | **Not built yet.** No deposit or paid/unpaid tracking; it stays off-platform until **Payments and COD** ship, after v1 ([roadmap](./roadmap.md)). Cash on delivery through a courier is part of it. |
 | Supplier concurrency | **One Supplier at a time** in practice. No claiming; a second person saving the same lines is told to refresh. |
 | Customer-facing access | **None.** Customers stay in chat. They are not users of the app. |
 
@@ -276,7 +276,7 @@ What is actually planned, and in what order, is in the
 2. **Rolling demand totals** for the Supplier ("12 to buy across the
    last 3 days"), beyond the date filter.
 3. **Customer payments.** Deposit and paid status per Order, so only
-   funded orders are bought. In v1, with profit.
+   funded orders are bought, including **cash on delivery** through a courier (settlements, refused parcels). After v1.
 4. **Several Suppliers with claiming**, so two people never buy the same
    item.
 5. **Customer-facing order status**: a no-login link a Support Agent can
