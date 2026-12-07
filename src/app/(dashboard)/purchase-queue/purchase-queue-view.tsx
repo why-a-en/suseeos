@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
+import Link from "next/link";
+import { Screen, ScrollBody, Toolbar, Foot } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SearchField } from "@/components/ui/search-field";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { StatTile } from "@/components/ui/stat-tile";
 import { PurchaseGroupCard } from "@/components/ui/purchase-group-card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/icon";
 import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
 import type { PurchaseGroup } from "./query";
 
@@ -23,18 +26,38 @@ export function PurchaseQueueView({
   /** True for the Supplier, whose own tab this is; false for an Admin, who
    *  reaches it as a Home shortcut instead and needs a way back. */
   isTab: boolean;
-  /** The current date window as a query string, carried into the confirm
-   *  step so it allocates across exactly the lines this card showed. */
+  /** The current date window as a query string, carried into the record
+   *  step so it allocates across exactly the lines these cards showed. */
   windowQuery: string;
   /** The viewer's role, for the eyebrow, as on Home. Admins reach this
    *  screen too, so it can't be hardcoded to "supplier". */
   roleLabel: string;
 }) {
   const [q, setQ] = useState("");
+  // The Products picked into the checkout being put together — one real
+  // Lazada/TikTok checkout usually spans several (docs/adr/0011). Ids that
+  // fall out of the queue (bought from another device) are simply ignored.
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const rangeLabel = dateWindowSentence(dateWindow);
   const dateFiltered = dateWindow.custom || dateWindow.range !== "all";
   const filtered = groups.filter((g) => g.productName.toLowerCase().includes(q.toLowerCase()));
   const totalUnits = groups.reduce((n, g) => n + g.totalQuantity, 0);
+
+  const pickedGroups = groups.filter((g) => picked.has(g.productId));
+  const pickedUnits = pickedGroups.reduce((n, g) => n + g.totalQuantity, 0);
+
+  function toggle(productId: string) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  }
+
+  const recordQuery = new URLSearchParams(windowQuery.replace(/^\?/, ""));
+  recordQuery.set("p", pickedGroups.map((g) => g.productId).join(","));
+  const recordHref = `/purchase-queue/record?${recordQuery.toString()}`;
 
   return (
     <Screen>
@@ -70,7 +93,8 @@ export function PurchaseQueueView({
                 totalQty={g.totalQuantity}
                 orderCount={g.orderCount}
                 breakdown={g.breakdown}
-                purchaseHref={`/purchase-queue/${g.productId}${windowQuery}`}
+                selected={picked.has(g.productId)}
+                onToggleSelected={() => toggle(g.productId)}
               />
             ))}
           </div>
@@ -88,6 +112,29 @@ export function PurchaseQueueView({
           />
         )}
       </ScrollBody>
+      {pickedGroups.length > 0 ? (
+        <Foot padded>
+          <div className="mb-2 flex items-center justify-between font-ui text-small text-text-muted">
+            <span>
+              <span className="text-text-strong [font-variant-numeric:tabular-nums]">{pickedUnits}</span> units ·{" "}
+              {pickedGroups.length} {pickedGroups.length === 1 ? "product" : "products"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPicked(new Set())}
+              className="cursor-pointer border-none bg-transparent p-0 font-ui text-small-strong text-accent-text underline underline-offset-[3px] outline-none focus-visible:shadow-[var(--focus-ring)] transition-transform duration-instant ease-standard active:scale-95"
+            >
+              Clear
+            </button>
+          </div>
+          <Button asChild full>
+            <Link href={recordHref}>
+              <Icon name="receipt-text" size={17} />
+              Record purchase
+            </Link>
+          </Button>
+        </Foot>
+      ) : null}
     </Screen>
   );
 }

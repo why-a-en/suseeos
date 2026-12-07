@@ -68,7 +68,7 @@ _Avoid_: Item, listing (that's the Lazada/TikTok Shop side — see Source Link).
 **Combination**: One Option from each of a Product's Modifiers (Black / XL).
 Sells at the Product's base price unless it has its own price, and can be
 switched off when it doesn't exist (White only comes in M). See
-[ADR-0011](./docs/adr/0011-combination-pricing.md).
+[ADR-0012](./docs/adr/0012-combination-pricing.md).
 _Avoid_: Variant (reserved for stocked inventory, if that ever needs it), SKU.
 
 **Source Link**: A listing a Supplier can buy a Product from. A Product can
@@ -140,11 +140,21 @@ capability, so it's not worth the extra manual step.
 
 The Supplier's dedicated view: To buy Order Items grouped by Product,
 across every Order and Customer, so the Supplier can batch-purchase
-everyone's request for the same Product in one pass. "Mark purchased" asks
-how many were actually bought; a line bought in part is split, and its
+everyone's request for the same Product in one pass. Products are picked
+into one Purchase ("Add to purchase"), and recording it asks how many of
+each were actually bought; a line bought in part is split, and its
 **Shortfall** — the unbought rest — either stays in the queue marked
 "short" or is cancelled as can't source (ADR-0009).
 _Avoid_: Pending orders, buyer view.
+
+### Purchase
+
+One real checkout on Lazada, TikTok Shop, Shopee or Shein, recorded by a Supplier or Admin:
+the day, the total paid, the platform and its order number, who bought
+it, and the invoice photos (several, attachable later). Can span several Products;
+the Order Items it bought point at it (ADR-0011). Listed under Purchases.
+_Avoid_: Purchase order, PO, transaction, receipt (the photo is the
+**invoice**).
 
 ### Packing Queue
 

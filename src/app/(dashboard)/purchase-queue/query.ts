@@ -27,9 +27,9 @@ export interface PurchaseGroup {
 
 /**
  * Pending Order Items grouped by Product — the Purchase Queue's cards, and
- * (with `productId`) the one card its confirm step is about. One query for
- * both so the confirm step can never show different lines, or a different
- * total, from the card that was tapped.
+ * (with `productIds`) the cards picked into the record step. One query for
+ * both so the record step can never show different lines, or a different
+ * total, from the cards that were picked.
  *
  * Fetches individual rows (not a SQL GROUP BY) and groups them in JS: the
  * card has a per-customer breakdown, and the confirm step needs each line
@@ -44,7 +44,7 @@ export async function loadPurchaseGroups(
   tx: Db,
   organizationId: string,
   dateWindow: DateWindow,
-  productId?: string,
+  productIds?: string[],
 ): Promise<PurchaseGroup[]> {
   const rows = await tx
     .select({
@@ -64,23 +64,23 @@ export async function loadPurchaseGroups(
       and(
         eq(orderItems.organizationId, organizationId),
         eq(orderItems.status, "to_buy"),
-        ...(productId ? [eq(orderItems.productId, productId)] : []),
+        ...(productIds ? [inArray(orderItems.productId, productIds)] : []),
         ...(dateWindow.from ? [gte(orderItems.createdAt, dateWindow.from)] : []),
         ...(dateWindow.to ? [lte(orderItems.createdAt, dateWindow.to)] : []),
       ),
     )
     .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
 
-  const productIds = [...new Set(rows.map((r) => r.productId))];
+  const foundProductIds = [...new Set(rows.map((r) => r.productId))];
   const orderItemIds = rows.map((r) => r.orderItemId);
 
   const [images, selections, linksByProduct] = await Promise.all([
-    productIds.length === 0
+    foundProductIds.length === 0
       ? []
       : tx
           .select({ productId: productImages.productId, url: productImages.url })
           .from(productImages)
-          .where(inArray(productImages.productId, productIds))
+          .where(inArray(productImages.productId, foundProductIds))
           .orderBy(asc(productImages.sortOrder)),
     orderItemIds.length === 0
       ? []
@@ -89,7 +89,7 @@ export async function loadPurchaseGroups(
           .from(orderItemModifiers)
           .innerJoin(modifierOptions, eq(modifierOptions.id, orderItemModifiers.modifierOptionId))
           .where(inArray(orderItemModifiers.orderItemId, orderItemIds)),
-    loadSourceLinks(tx, productIds),
+    loadSourceLinks(tx, foundProductIds),
   ]);
 
   const primaryImageByProduct = new Map<string, string>();

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { sourceLinkLabel } from "@/lib/source-links";
-import Link from "next/link";
 import { Figure } from "@/components/ui/figure";
 import { Thumb } from "@/components/ui/thumb";
 import { Icon } from "@/components/icon";
@@ -20,12 +19,13 @@ interface BreakdownLine {
 }
 
 /** The product this system exists for: one Product's whole pending demand,
- *  aggregated across every Order and Customer. "Mark purchased" doesn't
- *  mark anything — it opens the confirm step (`purchaseHref`), where the
- *  Supplier says how many they actually bought and what happens to the
- *  rest. Marking straight from here could only ever claim whole lines, which
- *  was wrong whenever a listing ran short
- *  (docs/adr/0009-partial-purchase-and-order-level-send.md). */
+ *  aggregated across every Order and Customer. "Add to purchase" doesn't
+ *  mark anything — it picks this Product into the checkout being put
+ *  together on the queue screen (one real checkout usually spans several
+ *  Products), and the record step that follows is where the Supplier says
+ *  how many they actually bought, what the checkout cost, and attaches the
+ *  invoice (docs/adr/0009-partial-purchase-and-order-level-send.md,
+ *  docs/adr/0011-purchase-records.md). */
 export function PurchaseGroupCard({
   product,
   image,
@@ -33,7 +33,8 @@ export function PurchaseGroupCard({
   totalQty,
   orderCount,
   breakdown = [],
-  purchaseHref,
+  selected = false,
+  onToggleSelected,
   expanded: initial = false,
   className,
 }: {
@@ -45,8 +46,9 @@ export function PurchaseGroupCard({
   totalQty: number;
   orderCount: number;
   breakdown?: BreakdownLine[];
-  /** The confirm step for this product. */
-  purchaseHref: string;
+  /** Picked into the Purchase being put together on the queue screen. */
+  selected?: boolean;
+  onToggleSelected?: () => void;
   expanded?: boolean;
   className?: string;
 }) {
@@ -54,7 +56,13 @@ export function PurchaseGroupCard({
   const shortCount = breakdown.filter((b) => b.short).length;
 
   return (
-    <div className={cn("overflow-hidden rounded-md border border-line-hairline bg-surface-card shadow-raised", className)}>
+    <div
+      className={cn(
+        "overflow-hidden rounded-md border bg-surface-card shadow-raised transition-colors duration-fast ease-standard",
+        selected ? "border-surface-invert" : "border-line-hairline",
+        className,
+      )}
+    >
       <div className="flex gap-3 p-3.5">
         <Thumb src={image} size={64} label="product" />
         <div className="min-w-0 flex-1">
@@ -130,11 +138,14 @@ export function PurchaseGroupCard({
       </Collapsible>
 
       <div className="border-t border-line-hairline p-3">
-        <Button asChild full>
-          <Link href={purchaseHref}>
-            <Icon name="check-check" size={17} />
-            Mark purchased
-          </Link>
+        <Button
+          full
+          variant={selected ? "primary" : "secondary"}
+          icon={selected ? "check" : "plus"}
+          aria-pressed={selected}
+          onClick={onToggleSelected}
+        >
+          {selected ? "In this purchase" : "Add to purchase"}
         </Button>
       </div>
     </div>

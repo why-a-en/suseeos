@@ -5,7 +5,7 @@
  *
  * A Combination is one Option from each of a Product's Modifiers. Only the
  * exceptions are stored (product_combinations): a Combination with no row
- * sells at the Product's base price. See docs/adr/0011-combination-pricing.md.
+ * sells at the Product's base price. See docs/adr/0012-combination-pricing.md.
  */
 
 export interface CombinationOverride {
