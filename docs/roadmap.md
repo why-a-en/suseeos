@@ -44,10 +44,10 @@ gantt
 
 ```mermaid
 flowchart LR
-    V["🧪 Verify<br/>current flows"] --> P["💳 Payments"]
+    V["🧪 Verify flows"] --> P["💳 Payments"]
     V --> I["🧾 Invoices"]
     V --> L["📜 Activity log"]
-    P --> R["💱 Profit<br/>(THB)"]
+    P --> R["💱 Profit in THB"]
     P --> G(["🚀 v1"])
     R --> G
     I --> G
