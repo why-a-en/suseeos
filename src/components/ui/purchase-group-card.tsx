@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type MouseEventHandler } from "react";
+import { useState } from "react";
+import { sourceLinkLabel } from "@/lib/source-links";
 import { Figure } from "@/components/ui/figure";
 import { Thumb } from "@/components/ui/thumb";
 import { Icon } from "@/components/icon";
@@ -28,11 +29,10 @@ interface BreakdownLine {
 export function PurchaseGroupCard({
   product,
   image,
-  sourceUrl,
+  sourceLinks = [],
   totalQty,
   orderCount,
   breakdown = [],
-  onOpenSource,
   selected = false,
   onToggleSelected,
   expanded: initial = false,
@@ -40,11 +40,12 @@ export function PurchaseGroupCard({
 }: {
   product: string;
   image?: string | null;
-  sourceUrl?: string | null;
+  /** Every listing it can be bought from — each opens in a new tab, labelled
+   *  by shop and note so two sellers on the same shop read differently. */
+  sourceLinks?: { url: string; note?: string | null }[];
   totalQty: number;
   orderCount: number;
   breakdown?: BreakdownLine[];
-  onOpenSource?: MouseEventHandler<HTMLButtonElement>;
   /** Picked into the Purchase being put together on the queue screen. */
   selected?: boolean;
   onToggleSelected?: () => void;
@@ -66,20 +67,33 @@ export function PurchaseGroupCard({
         <Thumb src={image} size={64} label="product" />
         <div className="min-w-0 flex-1">
           <div className="truncate font-ui text-title text-text-strong">{product}</div>
-          <button
-            type="button"
-            onClick={onOpenSource}
-            disabled={!sourceUrl}
-            className={cn(
-              "mt-1 inline-flex items-center gap-1.5 border-none bg-transparent p-0 font-ui text-small-strong underline-offset-[3px] decoration-1 outline-none transition-transform duration-instant ease-standard focus-visible:shadow-[var(--focus-ring)] enabled:active:scale-95",
-              // Hueless accent: an accent link is only distinguishable from body
-              // ink by its underline, so the underline is not optional.
-              sourceUrl ? "cursor-pointer text-accent-text underline" : "cursor-default text-text-faint no-underline",
-            )}
-          >
-            <Icon name={sourceUrl ? "external-link" : "link-2-off"} size={13} />
-            {sourceUrl ? "Open listing" : "No listing URL"}
-          </button>
+          {sourceLinks.length ? (
+            <ul className="mt-1 grid list-none gap-0.5 p-0">
+              {sourceLinks.map((link, i) => (
+                <li key={`${link.url}-${i}`} className="min-w-0">
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(
+                      "inline-flex max-w-full items-center gap-1.5 font-ui text-small-strong text-accent-text underline decoration-1 underline-offset-[3px] outline-none",
+                      // Hueless accent: an accent link is only distinguishable
+                      // from body ink by its underline, so it's not optional.
+                      "transition-transform duration-instant ease-standard focus-visible:shadow-[var(--focus-ring)] active:scale-95",
+                    )}
+                  >
+                    <Icon name="external-link" size={13} />
+                    <span className="truncate">{sourceLinkLabel(link)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="mt-1 inline-flex items-center gap-1.5 font-ui text-small-strong text-text-faint">
+              <Icon name="link-2-off" size={13} />
+              No listing link
+            </span>
+          )}
         </div>
         <div className="text-right">
           <div className="font-ui text-metric-lg tracking-metric text-text-strong [font-variant-numeric:tabular-nums]">

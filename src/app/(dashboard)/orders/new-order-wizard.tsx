@@ -36,6 +36,7 @@ import {
 import { Icon } from "@/components/icon";
 import { armNavigationGuard, disarmNavigationGuard } from "@/lib/navigation-guard";
 import { cn } from "@/lib/utils";
+import { formatPriceRange, priceRange, resolveCombination, type CombinationOverride } from "@/lib/combinations";
 import { createProductInlineAction } from "@/app/(dashboard)/products/actions";
 import { createCustomerAction, deleteDraftAction, saveOrderAction, searchCustomersAction } from "./actions";
 
@@ -55,11 +56,31 @@ export interface WizardModifierGroup {
 export interface WizardProduct {
   id: string;
   name: string;
+  /** The base price; a Combination may override it (see `combinations`). */
   price: string | null;
-  sourceUrl: string | null;
+  sourceLinks: { url: string; note: string | null }[];
   /** Public URLs in display order; the first is the row thumbnail. */
   images: string[];
   modifierGroups: WizardModifierGroup[];
+  /** Combination exceptions keyed by combinationKey — price overrides and
+   *  Combinations that aren't sold. Absent key = base price, on sale. */
+  combinations: Record<string, CombinationOverride>;
+}
+
+/** What the picked Options cost, and whether that Combination is sold. */
+function pickPrice(product: WizardProduct, optionIds: string[]) {
+  return resolveCombination(product.price, new Map(Object.entries(product.combinations)), optionIds);
+}
+
+/** "15,000 MMK" or a range, across the Combinations that are sold. */
+function productPriceLabel(product: WizardProduct): string | undefined {
+  return formatPriceRange(
+    priceRange(
+      product.price,
+      new Map(Object.entries(product.combinations)),
+      product.modifierGroups.map((g) => g.options.map((o) => o.id)),
+    ),
+  );
 }
 
 /** A saved-but-not-placed Order — resuming it reopens the wizard straight
@@ -448,7 +469,11 @@ export function NewOrderWizard({
     startTransition(async () => {
       try {
         const created = await createProductInlineAction(formData);
-        const product: WizardProduct = created;
+        if ("error" in created) {
+          setError(created.error);
+          return;
+        }
+        const product: WizardProduct = { ...created, combinations: {} };
         setExtraProducts((prev) => [product, ...prev]);
         setAddingProduct(false);
         setNewProductName("");
@@ -494,6 +519,8 @@ export function NewOrderWizard({
       const value = selections[g.id];
       return g.options.find((o) => o.value === value)!.id;
     });
+    const { price, isSold } = pickPrice(product, modifierOptionIds);
+    if (!isSold) return;
     // Same product, same options = the same line — a second "Add item" bumps
     // its quantity rather than stacking a duplicate row. Options compared as
     // a set so order can't matter.
@@ -510,7 +537,7 @@ export function NewOrderWizard({
           key: `${product.id}-${Date.now()}`,
           productId: product.id,
           productName: product.name,
-          price: product.price,
+          price,
           selection: product.modifierGroups.map((g) => selections[g.id]).filter(Boolean),
           modifierOptionIds,
           quantity: qty,
@@ -832,7 +859,7 @@ export function NewOrderWizard({
             onChange={(e) => setNewProductName(e.target.value)}
           />
         </Field>
-        <Field label="Description" required>
+        <Field label="Description">
           <Textarea
             name="description"
             rows={3}
@@ -914,13 +941,19 @@ export function NewOrderWizard({
           visibleProducts.map((p) => {
             const expanded = picking?.id === p.id;
             const allSelected = p.modifierGroups.every((g) => selections[g.id]);
+            const picked = allSelected
+              ? pickPrice(
+                  p,
+                  p.modifierGroups.map((g) => g.options.find((o) => o.value === selections[g.id])!.id),
+                )
+              : null;
             return (
               <div key={p.id}>
                 <ProductRow
                   name={p.name}
-                  meta={formatPrice(p.price)}
+                  meta={productPriceLabel(p)}
                   image={p.images[0]}
-                  sourceUrl={p.sourceUrl}
+                  sourceUrl={p.sourceLinks[0]?.url}
                   onClick={() => togglePicker(p)}
                   right={<Icon name={expanded ? "chevron-up" : "chevron-down"} size={16} color="var(--color-text-faint)" />}
                 />
@@ -954,10 +987,28 @@ export function NewOrderWizard({
                         />
                       </Field>
                     ))}
+                    {picked && p.modifierGroups.length > 0 ? (
+                      <p className="font-ui text-small text-text-muted">
+                        {picked.isSold ? (
+                          <>
+                            {p.modifierGroups.map((g) => selections[g.id]).join(" / ")} ·{" "}
+                            <span className="font-semibold text-text-strong tabular-nums">{formatPrice(picked.price) ?? "No price"}</span>
+                          </>
+                        ) : (
+                          `${p.modifierGroups.map((g) => selections[g.id]).join(" / ")} isn't sold — pick another.`
+                        )}
+                      </p>
+                    ) : null}
                     <Field label="Quantity" group>
                       <QtyDial value={qty} onChange={setQty} min={1} />
                     </Field>
-                    <Button full icon="notebook-pen" disabled={!allSelected} onClick={commitItem} className="rounded-full shadow-raised">
+                    <Button
+                      full
+                      icon="notebook-pen"
+                      disabled={!allSelected || picked?.isSold === false}
+                      onClick={commitItem}
+                      className="rounded-full shadow-raised"
+                    >
                       Add item
                     </Button>
                   </div>
@@ -983,7 +1034,7 @@ export function NewOrderWizard({
         <Button
           full
           icon="plus"
-          disabled={!newProductName.trim() || !newProductDescription.trim() || !newProductPrice.trim() || isPending}
+          disabled={!newProductName.trim() || !newProductPrice.trim() || isPending}
           onClick={handleCreateProduct}
           className="flex-1 rounded-full shadow-raised"
         >

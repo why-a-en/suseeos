@@ -90,7 +90,6 @@ erDiagram
         uuid organization_id FK
         text name
         text description
-        text source_url
         numeric price
         text status
         uuid created_by FK
@@ -323,9 +322,8 @@ The catalog entry.
 | `id` | `uuid` PK | |
 | `organization_id` | `uuid` FK → `organizations.id` | |
 | `name` | `text` NOT NULL | |
-| `description` | `text` NOT NULL | |
-| `source_url` | `text` | nullable — the highest-leverage field, PRD §9.1. No separate marketplace column; the URL alone is enough. |
-| `price` | `numeric(12,2)` | nullable; MMK, customer-facing (PRD §5.1) |
+| `description` | `text` NOT NULL | empty string when not given |
+| `price` | `numeric(12,2)` | nullable; MMK, customer-facing (PRD §5.1). The **base price**: every Combination sells for this unless `product_combinations` says otherwise ([ADR-0012](./adr/0012-combination-pricing.md)) |
 | `status` | `product_status` | default `active` |
 | `created_by` | `uuid` FK → `users.id` | |
 | `created_at` / `updated_at` | `timestamptz` | |
@@ -334,6 +332,38 @@ The catalog entry.
 
 Note the `modifiers` JSONB column from the previous schema draft is
 **gone** — modifiers are now relational (see below).
+
+### `product_source_links`
+Where a Supplier can buy the Product — the highest-leverage field, PRD §9.1.
+Replaced `products.source_url` (migration 0019 copied it across).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK | |
+| `organization_id` | `uuid` FK → `organizations.id` | |
+| `product_id` | `uuid` FK → `products.id` | `ON DELETE CASCADE` |
+| `url` | `text` NOT NULL | http(s) only; the same URL twice on one product is refused |
+| `note` | `text` | nullable — tells two listings on the same shop apart ("DenimCo Official") |
+| `sort_order` | `int` NOT NULL | default `0` |
+
+**Indexes:** `(product_id, sort_order)`
+
+### `product_combinations`
+Price exceptions for a Product's Combinations — rows exist only where a
+Combination differs from the base price or isn't sold. See
+[ADR-0012](./adr/0012-combination-pricing.md).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK | |
+| `organization_id` | `uuid` FK → `organizations.id` | |
+| `product_id` | `uuid` FK → `products.id` | `ON DELETE CASCADE` |
+| `option_key` | `text` NOT NULL | the Combination's `modifier_options.id`s, sorted and comma-joined (`combinationKey()`) |
+| `price` | `numeric(12,2)` | nullable = the base price |
+| `is_sold` | `boolean` NOT NULL | default `true`; `false` = the Combination doesn't exist |
+| `updated_at` | `timestamptz` | |
+
+**Indexes:** unique `(product_id, option_key)`
 
 ### `product_images`
 One-to-many, ordered.
@@ -425,6 +455,7 @@ here, not on `orders`** — see
 | `order_id` | `uuid` FK → `orders.id` NOT NULL | `ON DELETE CASCADE` |
 | `product_id` | `uuid` FK → `products.id` NOT NULL | |
 | `quantity` | `int` NOT NULL | default `1` |
+| `unit_price` | `numeric(12,2)` | nullable; the price of one unit when the line was saved (its Combination's, else the base price) — a snapshot, so repricing never rewrites past orders. Copied onto a split remainder |
 | `status` | `order_item_status` NOT NULL | default `to_buy` |
 | `split_from_id` | `uuid` FK → `order_items.id` | nullable, `ON DELETE SET NULL`. Set on the `to_buy` (or can't-source) remainder when a Supplier bought only part of a line: the original row keeps the bought quantity and moves to `purchased`, and the remainder row — same order, product, modifier options and `created_at` — points back to it. Only what lets the queues label it "short"; nothing else depends on it. See [ADR-0009](./adr/0009-partial-purchase-and-order-level-send.md) |
 | `purchase_id` | `uuid` FK → `purchases.id` | nullable. The Purchase that bought this line; null while `to_buy`, on a split's remainder, and on rows purchased before Purchases existed. See [ADR-0011](./adr/0011-purchase-records.md) |

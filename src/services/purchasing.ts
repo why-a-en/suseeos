@@ -157,6 +157,7 @@ export async function recordPurchase(
       orderId: orderItems.orderId,
       productId: orderItems.productId,
       quantity: orderItems.quantity,
+      unitPrice: orderItems.unitPrice,
       createdAt: orderItems.createdAt,
     })
     .from(orderItems)
@@ -226,6 +227,8 @@ export async function recordPurchase(
         orderId: row.orderId,
         productId: row.productId,
         quantity: short,
+        // Same line, same price — the remainder isn't a new sale.
+        unitPrice: row.unitPrice,
         createdAt: row.createdAt,
         splitFromId: row.id,
         ...(cantSource ? cancelFields : { status: "to_buy" as const }),

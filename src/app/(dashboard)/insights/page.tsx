@@ -29,7 +29,7 @@ interface Insights {
   orderCount: number;
   customerCount: number;
   sales: number;
-  /** Some ordered item has no price on its Product, so `sales` is a floor. */
+  /** Some ordered item was saved without a price, so `sales` is a floor. */
   salesIncomplete: boolean;
   cancelledCount: number;
   pipeline: Record<(typeof PIPELINE)[number]["status"], number>;
@@ -59,7 +59,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         quantity: orderItems.quantity,
         productId: products.id,
         productName: products.name,
-        price: products.price,
+        price: orderItems.unitPrice,
       })
       .from(orders)
       .leftJoin(orderItems, eq(orderItems.orderId, orders.id))

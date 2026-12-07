@@ -59,10 +59,22 @@ required: it's what lets a Completed item actually get shipped to them.
 _Avoid_: Client, account.
 
 **Product**: A catalog entry for something being resold — created once by a
-Support Agent, referenced by many Order Items. Carries its own Images
-and the subset of each attached Modifier's Options that apply to it.
-_Avoid_: Item, listing (that's the Lazada/TikTok Shop side — see Source URL
-in DATA_MODEL.md).
+Support Agent, referenced by many Order Items. Carries its own Images, its
+Source Links, a base price, and the subset of each attached Modifier's
+Options that apply to it. Either **Simple** (one price, nothing to pick on an
+order) or **With modifiers**.
+_Avoid_: Item, listing (that's the Lazada/TikTok Shop side — see Source Link).
+
+**Combination**: One Option from each of a Product's Modifiers (Black / XL).
+Sells at the Product's base price unless it has its own price, and can be
+switched off when it doesn't exist (White only comes in M). See
+[ADR-0012](./docs/adr/0012-combination-pricing.md).
+_Avoid_: Variant (reserved for stocked inventory, if that ever needs it), SKU.
+
+**Source Link**: A listing a Supplier can buy a Product from. A Product can
+have several — including two on the same shop — each with an optional note
+(usually the seller's name) that tells them apart.
+_Avoid_: Source URL (the old single field).
 
 **Modifier**: A Store-wide, reusable attribute type (e.g. "Color",
 "Size") with a global list of Options. Attached to whichever Products use

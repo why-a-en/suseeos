@@ -89,13 +89,12 @@ export function PurchaseQueueView({
                 key={g.productId}
                 product={g.productName}
                 image={g.imageUrl}
-                sourceUrl={g.sourceUrl}
+                sourceLinks={g.sourceLinks}
                 totalQty={g.totalQuantity}
                 orderCount={g.orderCount}
                 breakdown={g.breakdown}
                 selected={picked.has(g.productId)}
                 onToggleSelected={() => toggle(g.productId)}
-                onOpenSource={g.sourceUrl ? () => window.open(g.sourceUrl!, "_blank", "noreferrer") : undefined}
               />
             ))}
           </div>
