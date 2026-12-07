@@ -35,12 +35,16 @@ export function PurchaseQueueView({
   groups,
   window: dateWindow,
   isTab,
+  roleLabel,
 }: {
   groups: PurchaseGroup[];
   window: DateWindow;
   /** True for the Supplier, whose own tab this is; false for an Admin, who
    *  reaches it as a Home shortcut instead and needs a way back. */
   isTab: boolean;
+  /** The viewer's role, for the eyebrow, as on Home. Admins reach this
+   *  screen too, so it can't be hardcoded to "supplier". */
+  roleLabel: string;
 }) {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<Busy | null>(null);
@@ -87,9 +91,9 @@ export function PurchaseQueueView({
   return (
     <Screen>
       {isTab ? (
-        <TopBar brand title="To purchase" eyebrow="supplier" />
+        <TopBar brand title="To purchase" eyebrow={roleLabel} />
       ) : (
-        <TopBar backHref="/home" title="To purchase" eyebrow="supplier" />
+        <TopBar backHref="/home" title="To purchase" eyebrow={roleLabel} />
       )}
       <ScrollBody>
         <div className="grid grid-cols-2 gap-2 px-5 pt-2 pb-3">

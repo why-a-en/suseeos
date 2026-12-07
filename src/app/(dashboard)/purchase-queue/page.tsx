@@ -1,5 +1,5 @@
 import { asc, and, eq, gte, lte, inArray } from "drizzle-orm";
-import { requireUser } from "@/lib/auth";
+import { requireUser, roleLabel } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { orderItems, orders, products, productImages, customers, orderItemModifiers, modifierOptions } from "@/db/schema";
 import { resolveDateWindow } from "@/lib/date-range";
@@ -115,5 +115,5 @@ export default async function PurchaseQueuePage({ searchParams }: { searchParams
     return Array.from(byProduct.values()).map(({ orderIdSet, ...g }) => ({ ...g, orderCount: orderIdSet.size }));
   });
 
-  return <PurchaseQueueView groups={groups} window={dateWindow} isTab={isTab} />;
+  return <PurchaseQueueView groups={groups} window={dateWindow} isTab={isTab} roleLabel={roleLabel(user.role)} />;
 }
