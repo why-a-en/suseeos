@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { InstallGuideSheet } from "@/components/install-guide-sheet";
 import { useInstall } from "@/components/use-install";
+import { cn } from "@/lib/utils";
 
 const COPY = {
   ios: { title: "Install SuSeeOS", sub: "Full screen, one tap from home", cta: "Install" },
@@ -15,7 +16,9 @@ const COPY = {
 
 /**
  * Persistent "install the app" card under every tab screen's TopBar (mounted
- * by TopBar in `brand` mode), shown on phones whenever the app is running in
+ * by TopBar in `brand` mode) and at the top of /login — the first screen most
+ * people see, and the one they'd otherwise bookmark in the browser instead.
+ * Shown on phones whenever the app is running in
  * a browser instead of from the home screen. No close button on purpose —
  * the browser-tab experience is the degraded one, so the nudge stays until
  * they install. Phones and tablets only: decided by device (UA + touch-first
@@ -27,7 +30,7 @@ const COPY = {
  * pointing at Share → Add to Home Screen; in-app browsers are walked out to
  * a real browser first.
  */
-export function InstallBanner() {
+export function InstallBanner({ className }: { className?: string }) {
   const { platform, canPrompt, install } = useInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -37,7 +40,7 @@ export function InstallBanner() {
 
   return (
     <>
-      <div className="mx-4 mt-3 flex shrink-0 items-center gap-3 rounded-md bg-surface-raised py-3 pr-3 pl-3.5">
+      <div className={cn("mx-4 mt-3 flex shrink-0 items-center gap-3 rounded-md bg-surface-raised py-3 pr-3 pl-3.5", className)}>
         <span
           className="flex size-10 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface-page text-text-strong"
           aria-hidden="true"
