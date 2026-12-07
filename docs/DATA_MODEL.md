@@ -387,7 +387,7 @@ lines it bought point here via `order_items.purchase_id`. See
 | `id` | `uuid` PK | |
 | `organization_id` | `uuid` FK | denormalized, RLS (FORCE) |
 | `purchased_on` | `date` NOT NULL | the checkout's calendar day, as entered |
-| `total_amount` | `numeric(12,2)` NOT NULL | MMK, > 0 |
+| `total_amount` | `numeric(12,2)` NOT NULL | THB (what the Supplier pays in), > 0. No currency column yet; every row is THB |
 | `platform` | `purchase_platform` | nullable since migration `0021`. No longer asked for (ADR-0013); kept on older Purchases |
 | `platform_order_ref` | `text` | nullable, the platform's own order number |
 | `purchased_by_id` | `uuid` FK → `users.id` | nullable, `ON DELETE SET NULL` |
@@ -505,4 +505,4 @@ when, is in the [roadmap](./roadmap.md).
   skipped, see [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md)
 - Who made each status change: `received_at`, `packed_at` and `sent_at`
   record when, not by whom
-- A currency on `purchases.total_amount` (MMK only today)
+- A currency and exchange rate on `purchases` (every total is THB today)

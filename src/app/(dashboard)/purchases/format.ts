@@ -25,7 +25,8 @@ export function purchaseTitle(p: { platform: PurchasePlatform | null; platformOr
   return platformLabel(p.platform) ?? "Purchase";
 }
 
-/** "84,500 MMK" — whole kyat unless there's a fraction worth showing. */
-export function formatMMK(amount: string | number): string {
-  return `${Number(amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} MMK`;
+/** "1,250 THB" — the Supplier pays in baht (see docs/roadmap.md; an
+ *  exchange rate comes later). Whole baht unless there's a fraction. */
+export function formatTHB(amount: string | number): string {
+  return `${Number(amount).toLocaleString("en-US", { maximumFractionDigits: 2 })} THB`;
 }

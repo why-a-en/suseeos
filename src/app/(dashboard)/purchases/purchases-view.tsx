@@ -14,7 +14,7 @@ import { Icon } from "@/components/icon";
 import { dateWindowSentence, parseISODay, type DateWindow } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 import type { PurchaseSummary } from "./query";
-import { formatMMK, platformLabel, purchaseTitle } from "./format";
+import { formatTHB, platformLabel, purchaseTitle } from "./format";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -54,7 +54,7 @@ export function PurchasesView({ purchases, window: dateWindow }: { purchases: Pu
       <TopBar backHref="/home" title="Purchases" eyebrow={missingInvoice ? `${missingInvoice} without invoice` : "checkouts"} />
       <ScrollBody>
         <div className="grid grid-cols-2 gap-2 px-5 pt-2 pb-3">
-          <StatTile value={compact.format(spent)} label="spent · MMK" />
+          <StatTile value={compact.format(spent)} label="spent · THB" />
           <StatTile value={filtered.length} label={filtered.length === 1 ? "purchase" : "purchases"} />
         </div>
         <Toolbar>
@@ -79,7 +79,7 @@ export function PurchasesView({ purchases, window: dateWindow }: { purchases: Pu
         ) : (
           days.map(({ day, rows }) => (
             <section key={day}>
-              <SectionHeader right={formatMMK(rows.reduce((n, p) => n + Number(p.totalAmount), 0))}>{dayLabel(day)}</SectionHeader>
+              <SectionHeader right={formatTHB(rows.reduce((n, p) => n + Number(p.totalAmount), 0))}>{dayLabel(day)}</SectionHeader>
               {rows.map((p) => (
                 <Row key={p.id} href={`/purchases/${p.id}`} className="min-h-[62px]">
                   <span
@@ -101,7 +101,7 @@ export function PurchasesView({ purchases, window: dateWindow }: { purchases: Pu
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
                     <span className="font-ui text-small-strong text-text-strong [font-variant-numeric:tabular-nums]">
-                      {formatMMK(p.totalAmount)}
+                      {formatTHB(p.totalAmount)}
                     </span>
                     {p.photoCount > 0 ? (
                       <span className="font-mono text-label tracking-label uppercase text-text-faint">{p.buyerName ?? "—"}</span>

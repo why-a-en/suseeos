@@ -44,8 +44,8 @@ export function PurchaseDetailsFields({
           name="totalAmount"
           inputMode="decimal"
           icon="coins"
-          suffix="MMK"
-          placeholder="84,500"
+          suffix="THB"
+          placeholder="1,250"
           autoComplete="off"
           defaultValue={initial?.totalAmount ? Number(initial.totalAmount).toLocaleString("en-US") : undefined}
         />
