@@ -97,7 +97,7 @@ like code; Archify renders it to an interactive page.
 |---|---|---|---|---|
 | [Data model](https://claude.ai/artifact/9cVENX52iRapxDbY1U562Y) | [SVG](./diagrams/data-model.erd.svg) | [`data-model.erd.json`](./diagrams/data-model.erd.json) | All 21 tables and every column, grouped by area | DATA_MODEL §1 |
 | [Order Item lifecycle](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1) | [SVG](./diagrams/order-item.lifecycle.svg) | [`order-item.lifecycle.json`](./diagrams/order-item.lifecycle.json) | How an item's status moves, and the Order's worked-out status | root README, DATA_MODEL §1 |
-| [Recording a purchase](https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1) | [SVG](./diagrams/purchase-queue.workflow.svg) | [`purchase-queue.workflow.json`](./diagrams/purchase-queue.workflow.json) | The Purchase Queue's record step, from picking cards to where each line ends up | Purchase Queue doc |
+| [Recording a purchase](https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1) | [SVG](./diagrams/purchase-queue.workflow.svg) | [`purchase-queue.workflow.json`](./diagrams/purchase-queue.workflow.json) | The Purchase Queue, from the buy sheet to where each line ends up, Unsourced included | Purchase Queue doc |
 
 **On GitHub**, docs show the SVG picture; click it, or the diagram's name
 above, for the interactive page (on claude.ai, private to the owner unless

@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { CANCEL_REST_REASON, orderItems, products } from "@/db/schema";
 import type { Sibling, SiblingStatus } from "@/lib/order-readiness";
-import { ServiceError, type ServiceContext } from "./types";
+import { ServiceError, type AppRole, type ServiceContext } from "./types";
 
 // Parcels' Order-level writes and reads. No `next/*` imports — see ./types.ts.
 // See docs/adr/0009-partial-purchase-and-order-level-send.md.
@@ -81,4 +81,52 @@ export async function cancelRest(ctx: ServiceContext, input: { orderId: string }
     .returning({ id: orderItems.id });
   if (cancelled.length === 0) throw new ServiceError("Nothing on this order is still waiting. Refresh and try again.");
   return cancelled.length;
+}
+
+/**
+ * Who works Parcels: the people who pack and send (Support Agents) and
+ * Admins, whose access is a superset. A Supplier buys; they never receive,
+ * pack, send or cancel a line. Checked by the actions, which know the role.
+ */
+export function canWorkParcels(role: AppRole): boolean {
+  return role === "admin" || role === "support_agent";
+}
+
+/** One step forward for a single item, only from the status it must be in.
+ *  Locks the row so two taps (or two people) can't both move it. */
+async function advanceItem(
+  ctx: ServiceContext,
+  orderItemId: string,
+  step: { from: "purchased" | "received"; to: "received" | "packed"; stamp: "receivedAt" | "packedAt"; wrongStatus: string },
+): Promise<void> {
+  const [row] = await ctx.tx
+    .select({ id: orderItems.id })
+    .from(orderItems)
+    .where(and(eq(orderItems.organizationId, ctx.organizationId), eq(orderItems.id, orderItemId), eq(orderItems.status, step.from)))
+    .for("update");
+  if (!row) throw new ServiceError(step.wrongStatus);
+  await ctx.tx
+    .update(orderItems)
+    .set({ status: step.to, [step.stamp]: new Date() })
+    .where(eq(orderItems.id, orderItemId));
+}
+
+/** "Mark received": the item has physically arrived. Only from Purchased. */
+export async function markReceived(ctx: ServiceContext, input: { orderItemId: string }): Promise<void> {
+  await advanceItem(ctx, input.orderItemId, {
+    from: "purchased",
+    to: "received",
+    stamp: "receivedAt",
+    wrongStatus: "This item isn't waiting to arrive any more. Refresh to see where it is.",
+  });
+}
+
+/** "Mark packed": boxed and ready to send. Only from Received. */
+export async function markPacked(ctx: ServiceContext, input: { orderItemId: string }): Promise<void> {
+  await advanceItem(ctx, input.orderItemId, {
+    from: "received",
+    to: "packed",
+    stamp: "packedAt",
+    wrongStatus: "This item isn't waiting to be packed any more. Refresh to see where it is.",
+  });
 }

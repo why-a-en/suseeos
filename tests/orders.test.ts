@@ -381,8 +381,9 @@ describe("cancelOrderItem", () => {
       tx.select().from(orderItems).where(eq(orderItems.orderId, orderId)),
     );
 
-    // Scoped to the other Organization, naming a real id from this one.
-    await asOrg(otherOrgId, (ctx) => cancelOrderItem(ctx, { orderItemId: item.id }));
+    // Scoped to the other Organization, naming a real id from this one: it
+    // can't even see the row, so it's told the item doesn't exist.
+    await expect(asOrg(otherOrgId, (ctx) => cancelOrderItem(ctx, { orderItemId: item.id }))).rejects.toThrow(ServiceError);
 
     const [after] = await asOrg(orgId, ({ tx }) =>
       tx.select().from(orderItems).where(eq(orderItems.id, item.id)),

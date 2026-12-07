@@ -4,96 +4,282 @@
   "meta": {
     "title": "Recording a purchase",
     "locale": "en",
-    "output": ".archify/workflow-purchase-queue/purchase-queue.html",
+    "output": ".archify/workflow-purchase-queue-20261207-235000/purchase-queue.html",
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/why-a-en/suseeos.git",
       "provider": "github",
-      "revision": "fd1ad93138d4b51f2ab65e2306c4b19f9c9c2490"
+      "revision": "e7c97b45c474d0bfca168ab388161c5ec8ff9f57"
     },
     "legend": {
       "entries": {
-        "frontend": { "label": "Supplier's screen" },
-        "backend": { "label": "Server step" },
-        "database": { "label": "Saved record" },
-        "security": { "label": "Check or stop" }
+        "frontend": {
+          "label": "Supplier's screen"
+        },
+        "backend": {
+          "label": "Server step"
+        },
+        "database": {
+          "label": "Saved record"
+        },
+        "security": {
+          "label": "Check or stop"
+        }
       }
     }
   },
   "lanes": [
-    { "id": "supplier", "label": "Supplier" },
-    { "id": "server", "label": "recordPurchase" },
-    { "id": "result", "label": "Where lines end up" },
-    { "id": "stop", "label": "Stopped or given up", "variant": "exception" }
+    {
+      "id": "supplier",
+      "label": "Supplier"
+    },
+    {
+      "id": "server",
+      "label": "recordPurchase"
+    },
+    {
+      "id": "result",
+      "label": "Where lines end up"
+    },
+    {
+      "id": "stop",
+      "label": "Stopped or given up",
+      "variant": "exception"
+    }
   ],
-  "mainPath": ["queue", "basket", "record", "guard", "split", "purchase", "parcels"],
+  "mainPath": [
+    "queue",
+    "sheet",
+    "record",
+    "guard",
+    "split",
+    "purchase",
+    "parcels"
+  ],
   "nodes": [
     {
-      "id": "queue", "lane": "supplier", "col": 0, "type": "frontend",
-      "label": "Purchase Queue", "sublabel": "To buy, by Product",
-      "explanation": "One card per Product with lines still To buy, across every Order and Customer, oldest first.",
-      "sources": [{ "path": "src/app/(dashboard)/purchase-queue/query.ts", "line": 43, "end_line": 66, "label": "loadPurchaseGroups" }]
-    },
-    {
-      "id": "basket", "lane": "supplier", "col": 1, "type": "frontend",
-      "label": "Add to purchase", "sublabel": "pick the cards bought",
-      "explanation": "Picking only builds the basket on screen; nothing is saved until the record step.",
-      "sources": [{ "path": "src/app/(dashboard)/purchase-queue/purchase-queue-view.tsx", "line": 37, "end_line": 60, "label": "basket" }]
-    },
-    {
-      "id": "record", "lane": "supplier", "col": 2, "type": "frontend",
-      "label": "Record step", "sublabel": "how many + checkout",
-      "explanation": "Bought is pre-filled to everything and shared out oldest order first; any line can be changed. One shortfall choice covers the checkout. Total paid, day, platform, order number and invoice photos describe the checkout.",
+      "id": "queue",
+      "lane": "supplier",
+      "col": 0,
+      "type": "frontend",
+      "label": "Purchase Queue",
+      "sublabel": "To buy, by Product",
+      "explanation": "One row per Product with lines still To buy, across every Order and Customer, oldest first. A line Support sent back with 'Try again' shows its note, marked retry.",
       "sources": [
-        { "path": "src/app/(dashboard)/purchase-queue/record/page.tsx", "line": 18, "end_line": 42, "label": "record page" },
-        { "path": "src/app/(dashboard)/purchase-queue/actions.ts", "line": 28, "end_line": 36, "label": "role check" }
+        {
+          "path": "src/app/(dashboard)/purchase-queue/query.ts",
+          "line": 47,
+          "end_line": 66,
+          "label": "loadPurchaseGroups"
+        }
       ]
     },
     {
-      "id": "guard", "lane": "server", "col": 3, "type": "security",
-      "label": "Still To buy?", "sublabel": "locks every picked line",
+      "id": "sheet",
+      "lane": "supplier",
+      "col": 1,
+      "type": "frontend",
+      "label": "Buy sheet",
+      "sublabel": "photos, links, what to pick",
+      "explanation": "Tapping a Product opens its buy sheet (?buy=<productId>): every photo, the Source Links, Copy name, and what to pick (Black ×3 · Cream ×1). From here the Supplier either adds it to the purchase or says they can't source it.",
+      "sources": [
+        {
+          "path": "src/app/(dashboard)/purchase-queue/buy-sheet.tsx",
+          "line": 43,
+          "end_line": 60,
+          "label": "BuySheet"
+        }
+      ]
+    },
+    {
+      "id": "record",
+      "lane": "supplier",
+      "col": 2,
+      "type": "frontend",
+      "label": "Record step",
+      "sublabel": "how many + checkout",
+      "explanation": "Bought is pre-filled to everything and shared out oldest order first; any line can be changed. One shortfall choice covers the checkout. Total paid, day, platform, order number and invoice photos describe the checkout. The basket is every Product added from its buy sheet.",
+      "sources": [
+        {
+          "path": "src/app/(dashboard)/purchase-queue/record/page.tsx",
+          "line": 18,
+          "end_line": 42,
+          "label": "record step"
+        },
+        {
+          "path": "src/app/(dashboard)/purchase-queue/actions.ts",
+          "line": 72,
+          "end_line": 87,
+          "label": "recordPurchaseAction"
+        }
+      ]
+    },
+    {
+      "id": "guard",
+      "lane": "server",
+      "col": 3,
+      "type": "security",
+      "label": "Still To buy?",
+      "sublabel": "locks every picked line",
       "explanation": "Every picked line is read and locked. If any is no longer To buy, nothing at all is written.",
-      "sources": [{ "path": "src/services/purchasing.ts", "line": 153, "end_line": 182, "label": "lock and check" }]
+      "sources": [
+        {
+          "path": "src/services/purchasing.ts",
+          "line": 153,
+          "end_line": 182,
+          "label": "lock and check"
+        }
+      ]
     },
     {
-      "id": "split", "lane": "server", "col": 4, "type": "backend",
-      "label": "Bought vs asked", "sublabel": "per line",
-      "explanation": "All bought: the line moves to Purchased. Part bought: it splits, the bought part moves on and the rest becomes a new line. None bought: the line is left, or cancelled if the shortfall is Can't source.",
-      "sources": [{ "path": "src/services/purchasing.ts", "line": 197, "end_line": 251, "label": "per-line outcome" }]
+      "id": "split",
+      "lane": "server",
+      "col": 4,
+      "type": "backend",
+      "label": "Bought vs asked",
+      "sublabel": "per line",
+      "explanation": "All bought: the line moves to Purchased. Part bought: it splits, the bought part moves on and the rest becomes a new line. What wasn't bought stays To buy, or goes to Unsourced with the reason 'Couldn't get enough' if the Supplier chose Can't source.",
+      "sources": [
+        {
+          "path": "src/services/purchasing.ts",
+          "line": 197,
+          "end_line": 251,
+          "label": "per-line outcome"
+        }
+      ]
     },
     {
-      "id": "purchase", "lane": "server", "col": 5, "type": "database",
-      "label": "Purchase saved", "sublabel": "total, day, invoice",
+      "id": "purchase",
+      "lane": "server",
+      "col": 5,
+      "type": "database",
+      "label": "Purchase saved",
+      "sublabel": "total, day, invoice",
       "explanation": "Created only when something was bought: one row for the whole checkout, plus its invoice photos. Bought lines point at it.",
-      "sources": [{ "path": "src/services/purchasing.ts", "line": 184, "end_line": 195, "label": "create Purchase" }]
+      "sources": [
+        {
+          "path": "src/services/purchasing.ts",
+          "line": 184,
+          "end_line": 195,
+          "label": "create Purchase"
+        }
+      ]
     },
     {
-      "id": "parcels", "lane": "result", "col": 5, "type": "frontend",
-      "label": "Purchased", "sublabel": "shows on Parcels"
+      "id": "parcels",
+      "lane": "result",
+      "col": 5,
+      "type": "frontend",
+      "label": "Purchased",
+      "sublabel": "shows on Parcels"
     },
     {
-      "id": "leftover", "lane": "result", "col": 4, "type": "frontend",
-      "label": "Still To buy", "sublabel": "back on the card, marked short"
+      "id": "leftover",
+      "lane": "supplier",
+      "col": 4,
+      "type": "frontend",
+      "label": "Still To buy",
+      "sublabel": "back on the card, marked short"
     },
     {
-      "id": "stale", "lane": "stop", "col": 3, "type": "security",
-      "label": "Nothing saved", "sublabel": "refresh and try again"
+      "id": "stale",
+      "lane": "stop",
+      "col": 3,
+      "type": "security",
+      "label": "Nothing saved",
+      "sublabel": "refresh and try again"
     },
     {
-      "id": "unsourced", "lane": "stop", "col": 4, "type": "security",
-      "label": "Cancelled", "sublabel": "listed on Unsourced"
+      "id": "unsourced",
+      "lane": "result",
+      "col": 4,
+      "type": "frontend",
+      "label": "Unsourced",
+      "sublabel": "Support decides",
+      "explanation": "Nothing is cancelled. The lines go to Support's Unsourced inbox with the reason and note. Support talks to the customer, then tries again (back To buy, with a note) or cancels the item. The Supplier can undo a mis-tap for 2 minutes.",
+      "sources": [
+        {
+          "path": "src/services/sourcing.ts",
+          "line": 39,
+          "end_line": 76,
+          "label": "markUnsourced"
+        },
+        {
+          "path": "src/services/sourcing.ts",
+          "line": 78,
+          "end_line": 98,
+          "label": "try again / cancel"
+        }
+      ]
     }
   ],
   "edges": [
-    { "id": "pick", "from": "queue", "to": "basket" },
-    { "id": "open-record", "from": "basket", "to": "record", "label": "record" },
-    { "id": "save", "from": "record", "to": "guard", "label": "save", "variant": "emphasis" },
-    { "id": "unchanged", "from": "guard", "to": "split", "label": "yes" },
-    { "id": "changed", "from": "guard", "to": "stale", "label": "a line changed", "variant": "security", "role": "error" },
-    { "id": "something-bought", "from": "split", "to": "purchase", "label": "any bought" },
-    { "id": "to-parcels", "from": "purchase", "to": "parcels", "label": "bought lines", "variant": "emphasis" },
-    { "id": "keep", "from": "split", "to": "leftover", "label": "short: keep", "role": "branch" },
-    { "id": "give-up", "from": "split", "to": "unsourced", "label": "short: can't source", "variant": "security", "role": "error" }
+    {
+      "id": "open-sheet",
+      "from": "queue",
+      "to": "sheet",
+      "label": "tap"
+    },
+    {
+      "id": "add",
+      "from": "sheet",
+      "to": "record",
+      "label": "add to purchase"
+    },
+    {
+      "id": "cant-source",
+      "from": "sheet",
+      "to": "unsourced",
+      "label": "can't source"
+    },
+    {
+      "id": "save",
+      "from": "record",
+      "to": "guard",
+      "label": "save",
+      "variant": "emphasis"
+    },
+    {
+      "id": "unchanged",
+      "from": "guard",
+      "to": "split",
+      "label": "yes"
+    },
+    {
+      "id": "changed",
+      "from": "guard",
+      "to": "stale",
+      "label": "a line changed",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "something-bought",
+      "from": "split",
+      "to": "purchase",
+      "label": "any bought"
+    },
+    {
+      "id": "to-parcels",
+      "from": "purchase",
+      "to": "parcels",
+      "label": "bought lines",
+      "variant": "emphasis"
+    },
+    {
+      "id": "keep",
+      "from": "split",
+      "to": "leftover",
+      "label": "short: keep",
+      "role": "branch"
+    },
+    {
+      "id": "short-unsourced",
+      "from": "split",
+      "to": "unsourced",
+      "label": "short: can't source",
+      "role": "branch"
+    }
   ],
   "cards": [
     {
@@ -108,8 +294,16 @@
       "dot": "amber",
       "title": "What the Supplier must enter",
       "items": [
-        "Total paid in MMK, above zero, whenever anything was bought.",
-        "The day (not in the future), and the platform. Invoice photos can come later, up to 10."
+        "Total paid in THB, above zero, whenever anything was bought.",
+        "The day (not in the future). Invoice photos can come later, up to 10. No platform any more."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Can't source is Support's call",
+      "items": [
+        "Reasons: sold out everywhere, can't find it, price went up, something else.",
+        "Unsourced keeps the Order open (Pending) until Support decides."
       ]
     }
   ]
