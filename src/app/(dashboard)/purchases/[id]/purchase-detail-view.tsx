@@ -17,7 +17,7 @@ import { itemStatusLabel } from "@/lib/item-status";
 import { parseISODay } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 import { PurchaseDetailsFields, readPurchaseDetails } from "../purchase-details-fields";
-import { formatMMK, platformLabel, purchaseTitle } from "../format";
+import { formatTHB, platformLabel, purchaseTitle } from "../format";
 import { updatePurchaseAction } from "../actions";
 import type { PurchaseDetail } from "../query";
 
@@ -141,7 +141,7 @@ export function PurchaseDetailView({
             <SectionHeader>Checkout</SectionHeader>
             <SettingRow label="Total paid">
               <span className="font-ui text-body-strong text-text-strong [font-variant-numeric:tabular-nums]">
-                {formatMMK(purchase.totalAmount)}
+                {formatTHB(purchase.totalAmount)}
               </span>
             </SettingRow>
             <SettingRow label="Date">

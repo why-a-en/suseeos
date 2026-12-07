@@ -23,7 +23,7 @@ export type PurchasePlatform = (typeof purchasePlatformEnum.enumValues)[number];
 export type PurchaseDetails = {
   /** Calendar day, YYYY-MM-DD. */
   purchasedOn: string;
-  /** What was paid, in MMK. A string as typed ("84,500" is fine). */
+  /** What was paid, in THB (the Supplier pays in baht). A string as typed ("84,500" is fine). */
   totalAmount: string;
   platformOrderRef?: string | null;
   /** Public URLs of the uploaded invoice photos, in order. Optional — they

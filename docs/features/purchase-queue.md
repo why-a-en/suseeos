@@ -114,7 +114,7 @@ belongs to the Purchases feature.
   queue once the Order is placed, not while it's a draft.
 - Bought can be anywhere from 0 to the quantity the customer asked for.
   It can never be more.
-- When anything is bought, the **total paid is required**: in MMK, above
+- When anything is bought, the **total paid is required**: in THB, above
   zero. Invoice photos are optional (up to 10) and can be added later.
   The day can't be in the future (one day of slack, because the Supplier's
   calendar in Bangkok can be ahead of the server's).
@@ -147,8 +147,9 @@ belongs to the Purchases feature.
 - **Buying more than was ordered** can't be recorded. Extra units bought
   for stock leave no trace. This is the natural link to the planned
   inventory feature.
-- **Currency is MMK only.** If the Supplier pays in THB, the total has to
-  be converted by hand before it's entered.
+- **Totals are in THB, with no exchange rate yet.** The Supplier pays in
+  baht, so the screens say THB. Profit needs the MMK cost, which waits for
+  the exchange-rate update on the [roadmap](../roadmap.md).
 - **No cost per item.** A Purchase total covers the whole checkout
   (shipping and vouchers included), so the queue can't say what one
   item cost. Profit can only be worked out per period, not per Order.
