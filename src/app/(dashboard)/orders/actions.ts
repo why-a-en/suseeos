@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { createCustomer } from "@/services/customers";
 import { cancelOrderItem, deleteDraft, saveOrder, type SaveOrderInput } from "@/services/orders";
+import { cancelOrder } from "@/services/order-status";
+import { ServiceError } from "@/services/types";
+import { parseOrderStatus } from "@/lib/order-status";
 import {
   fetchOrdersPage,
   searchCustomers,
@@ -38,7 +41,9 @@ export async function loadMoreOrdersAction(
   filters: OrdersFilters,
   cursor: OrdersCursor,
 ): Promise<OrdersPage> {
-  return fetchOrdersPage(filters, cursor);
+  // The filters come back from the client — narrow the status again rather
+  // than trust it into the SQL builder.
+  return fetchOrdersPage({ ...filters, status: parseOrderStatus(filters.status) }, cursor);
 }
 
 /**
@@ -95,6 +100,26 @@ export async function deleteDraftAction(orderId: string): Promise<void> {
  * request rather than something that quietly grows after Purchasing has
  * already acted on it.
  */
+/**
+ * "Cancel order" on the Order page: cancels every item still in progress,
+ * leaving Sent ones alone (services/order-status.ts). Returns `{ error }` for
+ * a broken rule, since production Server Actions mask a thrown message.
+ */
+export async function cancelOrderAction(orderId: string): Promise<{ count: number } | { error: string }> {
+  let count: number;
+  try {
+    count = await withCurrentOrganization((ctx) => cancelOrder(ctx, { orderId }));
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+  revalidatePath(`/orders/${orderId}`);
+  revalidatePath("/orders");
+  revalidatePath("/purchase-queue");
+  revalidatePath("/parcels");
+  return { count };
+}
+
 export async function cancelOrderItemAction(orderItemId: string, orderId: string) {
   await withCurrentOrganization((ctx) => cancelOrderItem(ctx, { orderItemId }));
 

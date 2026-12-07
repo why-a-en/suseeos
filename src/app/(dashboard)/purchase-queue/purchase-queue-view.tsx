@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SearchField } from "@/components/ui/search-field";
@@ -9,80 +8,29 @@ import { DateRangeFilter } from "@/components/ui/date-range-filter";
 import { StatTile } from "@/components/ui/stat-tile";
 import { PurchaseGroupCard } from "@/components/ui/purchase-group-card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ErrorDialog } from "@/components/ui/error-dialog";
 import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
-import { markPurchasedAction, cantSourceAction } from "./actions";
-
-export interface PurchaseGroup {
-  productId: string;
-  productName: string;
-  sourceUrl: string | null;
-  imageUrl?: string;
-  totalQuantity: number;
-  orderCount: number;
-  breakdown: { orderItemId: string; customer: string; selection?: string; qty: number }[];
-}
-
-// Which product's card has an action in flight, and which of its two
-// actions — a card can only run one at a time, but different cards could in
-// principle overlap, hence keyed by productId rather than one flag.
-interface Busy {
-  productId: string;
-  kind: "purchase" | "cantSource";
-}
+import type { PurchaseGroup } from "./query";
 
 export function PurchaseQueueView({
   groups,
   window: dateWindow,
   isTab,
+  windowQuery,
 }: {
   groups: PurchaseGroup[];
   window: DateWindow;
   /** True for the Supplier, whose own tab this is; false for an Admin, who
    *  reaches it as a Home shortcut instead and needs a way back. */
   isTab: boolean;
+  /** The current date window as a query string, carried into the confirm
+   *  step so it allocates across exactly the lines this card showed. */
+  windowQuery: string;
 }) {
   const [q, setQ] = useState("");
-  const [busy, setBusy] = useState<Busy | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-
   const rangeLabel = dateWindowSentence(dateWindow);
   const dateFiltered = dateWindow.custom || dateWindow.range !== "all";
   const filtered = groups.filter((g) => g.productName.toLowerCase().includes(q.toLowerCase()));
   const totalUnits = groups.reduce((n, g) => n + g.totalQuantity, 0);
-
-  function handlePurchase(group: PurchaseGroup, orderItemIds: string[]) {
-    if (orderItemIds.length === 0) return;
-    setBusy({ productId: group.productId, kind: "purchase" });
-    startTransition(async () => {
-      try {
-        await markPurchasedAction(orderItemIds);
-        const qty = group.breakdown.filter((b) => orderItemIds.includes(b.orderItemId)).reduce((n, b) => n + b.qty, 0);
-        toast.success(`${qty} × ${group.productName} purchased`);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't mark that purchased.");
-      } finally {
-        setBusy(null);
-      }
-    });
-  }
-
-  function handleCantSource(group: PurchaseGroup, orderItemIds: string[]) {
-    if (orderItemIds.length === 0) return;
-    setBusy({ productId: group.productId, kind: "cantSource" });
-    startTransition(async () => {
-      try {
-        await cantSourceAction(orderItemIds);
-        const qty = group.breakdown.filter((b) => orderItemIds.includes(b.orderItemId)).reduce((n, b) => n + b.qty, 0);
-        toast.success(`${qty} × ${group.productName} marked can't source`);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't mark that as unsourceable.");
-      } finally {
-        setBusy(null);
-      }
-    });
-  }
 
   return (
     <Screen>
@@ -118,10 +66,7 @@ export function PurchaseQueueView({
                 totalQty={g.totalQuantity}
                 orderCount={g.orderCount}
                 breakdown={g.breakdown}
-                purchasing={busy?.productId === g.productId && busy.kind === "purchase"}
-                cantSourcing={busy?.productId === g.productId && busy.kind === "cantSource"}
-                onPurchase={(orderItemIds) => handlePurchase(g, orderItemIds)}
-                onCantSource={(orderItemIds) => handleCantSource(g, orderItemIds)}
+                purchaseHref={`/purchase-queue/${g.productId}${windowQuery}`}
                 onOpenSource={g.sourceUrl ? () => window.open(g.sourceUrl!, "_blank", "noreferrer") : undefined}
               />
             ))}
@@ -140,7 +85,6 @@ export function PurchaseQueueView({
           />
         )}
       </ScrollBody>
-      <ErrorDialog open={!!error} message={error} onOk={() => setError(null)} />
     </Screen>
   );
 }

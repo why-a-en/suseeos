@@ -120,7 +120,7 @@ export default async function HomePage() {
         .select({ productId: orderItems.productId, productName: products.name, orderId: orderItems.orderId, quantity: orderItems.quantity })
         .from(orderItems)
         .innerJoin(products, eq(products.id, orderItems.productId))
-        .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "pending")));
+        .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "to_buy")));
 
       const byProduct = new Map<string, { productId: string; productName: string; totalQuantity: number; orderIds: Set<string> }>();
       for (const r of pendingRows) {

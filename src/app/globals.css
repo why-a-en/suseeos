@@ -139,9 +139,9 @@
   --color-accent-quiet: var(--accent-quiet);
   --color-accent-text: var(--accent-text);
 
-  --color-status-pending-ink: var(--status-pending-ink);
-  --color-status-pending-bg: var(--status-pending-bg);
-  --color-status-pending-line: var(--status-pending-line);
+  --color-status-to-buy-ink: var(--status-to-buy-ink);
+  --color-status-to-buy-bg: var(--status-to-buy-bg);
+  --color-status-to-buy-line: var(--status-to-buy-line);
   --color-status-purchased-ink: var(--status-purchased-ink);
   --color-status-purchased-bg: var(--status-purchased-bg);
   --color-status-purchased-line: var(--status-purchased-line);
@@ -151,9 +151,9 @@
   --color-status-packed-ink: var(--status-packed-ink);
   --color-status-packed-bg: var(--status-packed-bg);
   --color-status-packed-line: var(--status-packed-line);
-  --color-status-completed-ink: var(--status-completed-ink);
-  --color-status-completed-bg: var(--status-completed-bg);
-  --color-status-completed-line: var(--status-completed-line);
+  --color-status-sent-ink: var(--status-sent-ink);
+  --color-status-sent-bg: var(--status-sent-bg);
+  --color-status-sent-line: var(--status-sent-line);
   --color-status-cancelled-ink: var(--status-cancelled-ink);
   --color-status-cancelled-bg: var(--status-cancelled-bg);
   --color-status-cancelled-line: var(--status-cancelled-line);

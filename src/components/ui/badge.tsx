@@ -4,7 +4,7 @@ import { Slot } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 
-export const ORDER_ITEM_STATUSES = ["Pending", "Purchased", "Received", "Packed", "Completed", "Cancelled"] as const;
+export const ORDER_ITEM_STATUSES = ["To buy", "Purchased", "Received", "Packed", "Sent", "Cancelled"] as const;
 export type OrderItemStatus = (typeof ORDER_ITEM_STATUSES)[number];
 
 /** One chip component, two jobs — previously two near-identical files.
@@ -34,11 +34,11 @@ const badgeVariants = cva(
         danger: "bg-danger-wash text-danger shadow-[inset_0_0_0_1px_var(--color-line-strong)]",
       },
       status: {
-        Pending: "bg-status-pending-bg text-status-pending-ink shadow-[inset_0_0_0_1px_var(--color-status-pending-line)]",
+        "To buy": "bg-status-to-buy-bg text-status-to-buy-ink shadow-[inset_0_0_0_1px_var(--color-status-to-buy-line)]",
         Purchased: "bg-status-purchased-bg text-status-purchased-ink shadow-[inset_0_0_0_1px_var(--color-status-purchased-line)]",
         Received: "bg-status-received-bg text-status-received-ink shadow-[inset_0_0_0_1px_var(--color-status-received-line)]",
         Packed: "bg-status-packed-bg text-status-packed-ink shadow-[inset_0_0_0_1px_var(--color-status-packed-line)]",
-        Completed: "bg-status-completed-bg text-status-completed-ink shadow-[inset_0_0_0_1px_var(--color-status-completed-line)]",
+        Sent: "bg-status-sent-bg text-status-sent-ink shadow-[inset_0_0_0_1px_var(--color-status-sent-line)]",
         Cancelled: "bg-status-cancelled-bg text-status-cancelled-ink shadow-[inset_0_0_0_1px_var(--color-status-cancelled-line)]",
       },
       size: {

@@ -3,7 +3,9 @@ import { withCurrentOrganization } from "@/lib/tenancy";
 import { resolveDateWindow } from "@/lib/date-range";
 import { escapeLike } from "@/lib/escape-like";
 import { orderItems, orders, products, customers, orderItemModifiers, modifierOptions } from "@/db/schema";
-import { ParcelsView, type ParcelItem, type ParcelStage } from "../parcels-view";
+import { loadSiblings } from "@/services/parcels";
+import { readinessHint, readinessOf } from "@/lib/order-readiness";
+import { ParcelsView, type ParcelItem, type ParcelStage, type ReadyFilter } from "../parcels-view";
 
 const STAGES = ["purchased", "received", "packed"] as const;
 
@@ -13,6 +15,7 @@ type ParcelsSearchParams = {
   range?: string;
   from?: string;
   to?: string;
+  ready?: string;
 };
 
 // The Support Agent's view of what's arrived and needs packing (docs/PRD.md
@@ -29,6 +32,11 @@ type ParcelsSearchParams = {
 //                         thing on both screens. Deliberately not the stage
 //                         timestamps: an item ordered last week that arrived
 //                         this morning is not a "Today" parcel.
+//   ?ready=               Packed stage only: ready | waiting — whether the
+//                         item's whole Order can be sent (ADR-0009). Derived
+//                         from the Order's other items, so it's applied
+//                         after the query, not in SQL; the counts on the
+//                         chips need the unfiltered packed rows anyway.
 export default async function ParcelsPage({ searchParams }: { searchParams: Promise<ParcelsSearchParams> }) {
   const params = await searchParams;
   const status =
@@ -39,8 +47,11 @@ export default async function ParcelsPage({ searchParams }: { searchParams: Prom
   // that mustn't vanish from a fresh visit.
   const dateWindow = resolveDateWindow(params, undefined, "all");
   const q = (params.q ?? "").trim();
+  const ready: ReadyFilter =
+    status === "packed" && (params.ready === "ready" || params.ready === "waiting") ? params.ready : "all";
 
-  const items: ParcelItem[] = await withCurrentOrganization(async ({ organizationId, tx }) => {
+  const all: ParcelItem[] = await withCurrentOrganization(async (ctx) => {
+    const { organizationId, tx } = ctx;
     const pattern = `%${escapeLike(q)}%`;
     const rows = await tx
       .select({
@@ -82,12 +93,30 @@ export default async function ParcelsPage({ searchParams }: { searchParams: Prom
       selectionsByItem.set(s.orderItemId, list);
     }
 
-    return rows.map((r) => ({
-      ...r,
-      status: r.status as ParcelStage,
-      selection: selectionsByItem.get(r.id) ?? [],
-    }));
+    // Readiness only for packed rows — it's the question "can this go out?",
+    // which an item still being received or packed isn't asking yet.
+    const siblings = await loadSiblings(
+      ctx,
+      rows.filter((r) => r.status === "packed").map((r) => r.orderId),
+    );
+
+    return rows.map((r) => {
+      const readiness = r.status === "packed" ? readinessOf(siblings.get(r.orderId) ?? []) : null;
+      return {
+        ...r,
+        status: r.status as ParcelStage,
+        selection: selectionsByItem.get(r.id) ?? [],
+        ready: readiness?.ready ?? null,
+        hint: readiness ? readinessHint(readiness) : null,
+      };
+    });
   });
 
-  return <ParcelsView items={items} status={status ?? "all"} window={dateWindow} />;
+  const packed = all.filter((i) => i.status === "packed");
+  const readyCounts = { ready: packed.filter((i) => i.ready).length, waiting: packed.filter((i) => !i.ready).length };
+  const items = ready === "all" ? all : all.filter((i) => (ready === "ready" ? i.ready : i.ready === false));
+
+  return (
+    <ParcelsView items={items} status={status ?? "all"} window={dateWindow} ready={ready} readyCounts={readyCounts} />
+  );
 }

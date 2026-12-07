@@ -18,12 +18,16 @@ export function QtyDial({
   onChange,
   min = 1,
   max = 999,
+  label = "quantity",
   className,
 }: {
   value?: number;
   onChange?: (value: number) => void;
   min?: number;
   max?: number;
+  /** What's being counted, for the buttons' accessible names ("Decrease
+   *  Aye Aye's quantity") — needed wherever several dials share a screen. */
+  label?: string;
   className?: string;
 }) {
   const set = (n: number) => onChange?.(Math.min(max, Math.max(min, n)));
@@ -38,7 +42,7 @@ export function QtyDial({
     <div className={cn("inline-flex items-center gap-4", className)}>
       <button
         type="button"
-        aria-label="Decrease quantity"
+        aria-label={`Decrease ${label}`}
         disabled={value <= min}
         onClick={() => set(value - 1)}
         className={cn(dot, "border border-line-strong bg-transparent text-text-body")}
@@ -52,7 +56,7 @@ export function QtyDial({
 
       <button
         type="button"
-        aria-label="Increase quantity"
+        aria-label={`Increase ${label}`}
         disabled={value >= max}
         onClick={() => set(value + 1)}
         className={cn(dot, "border border-transparent bg-accent text-accent-ink")}
