@@ -78,6 +78,16 @@ hover. Rules:
   `Row`, and `Toggle` already carry the correct press, focus-visible ring,
   and disabled behaviour.
 
+## Product docs
+
+`docs/README.md` maps every doc to the question it answers. Before
+changing a feature, read its doc in `docs/features/` and the ADRs it
+links; a PR that changes what a feature does updates that doc in the same
+PR, and a migration updates `docs/DATA_MODEL.md`. New feature docs start
+from `docs/features/_template.md`. Docs listed in `docs/pages.json` also
+have a published page: rebuild and republish it when the doc changes
+(`docs/README.md` § Readable pages).
+
 ## Agent skills
 
 ### Issue tracker

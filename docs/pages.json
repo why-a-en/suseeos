@@ -1,0 +1,17 @@
+{
+  "docs/README.md": {
+    "title": "SuSeeOS docs index",
+    "slug": "14ea4b18-7a49-44a7-8db9-160e0a09361f",
+    "url": "https://claude.ai/artifact/3aoCaz7qdi3HCT6BtUGXgi"
+  },
+  "docs/features/_template.md": {
+    "title": "Feature doc template",
+    "slug": "4b826cb8-d483-4405-a506-568f9a32851c",
+    "url": "https://claude.ai/artifact/AKoiSv7ZEHFrMUqAHCMZM5"
+  },
+  "docs/features/purchase-queue.md": {
+    "title": "Purchase Queue doc",
+    "slug": "c818aac8-278d-4864-9f7e-a1bc27d9fe4f",
+    "url": "https://claude.ai/artifact/Ri7EqqBS2Fbhw7w424gghU"
+  }
+}
