@@ -1,7 +1,7 @@
 # Store as sole tenant — migration & build sequence
 
-**Status:** Phases 1-3 shipped; Phase 4 not started
-**Last updated:** 2026-09-12
+**Status:** Shipped. Phases 1-3 by 2026-09-12; Phase 4's provisioning flow (create a Store with its first Admin, resend and revoke invites) with the platform console on 2026-12-06. Kept as a record
+**Last updated:** 2026-12-07
 **Executes:** [ADR-0005](../adr/0005-store-as-sole-tenant.md)
 **Supersedes work:** the cross-Store Orders-log filter (`feat/orders-store-filter`) was reverted in Phase 3.
 

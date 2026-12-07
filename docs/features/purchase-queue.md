@@ -22,16 +22,12 @@ is given up on.
 
 ## How it flows
 
-```mermaid
-flowchart LR
-    A[Order placed] --> B[To buy<br/>on a queue card]
-    B -->|Record purchase<br/>all bought| C[Purchased<br/>→ Parcels]
-    B -->|part bought| D[Line splits]
-    D --> C
-    D -->|Keep in queue| B
-    D -->|Can't source| E[Cancelled<br/>→ Unsourced]
-    B -->|none bought,<br/>Can't source| E
-```
+**[Recording a purchase](../diagrams/purchase-queue.workflow.json)**, an
+interactive diagram: from picking cards to where each line ends up, with
+the server's check in between. Tap a step to see the code behind it.
+
+Where this fits in an item's whole life (To buy → Purchased → Received →
+Packed → Sent) is in the **[Order Item lifecycle](../diagrams/order-item.lifecycle.json)**.
 
 ## Screens
 

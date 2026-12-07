@@ -1,164 +1,42 @@
 # Data Model
 
-**Status:** Draft v4
-**Last updated:** 2026-09-12
-**Related:** [PRD.md](./PRD.md), [TECH_STACK.md](./TECH_STACK.md), [CONTEXT.md](../CONTEXT.md), [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md), [ADR-0002](./adr/0002-multi-tenancy-mvp.md)
+**Status:** v5
+**Last updated:** 2026-12-07
+**Related:** [PRD.md](./PRD.md), [TECH_STACK.md](./TECH_STACK.md), [CONTEXT.md](../CONTEXT.md), [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md), [ADR-0005](./adr/0005-store-as-sole-tenant.md)
 
 Multi-tenant from day one: every tenant-scoped table carries an
-`organization_id`. Identity is separate from membership — a person is one
-`users` row and one `members` row per Organization they work for, and the
-*active* one lives on the session ([ADR-0002](./adr/0002-multi-tenancy-mvp.md)).
-See
+`organization_id`, which is the **Store** (the name predates ADR-0005).
+Identity is separate from membership: a person is one `users` row and one
+`members` row per Store they work at, and the *active* Store lives on the
+session ([ADR-0002](./adr/0002-multi-tenancy-mvp.md)). See
 [TECH_STACK.md §4](./TECH_STACK.md#4-multi-tenancy--the-decision-that-matters-more-than-tool-choice)
 for why, and §5 below for how it's actually enforced (it's not just the
 column).
 
+`src/db/schema.ts` is the truth; this page explains what it means. A
+migration that changes the schema updates this page and the diagram source
+in the same pull request.
+
 ## 1. ER overview
 
-```mermaid
-erDiagram
-    ORGANIZATIONS ||--o{ MEMBERS : "is staffed by"
-    USERS ||--o{ MEMBERS : "belongs via"
-    USERS ||--o{ ACCOUNTS : "signs in with"
-    ORGANIZATIONS ||--o{ INVITATIONS : issues
-    ORGANIZATIONS ||--o{ SESSIONS : "is active in"
-    ORGANIZATIONS ||--o{ CUSTOMERS : has
-    ORGANIZATIONS ||--o{ PRODUCTS : owns
-    ORGANIZATIONS ||--o{ MODIFIERS : owns
-    ORGANIZATIONS ||--o{ ORDERS : owns
-    USERS ||--o{ SESSIONS : has
-    USERS ||--o{ PRODUCTS : creates
-    USERS ||--o{ ORDERS : creates
-    CUSTOMERS ||--o{ ORDERS : places
-    PRODUCTS ||--o{ PRODUCT_IMAGES : has
-    PRODUCTS ||--o{ PRODUCT_MODIFIER_OPTIONS : offers
-    MODIFIERS ||--o{ MODIFIER_OPTIONS : has
-    MODIFIER_OPTIONS ||--o{ PRODUCT_MODIFIER_OPTIONS : "offered on"
-    ORDERS ||--o{ ORDER_ITEMS : contains
-    PRODUCTS ||--o{ ORDER_ITEMS : "ordered as"
-    ORDER_ITEMS ||--o{ ORDER_ITEM_MODIFIERS : has
-    MODIFIER_OPTIONS ||--o{ ORDER_ITEM_MODIFIERS : "selected as"
+**[Data model diagram](./diagrams/data-model.erd.json)**: all 21 tables
+with every column, grouped into Sign-in, Store and team, Catalog, Orders
+and Purchasing. Each table links to where it's defined in `schema.ts`.
 
-    ORGANIZATIONS {
-        uuid id PK
-        text name
-        text status
-        timestamptz created_at
-    }
-    USERS {
-        uuid id PK
-        text name
-        text email UK
-        boolean email_verified
-        text role "platform admin, not tenant role"
-        timestamptz created_at
-    }
-    MEMBERS {
-        uuid id PK
-        uuid organization_id FK
-        uuid user_id FK
-        text role "support_agent or supplier"
-        timestamptz created_at
-    }
-    ACCOUNTS {
-        uuid id PK
-        uuid user_id FK
-        text issuer
-        text account_id
-        text provider_id
-        text password "argon2id"
-    }
-    SESSIONS {
-        uuid id PK
-        uuid user_id FK
-        text token UK
-        uuid active_organization_id FK
-        uuid impersonated_by FK
-        timestamptz expires_at
-        timestamptz created_at
-    }
-    CUSTOMERS {
-        uuid id PK
-        uuid organization_id FK
-        text name
-        text phone
-        text address
-        timestamptz created_at
-    }
-    PRODUCTS {
-        uuid id PK
-        uuid organization_id FK
-        text name
-        text description
-        numeric price
-        text status
-        uuid created_by FK
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    PRODUCT_IMAGES {
-        uuid id PK
-        uuid organization_id FK
-        uuid product_id FK
-        text url
-        int sort_order
-    }
-    MODIFIERS {
-        uuid id PK
-        uuid organization_id FK
-        text name
-        timestamptz created_at
-    }
-    MODIFIER_OPTIONS {
-        uuid id PK
-        uuid organization_id FK
-        uuid modifier_id FK
-        text value
-        int sort_order
-    }
-    PRODUCT_MODIFIER_OPTIONS {
-        uuid id PK
-        uuid organization_id FK
-        uuid product_id FK
-        uuid modifier_option_id FK
-    }
-    ORDERS {
-        uuid id PK
-        uuid organization_id FK
-        text order_number
-        uuid customer_id FK
-        text screenshot_url
-        text notes
-        uuid created_by FK
-        timestamptz created_at
-    }
-    ORDER_ITEMS {
-        uuid id PK
-        uuid organization_id FK
-        uuid order_id FK
-        uuid product_id FK
-        int quantity
-        text status
-        text cancellation_reason
-        timestamptz purchased_at
-        timestamptz received_at
-        timestamptz packed_at
-        timestamptz sent_at
-        timestamptz created_at
-    }
-    ORDER_ITEM_MODIFIERS {
-        uuid id PK
-        uuid organization_id FK
-        uuid order_item_id FK
-        uuid modifier_option_id FK
-    }
-```
+**[Order Item lifecycle](./diagrams/order-item.lifecycle.json)**: how
+`order_items.status` moves, and how the Order's status is worked out from
+it.
+
+The diagram leaves out the 13 `organization_id` lines (every tenant table
+has one) and the "created by" links to `users`, so the rest can be read;
+its note cards list them.
 
 ## 2. Enums
 
 | Enum | Values | Used by |
 |---|---|---|
 | `organization_status` | `active`, `suspended` | `organizations.status` |
+| `member_status` | `active`, `suspended` | `members.status`: suspension is per Store, not per person |
 | `product_status` | `active`, `archived` | `products.status` |
 | `order_item_status` | `to_buy`, `purchased`, `received`, `packed`, `sent`, `cancelled` | `order_items.status` — `to_buy`/`sent` were `pending`/`completed` before ADR-0010 |
 | `purchase_platform` | `lazada`, `tiktok_shop`, `shopee`, `shein`, `other` | `purchases.platform` |
@@ -213,23 +91,25 @@ row here with two `members` rows.
 | `id` | `uuid` PK | |
 | `name` | `text` | |
 | `email` | `text` UNIQUE | globally unique, which is correct: it identifies a person, not a person-within-an-Organization |
-| `email_verified` | `boolean` | default `false`; unused until a verification flow ships |
+| `email_verified` | `boolean` | default `false`; set when an invitation is accepted, since opening the emailed link proves the inbox (ADR-0005 §6) |
 | `image` | `text` | unused |
 | `role` | `text` | **platform** administration (the operator), not the tenant role. `"platform_admin"` for an operator, null for everyone else; the admin plugin stamps its own default ("user") on every other signup, harmlessly. Grantable only by a script with direct DB credentials, never through the app (docs/adr/0007-platform-admin-role.md) |
+| `must_change_password` | `boolean` NOT NULL | default `false`. Set when someone other than the owner chose the password (an Admin's reset); cleared when the owner changes it. Forces a change before anything else ([ADR-0003](./adr/0003-password-recovery-and-forced-change.md)) |
 | `banned` / `ban_reason` / `ban_expires` | | from the admin plugin; unused so far |
 | `created_at`, `updated_at` | `timestamptz` | default `now()` |
 
 No password column: credentials live on `accounts`.
 
 ### `members`
-Which Organization a person belongs to, and what they do there.
+Which Store a person works at, and what they do there.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | `uuid` PK | |
 | `organization_id` | `uuid` FK → `organizations.id` | `ON DELETE CASCADE` |
 | `user_id` | `uuid` FK → `users.id` | `ON DELETE CASCADE` |
-| `role` | `text` NOT NULL | `support_agent` or `supplier` — see §2 on why this is not an enum |
+| `role` | `text` NOT NULL | `admin`, `support_agent` or `supplier`. See §2 on why this is not an enum |
+| `status` | `member_status` NOT NULL | default `active`. A suspended member keeps their row, so everything they created stays attributed, but gets no session for this Store |
 | `created_at` | `timestamptz` | default `now()` |
 
 **Indexes:** `(organization_id, user_id)` UNIQUE, `(organization_id)`, `(user_id)`
@@ -271,9 +151,23 @@ table, no RLS (it must be readable pre-auth, by an invitee with no session
 yet, to accept it at all). See `src/lib/auth/index.ts`'s "Invitations"
 section for the accept flow.
 
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` PK | the token in the emailed link |
+| `organization_id` | `uuid` FK → `organizations.id` | `ON DELETE CASCADE` |
+| `email` | `text` NOT NULL | who it's for |
+| `role` | `text` | the role they'll get |
+| `status` | `text` NOT NULL | default `pending`; `accepted` once used, `cancelled` when revoked |
+| `expires_at` | `timestamptz` NOT NULL | |
+| `inviter_id` | `uuid` FK → `users.id` | `ON DELETE CASCADE` |
+| `created_at` | `timestamptz` | default `now()` |
+
+**Indexes:** `(organization_id)`, `(email)`
+
 ### `verifications`
-Required by the plugins' schema; stays empty until an email-verification
-flow ships.
+Short-lived tokens. Today it holds password-reset tokens: `identifier` is
+`reset-password:<token>`, `value` the user's id, and `expires_at` when the
+emailed link stops working ([ADR-0008](./adr/0008-self-service-password-reset.md)).
 
 ### `impersonation_events`
 **Historical, read-only.** Impersonation was removed (ADR-0002 update,
@@ -297,10 +191,10 @@ company's customer data. Nothing in the app deletes from this table.
 **Index:** `(admin_user_id, started_at)`
 
 ### `customers`
-A real, searchable entity (PRD §5.3) — not free text on the order. One
-record per person per tenant (ADR-0005 Phase 2), matching Products: no
-longer denormalized to the Store they first walked into, so a Customer
-placing at two Stores in the same Organization is one row, not two.
+A real, searchable entity (PRD §5.3), not free text on the order. One
+record per person per Store. Nothing stops the same phone number being
+entered twice, and there is no index on `phone` yet, so duplicates are
+possible.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -311,8 +205,8 @@ placing at two Stores in the same Organization is one row, not two.
 | `address` | `text` | nullable at the DB level only for a handful of test customers that predate this field — required on the create-customer form for everyone going forward; needed to actually ship a Purchased item |
 | `created_at` | `timestamptz` | default `now()` |
 
-**Index:** `(organization_id, name)` — powers search-or-create while
-logging an order, across every Store in the Organization
+**Index:** `(organization_id, name)`: powers search-or-create while
+logging an order
 
 ### `products`
 The catalog entry.
@@ -379,8 +273,9 @@ One-to-many, ordered.
 **Index:** `(product_id, sort_order)`
 
 ### `modifiers`
-An Organization-wide, reusable attribute type (PRD §5.2) — e.g. "Color".
-Created inline while creating/editing a Product.
+A Store-wide, reusable attribute type (PRD §5.2), e.g. "Color". Picked
+from the Store's list or created inline while creating or editing a
+Product, and reused by name after that.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -443,8 +338,9 @@ from "handed off" without needing a full status column.
 **Indexes:** `(organization_id, customer_id)`, `(organization_id, created_at, id)`
 
 ### `order_items`
-One line of an Order (PRD §5.5) — the unit the Supplier's Purchase Queue
-and Support Agent's Packing Queue actually operate on. **Status lives
+One line of an Order (PRD §5.5), the unit the Supplier's Purchase Queue
+and the Support Agent's Parcels (the Packing Queue) actually operate on.
+How its status moves is drawn in the [Order Item lifecycle](./diagrams/order-item.lifecycle.json). **Status lives
 here, not on `orders`** — see
 [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md).
 
@@ -563,8 +459,10 @@ alter table customers enable row level security;
 alter table customers force row level security;
 create policy tenant_isolation on customers
   using (organization_id = current_setting('app.organization_id')::uuid);
--- ...repeated for products, product_images, modifiers, modifier_options,
--- product_modifier_options, orders, order_items, order_item_modifiers
+-- ...repeated for every table with organization_id in §3 (13 in all):
+-- products, product_images, product_source_links, product_combinations,
+-- modifiers, modifier_options, product_modifier_options, orders,
+-- order_items, order_item_modifiers, purchases, purchase_photos
 ```
 
 1. **`ENABLE` alone doesn't apply to the table owner** — Postgres
@@ -585,11 +483,17 @@ separate calls — see `src/db/client.ts`).
 
 ## 6. Deferred (not in MVP schema)
 
-Per PRD §3 and §9 — intentionally not modeled yet:
+Per PRD §3 and §9, intentionally not modeled yet. What's planned, and
+when, is in the [roadmap](./roadmap.md).
 
-- Payment/deposit status on `order_items`
+- **Stock.** Inventory will count units per Combination, on rows created
+  only for what's actually held, with an auto-generated SKU. Not on
+  `products`.
+- **Customer payments** (deposit, paid) per Order
 - Multi-Supplier claiming (`claimed_by`, `claimed_at` on `order_items`)
 - Ad-hoc order items without a `product_id`
-- A distinct `shipped` value in `order_item_status` — deliberately
+- A distinct `shipped` value in `order_item_status`, deliberately
   skipped, see [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md)
-- In-app account management (`users` are created by script, not UI)
+- Who made each status change: `received_at`, `packed_at` and `sent_at`
+  record when, not by whom
+- A currency on `purchases.total_amount` (MMK only today)

@@ -1,7 +1,7 @@
 # Architecture Roadmap
 
-**Status:** Draft v2
-**Last updated:** 2026-08-30
+**Status:** v3. Stage 1 is done; Stage 2a is next
+**Last updated:** 2026-12-07
 **Related:** [TECH_STACK.md](./TECH_STACK.md), [ADR-0002](./adr/0002-multi-tenancy-mvp.md), [better-auth-spike.md](./research/better-auth-spike.md), [myanmar-compliance.md](./research/myanmar-compliance.md)
 
 This document exists to answer one worry: *the data will already be there
@@ -34,14 +34,16 @@ would each break it, and none should be adopted:
   tables, in our database, under our migrations.
 - **Business logic reachable only through framework primitives.** Rules that
   live inside Server Actions are rules that cannot be called by an HTTP
-  handler, a mobile client, a scheduled job, or a test. This is the one we
-  are currently guilty of — see Stage 1.
+  handler, a mobile client, a scheduled job, or a test. Stage 1 fixed this
+  for the service layer; a few writes still live in actions (see Stage 1).
 
 ## 2. Where we are, and what it can actually take
 
-Stage 0 today: Next.js 16 on Vercel (`sin1`), Neon Postgres
-(`ap-southeast-1`), Drizzle, React Server Components for reads, Server
-Actions for writes, self-rolled auth. Two live Organizations.
+Today: Next.js 16 on Vercel (`sin1`), Neon Postgres (`ap-southeast-1`),
+Drizzle, React Server Components for reads, Server Actions calling
+`src/services/` for writes, better-auth for sign-in. The Store is the
+tenant ([ADR-0005](./adr/0005-store-as-sole-tenant.md)). See
+[TECH_STACK.md](./TECH_STACK.md) for the full list.
 
 The region choice is already right — both compute and database sit in
 Singapore, which is about as close to Myanmar as either provider goes. That
@@ -68,10 +70,10 @@ None of these are throughput, and none need an architecture change.
    request pays compute resume time. For a user on a Myanmar mobile network
    this is the most visible performance problem we have. Fixed by autosuspend
    configuration, not by architecture.
-2. **A database round-trip per request for session resolution.**
-   `getSessionUser()` currently hits Postgres on every request. better-auth's
-   `session.cookieCache` removes it from the hot path — see
-   [better-auth-spike.md §5](./research/better-auth-spike.md).
+2. ~~**A database round-trip per request for session resolution.**~~
+   Fixed: better-auth's `session.cookieCache` is on (5 minutes, in
+   `src/lib/auth/config.ts`), and each request now looks the session up
+   once. See [better-auth-spike.md §5](./research/better-auth-spike.md).
 3. **Vercel function cold starts**, same shape as (1).
 4. **Connection exhaustion** if the app ever moves off Neon's pooled
    endpoint. Currently correct: pooled for the app, direct for migrations.
@@ -81,6 +83,18 @@ Work through these before entertaining anything in Stage 3.
 ## 4. The stages
 
 ### Stage 1 — Extract a service layer (do this regardless)
+
+**Done.** `src/services/` holds the rules for customers, orders, order
+status, parcels, products, purchasing, staff and the platform console;
+`eslint.config.mjs` forbids `next/*` imports there; and
+`tests/tenant-isolation.test.ts` runs against the services without a
+Next.js request. What's left is small: Parcels' "mark received" and "mark
+packed" still write directly from `parcels/actions.ts`, and
+`cancelOrderItem` doesn't check the item's status (a Sent item can be
+cancelled by a direct call). Move both behind a service with the rule in
+it when they're next touched.
+
+What follows is the reasoning, kept for the record.
 
 The one move that makes every later stage cheap, and worth doing even if no
 later stage ever happens.
@@ -123,14 +137,19 @@ Note the distinction, because conflating them causes premature migrations:
 Durable retries, scheduling and multi-step workflows are all available
 without leaving Vercel:
 
-- Vercel Cron for anything genuinely schedule-shaped (daily digests).
-- A managed workflow/queue service for anything that must retry reliably
-  across steps.
+- **Vercel Schedules** for anything schedule-shaped (daily digests). It
+  replaced Vercel Cron Jobs for new work.
+- **Vercel Queues** (at-least-once delivery, retries) for "do this after
+  the request", such as sending a notification, and **Vercel Workflows**
+  for multi-step work that must survive retries and deploys, such as
+  social publishing.
 
-The caveat on the second: it adds a vendor, and vendor eligibility is not
-automatic for a Myanmar-registered entity — see
-[myanmar-compliance.md](./research/myanmar-compliance.md). Check the terms
-before adopting, the same way we would for a payment processor.
+All three are part of the Vercel account the app already runs on, so they
+add no new vendor contract. That matters: vendor eligibility is not
+automatic for a Myanmar-registered entity (see
+[myanmar-compliance.md](./research/myanmar-compliance.md)), so check the
+terms of any outside job service the same way we would a payment
+processor.
 
 ### Stage 2b — Add an HTTP API surface
 

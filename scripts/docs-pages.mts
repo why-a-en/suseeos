@@ -5,7 +5,7 @@
  *
  *   pnpm tsx scripts/docs-pages.mts <out-dir> [docs/a.md docs/b.md …]
  *
- * With no doc paths it builds every doc listed in docs/pages.json. Each
+ * With no doc paths it builds every .md doc listed in docs/pages.json. Each
  * page embeds its Markdown and renders it in the browser (marked, plus
  * mermaid for diagrams), so this script needs no dependencies.
  *
@@ -32,7 +32,9 @@ if (!outDir) {
   console.error("usage: docs-pages.mts <out-dir> [doc paths…]");
   process.exit(1);
 }
-const paths = args.length ? args : Object.keys(manifest);
+// pages.json also lists diagram sources (docs/diagrams/*.json) so links to
+// them resolve to their published page; Archify renders those, not this.
+const paths = args.length ? args : Object.keys(manifest).filter((p) => p.endsWith(".md"));
 
 function kindOf(path: string): string {
   if (path === "docs/README.md") return "Docs index";

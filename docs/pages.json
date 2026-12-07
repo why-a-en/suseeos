@@ -4,6 +4,31 @@
     "slug": "14ea4b18-7a49-44a7-8db9-160e0a09361f",
     "url": "https://claude.ai/artifact/3aoCaz7qdi3HCT6BtUGXgi"
   },
+  "docs/PRD.md": {
+    "title": "SuSeeOS PRD",
+    "slug": "ab97ffc0-baea-4787-849d-86569892493c",
+    "url": "https://claude.ai/artifact/NByE1eaXVat4odLBEhMcM9"
+  },
+  "docs/roadmap.md": {
+    "title": "SuSeeOS roadmap",
+    "slug": "57aa16ba-4911-462d-b741-6c464460a43b",
+    "url": "https://claude.ai/artifact/BprtYWiBTGcMtkqEHJMWjt"
+  },
+  "docs/DATA_MODEL.md": {
+    "title": "SuSeeOS data model",
+    "slug": "0b66a725-cac6-4122-a26d-5d91ff9cc484",
+    "url": "https://claude.ai/artifact/2Qeyz9XY8XBVx7pwZmaQiP"
+  },
+  "docs/TECH_STACK.md": {
+    "title": "SuSeeOS tech stack",
+    "slug": "a667bc72-8359-4778-8e17-7da7f9280ed7",
+    "url": "https://claude.ai/artifact/MYouUS8hkBhu71XC7WzpmC"
+  },
+  "docs/ARCHITECTURE_ROADMAP.md": {
+    "title": "SuSeeOS architecture roadmap",
+    "slug": "e0ee560a-884e-4cdf-a5b8-d054fc98f48d",
+    "url": "https://claude.ai/artifact/UmyaRkjckhuHzfojZgXNNx"
+  },
   "docs/features/_template.md": {
     "title": "Feature doc template",
     "slug": "4b826cb8-d483-4405-a506-568f9a32851c",
@@ -13,5 +38,20 @@
     "title": "Purchase Queue doc",
     "slug": "c818aac8-278d-4864-9f7e-a1bc27d9fe4f",
     "url": "https://claude.ai/artifact/Ri7EqqBS2Fbhw7w424gghU"
+  },
+  "docs/diagrams/data-model.erd.json": {
+    "title": "SuSeeOS data model diagram",
+    "slug": "45bd89f6-5598-45f6-8abb-9e84e119181d",
+    "url": "https://claude.ai/artifact/9cVENX52iRapxDbY1U562Y"
+  },
+  "docs/diagrams/order-item.lifecycle.json": {
+    "title": "Order Item lifecycle",
+    "slug": "e034f169-40ce-4fb8-98a0-c52cb5813aa2",
+    "url": "https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1"
+  },
+  "docs/diagrams/purchase-queue.workflow.json": {
+    "title": "Recording a purchase (workflow)",
+    "slug": "b1c6dee7-ff88-4c36-add7-d27118945d4a",
+    "url": "https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1"
   }
 }

@@ -1,6 +1,6 @@
 # better-auth migration plan
 
-**Status:** Ready for review — nothing executed
+**Status:** Shipped. Kept as the record of how the migration was done; the app's auth today is described in [TECH_STACK.md §2](../TECH_STACK.md#2-why-this-stack)
 **Last updated:** 2026-08-30
 **Related:** [ADR-0002](../adr/0002-multi-tenancy-mvp.md), [better-auth-spike.md](../research/better-auth-spike.md)
 
