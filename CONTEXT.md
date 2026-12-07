@@ -124,7 +124,7 @@ _Avoid_: Partial (considered and dropped), Placed as a status.
 Cancelled is reachable from any stage before Sent — the business needs a way to
 record "this isn't happening" no matter how far along an Item got, rather
 than forcing it through irrelevant stages first. Drawn in the
-[Order Item lifecycle](./docs/diagrams/order-item.lifecycle.json).
+[Order Item lifecycle](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1).
 
 **To buy**: Logged, not yet purchased. Was "Pending" — renamed so it can't
 be mistaken for the Order's Pending (ADR-0010).

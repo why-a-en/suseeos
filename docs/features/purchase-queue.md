@@ -22,12 +22,15 @@ is given up on.
 
 ## How it flows
 
-**[Recording a purchase](../diagrams/purchase-queue.workflow.json)**, an
-interactive diagram: from picking cards to where each line ends up, with
-the server's check in between. Tap a step to see the code behind it.
+From picking cards to where each line ends up, with the server's check in
+between. **Open the [interactive version](https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1)**
+and tap a step to see the code behind it. Source:
+[`purchase-queue.workflow.json`](../diagrams/purchase-queue.workflow.json).
+
+[![Recording a purchase: Supplier's screens, the server's check, and where each line ends up](../diagrams/purchase-queue.workflow.svg)](https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1)
 
 Where this fits in an item's whole life (To buy → Purchased → Received →
-Packed → Sent) is in the **[Order Item lifecycle](../diagrams/order-item.lifecycle.json)**.
+Packed → Sent) is in the **[Order Item lifecycle](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1)**.
 
 ## Screens
 

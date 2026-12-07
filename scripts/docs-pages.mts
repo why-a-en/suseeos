@@ -15,7 +15,7 @@
  * and republish once so their links resolve.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 
 const REPO_URL = "https://github.com/why-a-en/suseeos/blob/dev";
@@ -64,6 +64,20 @@ function showComments(md: string): string {
     .replace(/<!--([\s\S]*?)-->/g, (_, t: string) => `<span class="note">${escapeHtml(t.trim())}</span>`);
 }
 
+/** A published page has nothing beside it to load `./diagrams/x.svg` from,
+ *  so a relative SVG image is embedded in the page itself. On GitHub the
+ *  same Markdown loads the committed file. */
+function embedImages(md: string, from: string): string {
+  return md.replace(/!\[([^\]]*)\]\((\.{1,2}\/[^)\s]+\.svg)\)/g, (whole, alt: string, rel: string) => {
+    const file = join(root, posix.dirname(from), rel);
+    if (!existsSync(file)) {
+      console.warn(`${from}: image ${rel} not found, left as is`);
+      return whole;
+    }
+    return `![${alt}](data:image/svg+xml;base64,${readFileSync(file).toString("base64")})`;
+  });
+}
+
 /** Where a relative link in `from` should go once published. */
 function linkTable(): Record<string, string> {
   const table: Record<string, string> = {};
@@ -76,7 +90,7 @@ const template = readFileSync(join(root, "scripts/docs-page.html"), "utf8");
 for (const path of paths) {
   const source = readFileSync(join(root, path), "utf8");
   const h1 = source.match(/^# (.+)$/m)?.[1] ?? path;
-  const body = showComments(source.replace(/^# .+\n/m, ""));
+  const body = embedImages(showComments(source.replace(/^# .+\n/m, "")), path);
   const title = manifest[path]?.title ?? h1;
 
   // JSON inside <script type="application/json"> only needs "</" broken up.

@@ -66,7 +66,7 @@ Replace the chat-group-as-database with a phone-first tool where:
 | Tenant | **The Store.** Each shopfront's catalog, Customers, Orders and staff are isolated from every other Store's by row-level security ([ADR-0005](./adr/0005-store-as-sole-tenant.md)). One person can work at several Stores with one login. |
 | Onboarding | **Curated, not self-serve.** A Platform Admin (us) creates a Store and invites its first Admin; that Admin invites their own staff by email ([ADR-0005](./adr/0005-store-as-sole-tenant.md), [ADR-0006](./adr/0006-transactional-email.md)). Nobody sets anyone else's password. |
 | Roles | **Three Store roles** (Admin, Support Agent, Supplier), each with its own default screen, plus the **Platform Admin** who operates the service ([ADR-0007](./adr/0007-platform-admin-role.md)). Not a granular permission system. |
-| Order Item lifecycle | **To buy → Purchased → Received → Packed → Sent**, with **Cancelled** reachable before Sent ([ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md), renamed in [ADR-0010](./adr/0010-order-status.md)). See the [lifecycle diagram](./diagrams/order-item.lifecycle.json). |
+| Order Item lifecycle | **To buy → Purchased → Received → Packed → Sent**, with **Cancelled** reachable before Sent ([ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md), renamed in [ADR-0010](./adr/0010-order-status.md)). See the [lifecycle diagram](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1). |
 | Order structure | An Order holds **one or more Order Items**, each with its **own** status. Every item references a catalog Product. The Order's own status is **worked out from its items**, never stored ([ADR-0010](./adr/0010-order-status.md)). |
 | Part purchases | A line bought in part **splits**: the bought part moves on, the rest stays To buy ([ADR-0009](./adr/0009-partial-purchase-and-order-level-send.md)). |
 | Sending | **Per Order, not per item.** A customer receives a parcel; an Order is ready to send when everything still in progress is Packed ([ADR-0009](./adr/0009-partial-purchase-and-order-level-send.md)). |
@@ -97,7 +97,7 @@ actions check the role on the server, not just in the navigation.
 
 Every concept below belongs to exactly one **Store**. Terms are defined
 in [CONTEXT.md](../CONTEXT.md); the tables are in
-[DATA_MODEL.md](./DATA_MODEL.md) and the [data model diagram](./diagrams/data-model.erd.json).
+[DATA_MODEL.md](./DATA_MODEL.md) and the [data model diagram](https://claude.ai/artifact/9cVENX52iRapxDbY1U562Y).
 
 ### 5.1 Product
 

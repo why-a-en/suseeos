@@ -93,11 +93,15 @@ Diagrams are drawn with [Archify](https://github.com/tt-a1i/archify). Each
 one is a JSON source in [`diagrams/`](./diagrams/), committed and reviewed
 like code; Archify renders it to an interactive page.
 
-| Diagram | Source | Shows |
-|---|---|---|
-| Data model | [`data-model.erd.json`](./diagrams/data-model.erd.json) | All 21 tables and every column, grouped by area |
-| Order Item lifecycle | [`order-item.lifecycle.json`](./diagrams/order-item.lifecycle.json) | How an item's status moves, and the Order's worked-out status |
-| Recording a purchase | [`purchase-queue.workflow.json`](./diagrams/purchase-queue.workflow.json) | The Purchase Queue's record step, from picking cards to where each line ends up |
+| Diagram (interactive) | Picture | Source | Shows | Shown in |
+|---|---|---|---|---|
+| [Data model](https://claude.ai/artifact/9cVENX52iRapxDbY1U562Y) | [SVG](./diagrams/data-model.erd.svg) | [`data-model.erd.json`](./diagrams/data-model.erd.json) | All 21 tables and every column, grouped by area | DATA_MODEL §1 |
+| [Order Item lifecycle](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1) | [SVG](./diagrams/order-item.lifecycle.svg) | [`order-item.lifecycle.json`](./diagrams/order-item.lifecycle.json) | How an item's status moves, and the Order's worked-out status | root README, DATA_MODEL §1 |
+| [Recording a purchase](https://claude.ai/artifact/NxFgstBcm2YRUKUD1Hq3v1) | [SVG](./diagrams/purchase-queue.workflow.svg) | [`purchase-queue.workflow.json`](./diagrams/purchase-queue.workflow.json) | The Purchase Queue's record step, from picking cards to where each line ends up | Purchase Queue doc |
+
+**On GitHub**, docs show the SVG picture; click it, or the diagram's name
+above, for the interactive page (on claude.ai, private to the owner unless
+shared). The JSON source is what you edit, not something to read.
 
 - **Every box cites its code.** Each table, state or step carries the
   file and lines it comes from, pinned to a commit in `meta.repository`.
@@ -106,10 +110,13 @@ like code; Archify renders it to an interactive page.
   `node ~/.claude/skills/archify/bin/archify.mjs finalize <type> docs/diagrams/<name>.<type>.json .archify/<name>/<name>.html --repo-root . --json`.
   Output goes to `.archify/`, which git ignores; the page is published, not
   committed.
-- **One exception is committed:** `order-item.lifecycle.svg`, a static
-  export shown on the repo's front page (GitHub can't show the interactive
-  page). Re-export it whenever its source changes:
-  `node ~/.claude/skills/archify/bin/export-svg.mjs .archify/<name>/<name>.html docs/diagrams/order-item.lifecycle.svg auto`.
+- **The pictures are committed:** each diagram's static SVG export
+  (`<name>.<type>.svg`, light and dark in one file) sits beside its source,
+  because GitHub can't show the interactive page. Re-export it whenever its
+  source changes:
+  `node ~/.claude/skills/archify/bin/export-svg.mjs .archify/<name>/<name>.html docs/diagrams/<name>.<type>.svg auto`.
+  Doc pages embed the SVG when they're built, so rebuild the pages that
+  show it too.
 - **When the code changes**, update the source, move `meta.repository.revision`
   to a commit that has the change (on GitHub, so links work), fix any
   citation whose lines moved, re-render, and republish to the same link.

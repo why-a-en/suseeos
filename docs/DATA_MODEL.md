@@ -19,17 +19,22 @@ in the same pull request.
 
 ## 1. ER overview
 
-**[Data model diagram](./diagrams/data-model.erd.json)**: all 21 tables
-with every column, grouped into Sign-in, Store and team, Catalog, Orders
-and Purchasing. Each table links to where it's defined in `schema.ts`.
+All 21 tables with every column, grouped into Sign-in, Store and team,
+Catalog, Orders and Purchasing. **Open the [interactive version](https://claude.ai/artifact/9cVENX52iRapxDbY1U562Y)**
+to see where each table is defined in `schema.ts` and to step through
+guided views. Source: [`data-model.erd.json`](./diagrams/data-model.erd.json).
 
-**[Order Item lifecycle](./diagrams/order-item.lifecycle.json)**: how
-`order_items.status` moves, and how the Order's status is worked out from
-it.
+[![Data model: 21 tables in five areas](./diagrams/data-model.erd.svg)](https://claude.ai/artifact/9cVENX52iRapxDbY1U562Y)
 
 The diagram leaves out the 13 `organization_id` lines (every tenant table
 has one) and the "created by" links to `users`, so the rest can be read;
 its note cards list them.
+
+How `order_items.status` moves, and how the Order's status is worked out
+from it (**[interactive](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1)**,
+source [`order-item.lifecycle.json`](./diagrams/order-item.lifecycle.json)):
+
+[![Order Item lifecycle](./diagrams/order-item.lifecycle.svg)](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1)
 
 ## 2. Enums
 
