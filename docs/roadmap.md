@@ -43,6 +43,7 @@ gantt
 ### What unlocks what
 
 ```mermaid
+%%{init: {"flowchart": {"htmlLabels": false}}}%%
 flowchart LR
     V["🧪 Verify flows"] --> P["💳 Payments"]
     V --> I["🧾 Invoices"]
