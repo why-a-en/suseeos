@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { requireUser, type AppRole } from "@/lib/auth";
+import { listMemberships, requireUser, roleLabel, type AppRole } from "@/lib/auth";
+import { AccountProvider } from "@/components/account-menu";
+import { logoutAction } from "./actions";
 import { CenterTabBar } from "@/components/ui/center-tab-bar";
 import type { TabItem } from "@/components/ui/tab-bar";
 import { Toaster } from "@/components/ui/sonner";
-import { ImpersonationBanner } from "@/components/impersonation-banner";
 
 // Role-based tab set (PRD §4): each role's shell only shows what's relevant
 // to their job, and both roles now share the exact same shape — one
@@ -16,10 +17,11 @@ import { ImpersonationBanner } from "@/components/impersonation-banner";
 // Keyed on AppRole, not string: a role without an entry here would have
 // been an undefined lookup and a runtime crash on the destructure below.
 const NAV_BY_ROLE: Record<AppRole, { left: TabItem; right: TabItem }> = {
-  // Admin leads with Orders, same as Support Agent — the business record is
-  // the thing they check most. Everything admin-specific hangs off Home.
+  // Admin leads with Insights — how the Store is doing is the one view only
+  // they have. The Order log is a Home shortcut for them, like every other
+  // record list (see home/page.tsx's SHORTCUTS_BY_ROLE).
   admin: {
-    left: { href: "/orders", label: "Orders", icon: "receipt" },
+    left: { href: "/insights", label: "Insights", icon: "chart-column" },
     right: { href: "/settings", label: "Settings", icon: "settings" },
   },
   support_agent: {
@@ -40,21 +42,29 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   // A password someone else chose has to be replaced before anything else
   // happens. /change-password sits in the (auth) group, outside this layout,
   // so this cannot redirect to itself.
-  //
-  // Skipped while impersonating: a platform admin acting as this user must
-  // not be pushed into a screen that would set that user's password.
-  if (user.mustChangePassword && !user.impersonatedBy) redirect("/change-password");
+  if (user.mustChangePassword) redirect("/change-password");
 
   const { left, right } = NAV_BY_ROLE[user.role];
 
+  // For the avatar menu's "Role · Store" line — one indexed lookup on
+  // members, the same one Settings already makes.
+  const memberships = await listMemberships(user.id);
+  const storeName = memberships.find((m) => m.organizationId === user.organizationId)?.name;
+
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col">
-      {/* Above the content, on every screen, for the whole session — a
-          platform admin must never lose track of whose data they are in. */}
-      {user.impersonatedBy && <ImpersonationBanner email={user.email} />}
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-      <CenterTabBar left={[left]} right={[right]} homeHref="/home" />
-      <Toaster />
-    </div>
+    <AccountProvider
+      account={{
+        name: user.name,
+        email: user.email,
+        scope: storeName ? `${roleLabel(user.role)} · ${storeName}` : roleLabel(user.role),
+        signOut: logoutAction,
+      }}
+    >
+      <div className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        <CenterTabBar left={[left]} right={[right]} homeHref="/home" />
+        <Toaster />
+      </div>
+    </AccountProvider>
   );
 }

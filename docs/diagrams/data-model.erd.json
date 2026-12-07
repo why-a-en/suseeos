@@ -1,0 +1,1371 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "SuSeeOS data model",
+    "locale": "en",
+    "output": ".archify/erd-data-model/data-model.html",
+    "quality_profile": "standard",
+    "repository": {
+      "url": "https://github.com/why-a-en/suseeos.git",
+      "provider": "github",
+      "revision": "fd1ad93138d4b51f2ab65e2306c4b19f9c9c2490"
+    },
+    "views": [
+      {
+        "id": "signin",
+        "label": "Sign-in and team",
+        "focus": [
+          "users",
+          "accounts",
+          "sessions",
+          "organizations",
+          "members",
+          "invitations"
+        ],
+        "note": "One person, one login; a members row per Store they work at, with their role there."
+      },
+      {
+        "id": "catalog",
+        "label": "Catalog and pricing",
+        "focus": [
+          "products",
+          "product_images",
+          "product_source_links",
+          "product_combinations",
+          "product_modifier_options",
+          "modifier_options",
+          "modifiers"
+        ],
+        "note": "A Product offers a subset of each Modifier's Options; only priced or unsold Combinations get a row."
+      },
+      {
+        "id": "ordering",
+        "label": "An order and its lines",
+        "focus": [
+          "customers",
+          "orders",
+          "order_items",
+          "order_item_modifiers",
+          "products",
+          "modifier_options"
+        ],
+        "note": "Status lives on each order_items row, not on the Order."
+      },
+      {
+        "id": "buying",
+        "label": "Buying",
+        "focus": [
+          "order_items",
+          "purchases",
+          "purchase_photos"
+        ],
+        "note": "One purchases row per real checkout; the lines it bought point at it."
+      }
+    ]
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 96,
+    "gapY": 40
+  },
+  "entities": [
+    {
+      "id": "users",
+      "label": "users",
+      "tag": "Sign-in",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "email_verified",
+          "type": "boolean"
+        },
+        {
+          "name": "image",
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "must_change_password",
+          "type": "boolean"
+        },
+        {
+          "name": "banned",
+          "type": "boolean"
+        },
+        {
+          "name": "ban_reason",
+          "type": "text"
+        },
+        {
+          "name": "ban_expires",
+          "type": "timestamptz"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 115,
+          "end_line": 146
+        }
+      ]
+    },
+    {
+      "id": "accounts",
+      "label": "accounts",
+      "tag": "Sign-in",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "issuer",
+          "type": "text"
+        },
+        {
+          "name": "account_id",
+          "type": "text"
+        },
+        {
+          "name": "provider_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "access_token",
+          "type": "text"
+        },
+        {
+          "name": "refresh_token",
+          "type": "text"
+        },
+        {
+          "name": "id_token",
+          "type": "text"
+        },
+        {
+          "name": "access_token_expires_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "refresh_token_expires_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "scope",
+          "type": "text"
+        },
+        {
+          "name": "password",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 155,
+          "end_line": 179
+        }
+      ]
+    },
+    {
+      "id": "sessions",
+      "label": "sessions",
+      "tag": "Sign-in",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "token",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "active_organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "impersonated_by",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "ip_address",
+          "type": "text"
+        },
+        {
+          "name": "user_agent",
+          "type": "text"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 237,
+          "end_line": 263
+        }
+      ]
+    },
+    {
+      "id": "verifications",
+      "label": "verifications",
+      "tag": "Sign-in",
+      "row": 3,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "identifier",
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "type": "text"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 267,
+          "end_line": 278
+        }
+      ]
+    },
+    {
+      "id": "impersonation_events",
+      "label": "impersonation_events",
+      "tag": "Sign-in",
+      "row": 4,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "admin_user_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "target_user_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "ended_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 285,
+          "end_line": 300
+        }
+      ]
+    },
+    {
+      "id": "organizations",
+      "label": "organizations",
+      "tag": "Store and team",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "key": "uk"
+        },
+        {
+          "name": "logo",
+          "type": "text"
+        },
+        {
+          "name": "metadata",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "organization_status"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 94,
+          "end_line": 107
+        }
+      ]
+    },
+    {
+      "id": "members",
+      "label": "members",
+      "tag": "Store and team",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "member_status"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 185,
+          "end_line": 207
+        }
+      ]
+    },
+    {
+      "id": "invitations",
+      "label": "invitations",
+      "tag": "Store and team",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "email",
+          "type": "text"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "inviter_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 212,
+          "end_line": 232
+        }
+      ]
+    },
+    {
+      "id": "products",
+      "label": "products",
+      "tag": "Catalog",
+      "row": 0,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "price",
+          "type": "numeric(12,2)"
+        },
+        {
+          "name": "status",
+          "type": "product_status"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 333,
+          "end_line": 360
+        }
+      ]
+    },
+    {
+      "id": "product_images",
+      "label": "product_images",
+      "tag": "Catalog",
+      "row": 1,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "products.id"
+        },
+        {
+          "name": "url",
+          "type": "text"
+        },
+        {
+          "name": "sort_order",
+          "type": "integer"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 364,
+          "end_line": 381
+        }
+      ]
+    },
+    {
+      "id": "product_source_links",
+      "label": "product_source_links",
+      "tag": "Catalog",
+      "row": 2,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "products.id"
+        },
+        {
+          "name": "url",
+          "type": "text"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        },
+        {
+          "name": "sort_order",
+          "type": "integer"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 387,
+          "end_line": 405
+        }
+      ]
+    },
+    {
+      "id": "product_combinations",
+      "label": "product_combinations",
+      "tag": "Catalog",
+      "row": 3,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "products.id"
+        },
+        {
+          "name": "option_key",
+          "type": "text"
+        },
+        {
+          "name": "price",
+          "type": "numeric(12,2)"
+        },
+        {
+          "name": "is_sold",
+          "type": "boolean"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 416,
+          "end_line": 438
+        }
+      ]
+    },
+    {
+      "id": "product_modifier_options",
+      "label": "product_modifier_options",
+      "tag": "Catalog",
+      "row": 4,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "products.id"
+        },
+        {
+          "name": "modifier_option_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "modifier_options.id"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 482,
+          "end_line": 501
+        }
+      ]
+    },
+    {
+      "id": "modifier_options",
+      "label": "modifier_options",
+      "tag": "Catalog",
+      "row": 5,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "modifier_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "modifiers.id"
+        },
+        {
+          "name": "value",
+          "type": "text"
+        },
+        {
+          "name": "sort_order",
+          "type": "integer"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 460,
+          "end_line": 477
+        }
+      ]
+    },
+    {
+      "id": "modifiers",
+      "label": "modifiers",
+      "tag": "Catalog",
+      "row": 6,
+      "col": 2,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 442,
+          "end_line": 456
+        }
+      ]
+    },
+    {
+      "id": "customers",
+      "label": "customers",
+      "tag": "Orders",
+      "row": 0,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "phone",
+          "type": "text"
+        },
+        {
+          "name": "address",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 304,
+          "end_line": 328
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "label": "orders",
+      "tag": "Orders",
+      "row": 1,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "customer_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "customers.id"
+        },
+        {
+          "name": "order_number",
+          "type": "text"
+        },
+        {
+          "name": "screenshot_url",
+          "type": "text"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "placed_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 506,
+          "end_line": 556
+        }
+      ]
+    },
+    {
+      "id": "order_items",
+      "label": "order_items",
+      "tag": "Orders",
+      "row": 2,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "orders.id"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "products.id"
+        },
+        {
+          "name": "quantity",
+          "type": "integer"
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric(12,2)"
+        },
+        {
+          "name": "status",
+          "type": "order_item_status"
+        },
+        {
+          "name": "split_from_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "order_items.id"
+        },
+        {
+          "name": "purchase_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "purchases.id"
+        },
+        {
+          "name": "cancellation_reason",
+          "type": "text"
+        },
+        {
+          "name": "cancelled_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "purchased_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "received_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "packed_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 617,
+          "end_line": 673
+        }
+      ]
+    },
+    {
+      "id": "order_item_modifiers",
+      "label": "order_item_modifiers",
+      "tag": "Orders",
+      "row": 3,
+      "col": 3,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "order_item_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "order_items.id"
+        },
+        {
+          "name": "modifier_option_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "modifier_options.id"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 677,
+          "end_line": 696
+        }
+      ]
+    },
+    {
+      "id": "purchases",
+      "label": "purchases",
+      "tag": "Purchasing",
+      "row": 2,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "purchased_on",
+          "type": "date"
+        },
+        {
+          "name": "total_amount",
+          "type": "numeric(12,2)"
+        },
+        {
+          "name": "platform",
+          "type": "purchase_platform"
+        },
+        {
+          "name": "platform_order_ref",
+          "type": "text"
+        },
+        {
+          "name": "purchased_by_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "users.id"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 564,
+          "end_line": 587
+        }
+      ]
+    },
+    {
+      "id": "purchase_photos",
+      "label": "purchase_photos",
+      "tag": "Purchasing",
+      "row": 3,
+      "col": 4,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "key": "pk"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "organizations.id"
+        },
+        {
+          "name": "purchase_id",
+          "type": "uuid",
+          "key": "fk",
+          "references": "purchases.id"
+        },
+        {
+          "name": "url",
+          "type": "text"
+        },
+        {
+          "name": "sort_order",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src/db/schema.ts",
+          "line": 592,
+          "end_line": 610
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "accounts__users",
+      "from": "accounts",
+      "to": "users",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "sessions__users",
+      "from": "sessions",
+      "to": "users",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "sessions__organizations",
+      "from": "sessions",
+      "to": "organizations",
+      "label": "active Store",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "toOptional": true,
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "members__users",
+      "from": "members",
+      "to": "users",
+      "label": "is",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "members__organizations",
+      "from": "members",
+      "to": "organizations",
+      "label": "works at",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "invitations__organizations",
+      "from": "invitations",
+      "to": "organizations",
+      "label": "to join",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "invitations__users",
+      "from": "invitations",
+      "to": "users",
+      "label": "sent by",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "product_images__products",
+      "from": "product_images",
+      "to": "products",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "product_source_links__products",
+      "from": "product_source_links",
+      "to": "products",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "product_combinations__products",
+      "from": "product_combinations",
+      "to": "products",
+      "label": "priced exception",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "product_modifier_options__products",
+      "from": "product_modifier_options",
+      "to": "products",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "product_modifier_options__modifier_options",
+      "from": "product_modifier_options",
+      "to": "modifier_options",
+      "label": "offers",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "modifier_options__modifiers",
+      "from": "modifier_options",
+      "to": "modifiers",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "orders__customers",
+      "from": "orders",
+      "to": "customers",
+      "label": "placed by",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "order_items__orders",
+      "from": "order_items",
+      "to": "orders",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "order_items__products",
+      "from": "order_items",
+      "to": "products",
+      "label": "of",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "order_item_modifiers__order_items",
+      "from": "order_item_modifiers",
+      "to": "order_items",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "order_item_modifiers__modifier_options",
+      "from": "order_item_modifiers",
+      "to": "modifier_options",
+      "label": "picked",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    },
+    {
+      "id": "order_items__purchases",
+      "from": "order_items",
+      "to": "purchases",
+      "label": "bought in",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one",
+      "toOptional": true,
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "purchase_photos__purchases",
+      "from": "purchase_photos",
+      "to": "purchases",
+      "label": "invoice",
+      "fromCardinality": "many",
+      "fromOptional": true,
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "slate",
+      "title": "The Store boundary",
+      "items": [
+        "organizations is the Store. The name is historical (ADR-0005): the column stays organization_id.",
+        "13 tables carry organization_id → organizations.id with row-level security on it: customers, everything in Catalog, Orders and Purchasing.",
+        "Those 13 lines are left out of the drawing so the rest stays readable."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Links not drawn",
+      "items": [
+        "products.created_by, orders.created_by and purchases.purchased_by_id → users.id: who did it.",
+        "order_items.split_from_id → order_items.id: the leftover half of a part-bought line (ADR-0009).",
+        "impersonation_events (admin_user_id, target_user_id) and sessions.impersonated_by → users.id: left from the removed impersonation feature."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Unique across two columns",
+      "items": [
+        "members (organization_id, user_id) · accounts (issuer, account_id)",
+        "modifiers (organization_id, name) · modifier_options (modifier_id, value)",
+        "product_modifier_options (product_id, modifier_option_id) · product_combinations (product_id, option_key)",
+        "orders (organization_id, order_number) · order_item_modifiers (order_item_id, modifier_option_id)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Worth knowing",
+      "items": [
+        "order_items.unit_price is the price when ordered; repricing a product never rewrites past orders (ADR-0012).",
+        "product_combinations.option_key is the Combination's option ids, sorted and comma-joined, with no foreign key behind it.",
+        "Each status stage stamps its own time: purchased_at, received_at, packed_at, sent_at, cancelled_at."
+      ]
+    }
+  ]
+}

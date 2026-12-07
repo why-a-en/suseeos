@@ -1,12 +1,16 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
+import Link from "next/link";
 import { ToastFromQuery } from "@/components/toast-from-query";
-import { Screen, ScrollBody } from "@/components/ui/screen";
+import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
+import { SearchField } from "@/components/ui/search-field";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Row } from "@/components/ui/row";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -21,60 +25,98 @@ import { Icon } from "@/components/icon";
 import { cn } from "@/lib/utils";
 import { useEmailCheck } from "@/lib/use-email-check";
 import type { StoreSummary } from "@/services/platform";
+import { InviteBadge, StoreMonogram, SuspendedBadge, formatShortDate, plural } from "../_components/store-bits";
+import { canInvite, InviteeStatusLine } from "@/components/invitee-status";
 import { checkAdminEmailAction, createStoreAction } from "./actions";
 
-function formatDate(date: Date): string {
-  return new Date(date).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+type StatusFilter = "all" | "active" | "suspended";
 
 export function StoresView({
   stores,
+  startCreating = false,
 }: {
   stores: StoreSummary[];
+  /** True when arriving from Home's "New Store" shortcut (`?new=1`). */
+  startCreating?: boolean;
 }) {
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(startCreating);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
+
+  const suspendedCount = stores.filter((s) => s.status === "suspended").length;
+  const segments: { value: StatusFilter; label: string }[] = [
+    { value: "all", label: `All ${stores.length}` },
+    { value: "active", label: `Active ${stores.length - suspendedCount}` },
+    { value: "suspended", label: `Suspended ${suspendedCount}` },
+  ];
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return stores.filter((s) => {
+      if (status !== "all" && s.status !== status) return false;
+      if (q && !`${s.name} ${s.slug}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [stores, query, status]);
+
+  const filtering = query.trim() !== "" || status !== "all";
 
   return (
     <Screen>
       <ToastFromQuery param="storeDeleted" message="Store deleted." />
-      <TopBar backHref="/platform" title="Stores" eyebrow="Operator" />
+      <TopBar
+        backHref="/platform"
+        title="Stores"
+        eyebrow="Operator"
+        right={<IconButton icon="plus" label="New Store" variant="solid" onClick={() => setCreating(true)} />}
+      />
+      <Toolbar className="pb-2">
+        <SearchField
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onClear={() => setQuery("")}
+          placeholder="Search name or slug"
+        />
+      </Toolbar>
+      <Toolbar className="pt-0">
+        <SegmentedControl options={segments} value={status} onChange={setStatus} />
+      </Toolbar>
       <ScrollBody>
-        <SectionHeader right={`${stores.length}`}>All Stores</SectionHeader>
+        <SectionHeader right={filtering ? `${filtered.length} of ${stores.length}` : `${stores.length}`}>
+          {filtering ? "Matching" : "Newest first"}
+        </SectionHeader>
 
         {stores.length === 0 ? (
           <EmptyState
-            icon="inbox"
+            icon="store"
             title="No Stores yet."
-            body="Create one below — it provisions the Store and invites its first Admin."
+            body="Tap + to create one — it provisions the Store and invites its first Admin."
           />
+        ) : filtered.length === 0 ? (
+          <EmptyState icon="search" title="No matching Stores." body="Try a different search or filter." />
         ) : (
-          stores.map((store) => (
-            <Row key={store.id} href={`/platform/stores/${store.id}`}>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate">{store.name}</span>
-                <span className="truncate font-ui text-small text-text-faint">
-                  {store.memberCount} member{store.memberCount === 1 ? "" : "s"} · {formatDate(store.createdAt)}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {store.status === "suspended" && (
-                  <span className="font-ui text-small text-danger">Suspended</span>
-                )}
-                <Icon name="chevron-right" size={16} className="text-text-faint" />
-              </div>
-            </Row>
-          ))
+          <div className="pb-8">
+            {filtered.map((store) => (
+              <Row key={store.id} href={`/platform/stores/${store.id}`}>
+                <StoreMonogram name={store.name} />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{store.name}</span>
+                  <span className="truncate font-ui text-small text-text-faint">
+                    {plural(store.memberCount, "member")} · {formatShortDate(store.createdAt)}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {store.status === "suspended" ? (
+                    <SuspendedBadge />
+                  ) : store.memberCount === 0 && store.pendingInvitations > 0 ? (
+                    <InviteBadge />
+                  ) : null}
+                  <Icon name="chevron-right" size={16} className="text-text-faint" />
+                </div>
+              </Row>
+            ))}
+          </div>
         )}
-
-        <div className="px-5 pt-5 pb-8">
-          <Button full variant="secondary" icon="plus" onClick={() => setCreating(true)}>
-            New Store
-          </Button>
-        </div>
       </ScrollBody>
 
       <NewStoreSheet open={creating} onOpenChange={setCreating} />
@@ -92,7 +134,7 @@ function NewStoreSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Fresh form (and fresh useActionState) on every open, so a previous
-          submit's one-time password is never still on screen. */}
+          submit's result is never still on screen. */}
       <SheetContent>{open && <NewStoreForm onDone={() => onOpenChange(false)} />}</SheetContent>
     </Sheet>
   );
@@ -101,6 +143,9 @@ function NewStoreSheet({
 function NewStoreForm({ onDone }: { onDone: () => void }) {
   const [state, formAction, pending] = useActionState(createStoreAction, undefined);
   const emailCheck = useEmailCheck(checkAdminEmailAction);
+  // Only once the check has answered for the address in the field.
+  const invitee = emailCheck.status === "valid" ? emailCheck.result?.invitee : undefined;
+  const sendable = invitee !== undefined && canInvite(invitee);
 
   // On success the sheet stays open on a confirmation — an invitation link
   // has been emailed; nothing about the Admin exists yet beyond that.
@@ -115,13 +160,19 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
               invitation to <span className="font-medium">{state.invitedEmail}</span>.
             </p>
             <p className="font-ui text-small text-text-faint">
-              They&apos;ll set their own name and password on accept, then land straight in — no
-              setup left for them to do.
+              {state.hasAccount
+                ? "They already use SuSeeOS, so they'll sign in with their existing password on accept, then land straight in."
+                : "They'll set their own name and password on accept, then land straight in — no setup left for them to do."}
             </p>
           </div>
         </SheetBody>
-        <SheetFooter>
-          <Button full onClick={onDone}>
+        <SheetFooter className="grid gap-2">
+          {state.storeId ? (
+            <Button full asChild>
+              <Link href={`/platform/stores/${state.storeId}`}>Open Store</Link>
+            </Button>
+          ) : null}
+          <Button full variant="secondary" onClick={onDone}>
             Done
           </Button>
         </SheetFooter>
@@ -151,9 +202,10 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
               placeholder="name@example.com"
               value={emailCheck.value}
               onChange={(e) => emailCheck.setValue(e.target.value)}
-              invalid={emailCheck.status === "invalid"}
+              invalid={emailCheck.status === "invalid" || (invitee !== undefined && !sendable)}
               className={cn(emailCheck.status === "checking" && "ds-working")}
             />
+            {invitee && <InviteeStatusLine status={invitee} newStore />}
           </Field>
           {state?.error && <p className="font-ui text-small text-danger">{state.error}</p>}
         </SheetBody>
@@ -161,7 +213,7 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
           {/* Can't submit an address that hasn't cleared the live check —
               "checking" and "invalid" both block, same as an empty
               required field already would. */}
-          <Button full type="submit" disabled={pending || emailCheck.status !== "valid"}>
+          <Button full type="submit" disabled={pending || !sendable}>
             {pending ? "Creating…" : "Create Store"}
           </Button>
         </SheetFooter>

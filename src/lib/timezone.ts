@@ -14,6 +14,19 @@ export function timezoneForRole(role: AppRole): string {
   return ROLE_TIMEZONES[role];
 }
 
+/** Today's calendar day (YYYY-MM-DD) where this role works — the default
+ *  for a date field, computed on the server so it can't disagree with the
+ *  browser's render across midnight. */
+export function todayInRoleTimezone(role: AppRole, now: Date = new Date()): string {
+  // en-CA formats dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: timezoneForRole(role),
+  }).format(now);
+}
+
 export function formatInRoleTimezone(
   date: Date,
   role: AppRole,

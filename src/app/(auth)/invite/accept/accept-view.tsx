@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Button } from "@/components/ui/button";
 import { logoutAction } from "@/app/(dashboard)/actions";
 import { acceptAsCurrentUserAction, acceptAsNewUserAction } from "./actions";
@@ -72,6 +73,12 @@ export function AcceptView({
             Sign in
           </Button>
         </Link>
+        <Link
+          href={`/forgot-password?email=${encodeURIComponent(email)}`}
+          className="ds-nav-link block text-center font-ui text-small text-text-muted"
+        >
+          Forgot your password?
+        </Link>
       </div>
     );
   }
@@ -106,14 +113,11 @@ function AcceptAsNewUser({ token, email, lead }: { token: string; email: string;
       <Field label="Name" required>
         <Input name="name" autoComplete="name" icon="user" placeholder="Aung Aung" />
       </Field>
-      <Field label="Password" required>
-        <Input
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          icon="lock"
-          placeholder="At least 8 characters"
-        />
+      <Field label="Password" required hint="At least 8 characters.">
+        <PasswordInput name="password" autoComplete="new-password" placeholder="••••••••" />
+      </Field>
+      <Field label="Confirm password" required>
+        <PasswordInput name="confirmPassword" autoComplete="new-password" placeholder="••••••••" />
       </Field>
       {state?.error && <p className="font-ui text-small text-danger">{state.error}</p>}
       <Button full type="submit" disabled={pending} icon="check">

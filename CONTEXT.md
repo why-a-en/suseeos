@@ -36,8 +36,9 @@ confused with **Platform Admin** below.
 
 **Platform Admin**: Us, operating the service. Creates Stores, invites their
 first Admins, and can read across every Store from the `/platform` console.
-Gated by an environment allowlist — no in-app role grants it, and no tenant
-Admin has any of it.
+Marked by `users.role = "platform_admin"`, which only a script run with
+direct database credentials can grant (ADR-0007) — no in-app action grants
+it, and no tenant Admin has any of it.
 _Avoid_: Superadmin, root, staff.
 
 **Support Agent**: The staff role that talks to real Customers,
@@ -58,10 +59,22 @@ required: it's what lets a Completed item actually get shipped to them.
 _Avoid_: Client, account.
 
 **Product**: A catalog entry for something being resold — created once by a
-Support Agent, referenced by many Order Items. Carries its own Images
-and the subset of each attached Modifier's Options that apply to it.
-_Avoid_: Item, listing (that's the Lazada/TikTok Shop side — see Source URL
-in DATA_MODEL.md).
+Support Agent, referenced by many Order Items. Carries its own Images, its
+Source Links, a base price, and the subset of each attached Modifier's
+Options that apply to it. Either **Simple** (one price, nothing to pick on an
+order) or **With modifiers**.
+_Avoid_: Item, listing (that's the Lazada/TikTok Shop side — see Source Link).
+
+**Combination**: One Option from each of a Product's Modifiers (Black / XL).
+Sells at the Product's base price unless it has its own price, and can be
+switched off when it doesn't exist (White only comes in M). See
+[ADR-0012](./docs/adr/0012-combination-pricing.md).
+_Avoid_: Variant (reserved for stocked inventory, if that ever needs it), SKU.
+
+**Source Link**: A listing a Supplier can buy a Product from. A Product can
+have several — including two on the same shop — each with an optional note
+(usually the seller's name) that tells them apart.
+_Avoid_: Source URL (the old single field).
 
 **Modifier**: A Store-wide, reusable attribute type (e.g. "Color",
 "Size") with a global list of Options. Attached to whichever Products use
@@ -74,8 +87,8 @@ apply to it — not every Product using "Color" comes in every color.
 _Avoid_: Variant, value.
 
 **Order**: A Customer's request, logged by a Support Agent — a header
-(who, when) holding one or more Order Items. Has no status of its own;
-see Order Item. Identified by its Order Number (e.g. "#u2cj3c") — random,
+(who, when) holding one or more Order Items. Its **Order Status** is
+derived from its items, never stored (see below). Identified by its Order Number (e.g. "#u2cj3c") — random,
 not sequential, so it can't be used to guess how many orders a Store has
 ever placed; never the database id, which nobody says aloud.
 _Avoid_: Purchase, transaction, cart.
@@ -87,33 +100,80 @@ Items by Product across many different Orders and Customers at once, not
 by whole Order, so status can't live at the Order level.
 _Avoid_: Line item, order line.
 
+### Order Status
+
+The whole Order's state, derived from its Order Items (ADR-0010). A
+different vocabulary from Order Item Status on purpose, so the two never
+read alike.
+
+**Draft**: Not placed yet.
+**Pending**: Placed, and at least one item is still in progress (To buy,
+Purchased, Received or Packed) — even if others were already Sent. Shown
+with progress, e.g. "1 of 3 sent".
+**Completed**: Nothing in progress, and at least one item was Sent; any
+others were Cancelled. A partly-fulfilled Order is still Completed — the
+Order page shows which items were cancelled.
+**Cancelled**: Every item was Cancelled.
+
+**Cancel order**: cancels every item still in progress on one Order;
+Sent items are left alone.
+_Avoid_: Partial (considered and dropped), Placed as a status.
+
 ### Order Item Status
 
-Cancelled is reachable from any other stage — the business needs a way to
+Cancelled is reachable from any stage before Sent — the business needs a way to
 record "this isn't happening" no matter how far along an Item got, rather
-than forcing it through irrelevant stages first.
+than forcing it through irrelevant stages first. Drawn in the
+[Order Item lifecycle](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1).
 
-**Pending**: Logged, not yet purchased.
+**To buy**: Logged, not yet purchased. Was "Pending" — renamed so it can't
+be mistaken for the Order's Pending (ADR-0010).
+**Unsourced**: The Supplier couldn't buy it and handed it to Support, with
+a reason. Support talks to the customer, then sends it back To buy (Try
+again, with a note marked *retry*) or Cancels it. Still open: the Order
+stays Pending (ADR-0013).
 **Purchased**: Supplier bought it on Lazada/TikTok Shop.
 **Received**: Physically arrived with the Support Agent — the signal that
 unlocks packing. Purchased alone isn't enough. Deliberately no separate
 "Shipped" stage for the in-transit window: it wouldn't unlock any new
 capability, so it's not worth the extra manual step.
 **Packed**: The Support Agent has boxed it, ready to send.
-**Completed**: Sent to the real Customer.
-**Cancelled**: Reachable from any stage above except Completed.
+**Sent**: Went out to the real Customer. Was "Completed" (ADR-0010).
+**Cancelled**: Reachable from any stage above except Sent.
 
 ### Purchase Queue
 
-The Supplier's dedicated view: Pending Order Items grouped by Product,
+The Supplier's dedicated view: To buy Order Items grouped by Product,
 across every Order and Customer, so the Supplier can batch-purchase
-everyone's request for the same Product in one pass.
+everyone's request for the same Product in one pass. Each Product opens in
+a **buy sheet** (photos, every Source Link, Save photo, Copy name), and is
+added to one Purchase ("Add to purchase, next"); recording it asks how many of
+each were actually bought. A line bought in part is split, and its
+**Shortfall** (the unbought rest) either stays in the queue marked
+"short" or goes to Support as Unsourced (ADR-0009, ADR-0013).
+**Can't source**: the Supplier handing a Product to Support as Unsourced,
+with a reason. It no longer cancels anything by itself.
 _Avoid_: Pending orders, buyer view.
+
+### Purchase
+
+One real checkout, wherever it was bought, recorded by a Supplier or Admin:
+the day, the total paid, the shop's order number, who bought
+it, and the invoice photos (several, attachable later). Can span several Products;
+the Order Items it bought point at it (ADR-0011). Listed under Purchases.
+_Avoid_: Purchase order, PO, transaction, receipt (the photo is the
+**invoice**).
 
 ### Packing Queue
 
 Support Agent's dedicated view of Order Items in Purchased / Received /
 Packed status — what's arrived and needs packing — kept separate from the
-full Order log.
-_Avoid_: Purchased orders view (fine in conversation; this is the
-canonical name going forward).
+full Order log. Labelled **Parcels** in the app (`/parcels`).
+Packed items can be narrowed to **Ready to send** — every open (not
+Cancelled or Sent) Order Item on the same Order is Packed — or
+**Waiting**, with a hint naming what the Order still waits on. Derived from
+the items, never stored (ADR-0009). Sending is per Order: **Send order**
+when it's ready; **Send what's here** (the rest ships later) or **Cancel the
+rest** when it's waiting.
+_Avoid_: Purchased orders view (fine in conversation). "Parcels" is the
+screen's label; Packing Queue is the concept.

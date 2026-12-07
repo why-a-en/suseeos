@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { itemStatusLabel } from "@/lib/item-status";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { isUuid } from "@/lib/uuid";
@@ -14,12 +15,11 @@ import {
 } from "@/db/schema";
 import { Screen, ScrollBody } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
-import { Badge, type OrderItemStatus } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
+import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, OPEN_ITEM_STATUSES, orderProgress, orderStatusOf } from "@/lib/order-status";
+import { CancelOrderButton } from "./cancel-order-button";
 import { EmptyState } from "@/components/ui/empty-state";
 
-function display(status: string): OrderItemStatus {
-  return (status.charAt(0).toUpperCase() + status.slice(1)) as OrderItemStatus;
-}
 
 /** A line's extended price, formatted, or "—" when the product has no set
  *  price. No currency suffix — the total below carries it once. Mirrors
@@ -62,7 +62,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         productName: products.name,
         quantity: orderItems.quantity,
         status: orderItems.status,
-        price: products.price,
+        price: orderItems.unitPrice,
       })
       .from(orderItems)
       .innerJoin(products, eq(products.id, orderItems.productId))
@@ -107,16 +107,18 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     else priceTotal += Number(item.price) * item.quantity;
   }
   const showAmounts = priceTotal > 0;
+
+  const status = orderStatusOf(order.placedAt !== null, items);
+  const progress = status === "pending" ? orderProgress(items) : null;
+  const openCount = items.filter((i) => (OPEN_ITEM_STATUSES as readonly string[]).includes(i.status)).length;
   const totalText = `${priceTotal.toLocaleString()} MMK${hasUnpricedItem ? "+" : ""}`;
 
   return (
     <Screen>
-      {/* Read-only — no "add item" (an Order is closed to new Items once
-          placed, see saveOrder's own comment) and no cancel action either:
-          this page is the record of what happened, not where you act on an
-          item's lifecycle. That happens from the Purchase Queue ("Can't
-          source") or Parcels (its own Cancel), where the person actually
-          working that stage is looking at it. */}
+      {/* No "add item" — an Order is closed to new Items once placed (see
+          saveOrder's own comment). Item-by-item work happens in the Purchase
+          Queue and Parcels; the one action here is Order-wide: "Cancel
+          order", for when the customer no longer wants what's left. */}
       {/* Order number as the eyebrow, customer name as the title — the
           TopBar's normal two-line shape, not one line carrying both. The
           phone number used to sit in the eyebrow instead, but that's
@@ -126,11 +128,11 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       <ScrollBody>
         <div className="grid gap-4 px-5 py-4">
           <div className="flex items-center gap-2">
-            {/* Order-level state — the only one there is (ADR-0001): whether
-                it's been placed yet. Separate from each Item's own status
-                badge below, which is what a freshly-placed order's items
-                start as ("Pending") regardless of this. */}
-            <Badge tone={order.placedAt ? "accent" : "quiet"}>{order.placedAt ? "Placed" : "Draft"}</Badge>
+            {/* The Order's own status, derived from its items (ADR-0010) —
+                a pill, so it never reads as one of the square item chips
+                below. */}
+            <Badge tone={ORDER_STATUS_TONE[status]}>{ORDER_STATUS_LABEL[status]}</Badge>
+            {progress ? <span className="font-ui text-small text-text-muted">{progress}</span> : null}
             <span className="font-ui text-small text-text-faint">by {order.creatorName}</span>
           </div>
 
@@ -153,11 +155,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           <section className="grid gap-2">
             <span className="font-mono text-label tracking-label uppercase text-text-faint">Items</span>
 
-            {/* Reachable only for an order whose items were all cancelled
-                elsewhere (Purchase Queue / Parcels) — nothing on this page
-                does that, so the copy doesn't invite it. */}
+            {/* Reachable only for an order with no items at all. */}
             {items.length === 0 ? (
-              <EmptyState icon="package" title="Nothing on this order." body="Every item on it was cancelled." />
+              <EmptyState icon="package" title="Nothing on this order." body="It has no items." />
             ) : (
               <>
                 {items.map((item) => (
@@ -170,7 +170,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                         {showAmounts && item.status !== "cancelled" ? ` · ${lineAmount(item.price, item.quantity)}` : ""}
                       </p>
                     </div>
-                    <Badge status={display(item.status)} size="sm" />
+                    <Badge status={itemStatusLabel(item.status)} size="sm" />
                   </div>
                 ))}
                 <div className="flex items-baseline justify-between pt-1">
@@ -187,6 +187,8 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               </>
             )}
           </section>
+
+          {status === "pending" && openCount > 0 ? <CancelOrderButton orderId={order.id} openCount={openCount} /> : null}
         </div>
       </ScrollBody>
     </Screen>

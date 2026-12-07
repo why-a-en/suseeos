@@ -3,7 +3,8 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { isUuid } from "@/lib/uuid";
-import { orders, orderItems, orderItemModifiers, customers, products, modifiers, modifierOptions, productModifierOptions } from "@/db/schema";
+import { orders, orderItems, orderItemModifiers, customers, products, productImages, modifierOptions } from "@/db/schema";
+import { loadCombinationOverrides, loadModifierGroups, loadSourceLinks } from "@/services/products";
 import { NewOrderWizard, type WizardProduct, type DraftResume } from "../new-order-wizard";
 import { fetchCustomerBrowse } from "../query";
 
@@ -21,43 +22,44 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
 
   const data = await withCurrentOrganization(async ({ organizationId, tx }) => {
     const productRows = await tx
-      .select({ id: products.id, name: products.name, price: products.price, sourceUrl: products.sourceUrl })
+      .select({ id: products.id, name: products.name, price: products.price })
       .from(products)
       .where(and(eq(products.organizationId, organizationId), eq(products.status, "active")))
       .orderBy(asc(products.name));
 
     const activeProductIds = productRows.map((p) => p.id);
-    const modifierRows =
+    // Every image, not just the primary: the row thumbnail shows the first,
+    // and the expanded picker lets the agent page through the rest
+    // (ImageViewer) to check they're adding the right variant.
+    const imageRows =
       activeProductIds.length === 0
         ? []
         : await tx
-            .select({
-              productId: productModifierOptions.productId,
-              modifierId: modifiers.id,
-              modifierName: modifiers.name,
-              optionId: modifierOptions.id,
-              optionValue: modifierOptions.value,
-            })
-            .from(productModifierOptions)
-            .innerJoin(modifierOptions, eq(modifierOptions.id, productModifierOptions.modifierOptionId))
-            .innerJoin(modifiers, eq(modifiers.id, modifierOptions.modifierId))
-            .where(inArray(productModifierOptions.productId, activeProductIds))
-            .orderBy(asc(modifiers.name), asc(modifierOptions.sortOrder));
-
-    const groupsByProduct = new Map<string, Map<string, { id: string; name: string; options: { id: string; value: string }[] }>>();
-    for (const row of modifierRows) {
-      const groups = groupsByProduct.get(row.productId) ?? new Map();
-      if (!groups.has(row.modifierId)) groups.set(row.modifierId, { id: row.modifierId, name: row.modifierName, options: [] });
-      groups.get(row.modifierId)!.options.push({ id: row.optionId, value: row.optionValue });
-      groupsByProduct.set(row.productId, groups);
+            .select({ productId: productImages.productId, url: productImages.url })
+            .from(productImages)
+            .where(inArray(productImages.productId, activeProductIds))
+            .orderBy(asc(productImages.sortOrder));
+    const imagesByProduct = new Map<string, string[]>();
+    for (const img of imageRows) {
+      const list = imagesByProduct.get(img.productId) ?? [];
+      list.push(img.url);
+      imagesByProduct.set(img.productId, list);
     }
+
+    const [groupsByProduct, linksByProduct, overridesByProduct] = await Promise.all([
+      loadModifierGroups(tx, activeProductIds),
+      loadSourceLinks(tx, activeProductIds),
+      loadCombinationOverrides(tx, activeProductIds),
+    ]);
 
     const wizardProducts: WizardProduct[] = productRows.map((p) => ({
       id: p.id,
       name: p.name,
       price: p.price,
-      sourceUrl: p.sourceUrl,
-      modifierGroups: Array.from(groupsByProduct.get(p.id)?.values() ?? []),
+      sourceLinks: linksByProduct.get(p.id) ?? [],
+      images: imagesByProduct.get(p.id) ?? [],
+      modifierGroups: groupsByProduct.get(p.id) ?? [],
+      combinations: Object.fromEntries(overridesByProduct.get(p.id) ?? []),
     }));
 
     if (!draftId) return { wizardProducts, resume: null as DraftResume | null };
@@ -97,10 +99,11 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
         quantity: orderItems.quantity,
         productName: products.name,
         productPrice: products.price,
+        unitPrice: orderItems.unitPrice,
       })
       .from(orderItems)
       .innerJoin(products, eq(products.id, orderItems.productId))
-      .where(and(eq(orderItems.orderId, order.id), eq(orderItems.status, "pending")));
+      .where(and(eq(orderItems.orderId, order.id), eq(orderItems.status, "to_buy")));
 
     const itemIds = itemRows.map((r) => r.id);
     const selectionRows =
@@ -129,7 +132,9 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       items: itemRows.map((r) => ({
         productId: r.productId,
         productName: r.productName,
-        price: r.productPrice,
+        // The price recorded when the draft was saved; re-saving prices it
+        // afresh (saveOrder), so this is only what the docket shows meanwhile.
+        price: r.unitPrice ?? r.productPrice,
         selection: selectionsByItem.get(r.id)?.values ?? [],
         modifierOptionIds: selectionsByItem.get(r.id)?.optionIds ?? [],
         quantity: r.quantity,

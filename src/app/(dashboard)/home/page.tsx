@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { requireUser, roleLabel, type AppRole } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { orders, orderItems, customers, products } from "@/db/schema";
@@ -9,6 +9,8 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/icon";
+import { getStoreSetup, isSetupDismissed, type StoreSetup } from "@/lib/store-setup";
+import { SetupChecklist } from "./setup-checklist";
 
 interface Shortcut {
   href: string;
@@ -21,14 +23,17 @@ interface Shortcut {
 //
 // A role's own tab-bar destinations stay out of its shortcuts — repeating a
 // tab here is just the same place twice, one tap further away. That rules
-// out Settings for both roles, and Orders for Support Agents (see
-// (dashboard)/layout.tsx's NAV_BY_ROLE). Supplier still gets Orders, as
-// "History": it isn't a tab for them, and it's a different job from their
-// own Purchase Queue.
+// out Settings for every role, Orders for Support Agents and Insights for
+// Admins (see (dashboard)/layout.tsx's NAV_BY_ROLE). Supplier still gets
+// Orders, as "History": it isn't a tab for them, and it's a different job
+// from their own Purchase Queue. Admin gets it first — it was their tab
+// before Insights took the slot, and it's still what they open most.
 const SHORTCUTS_BY_ROLE: Record<AppRole, Shortcut[]> = {
   admin: [
+    { href: "/orders", label: "Orders", icon: "receipt" },
     { href: "/admin/staff", label: "Staff", icon: "user-plus" },
     { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
+    { href: "/purchases", label: "Purchases", icon: "receipt-text" },
     { href: "/parcels", label: "Parcels", icon: "box" },
     { href: "/customers", label: "Customers", icon: "users" },
     { href: "/products", label: "Products", icon: "package" },
@@ -42,6 +47,7 @@ const SHORTCUTS_BY_ROLE: Record<AppRole, Shortcut[]> = {
   ],
   supplier: [
     { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
+    { href: "/purchases", label: "Purchases", icon: "receipt-text" },
     { href: "/orders", label: "History", icon: "history" },
     { href: "/customers", label: "Customers", icon: "users" },
     { href: "/products", label: "Products", icon: "package" },
@@ -66,6 +72,11 @@ interface HomeData {
   draftPreview: { id: string; customerName: string; itemCount: number }[];
   purchaseTotal: number;
   purchasePreview: { productId: string; productName: string; totalQuantity: number; orderCount: number }[];
+  /** Items a Supplier handed to Support that nobody has decided on yet
+   *  (docs/adr/0013-unsourced-and-buy-sheet.md). */
+  unsourcedCount: number;
+  /** Admin only, and only while the card is still wanted — null hides it. */
+  setup: StoreSetup | null;
 }
 
 export default async function HomePage() {
@@ -75,6 +86,9 @@ export default async function HomePage() {
   // access is a superset of the other two roles.
   const seesDrafts = user.role === "support_agent" || user.role === "admin";
   const seesPurchaseQueue = user.role === "supplier" || user.role === "admin";
+  // Support decides what happens to Unsourced items (they talk to the
+  // customer); Admin can too.
+  const decidesUnsourced = user.role === "support_agent" || user.role === "admin";
 
   // "Today" (and the greeting below) is server-local time — there's no
   // per-org timezone on the schema yet (see db/schema.ts's orders table), so
@@ -90,8 +104,14 @@ export default async function HomePage() {
   // many rows render before "See all".
   const PREVIEW_CAP = 5;
 
-  const { ordersToday, draftTotal, draftPreview, purchaseTotal, purchasePreview } = await withCurrentOrganization(
-    async ({ organizationId, tx }): Promise<HomeData> => {
+  const wantsSetup = user.role === "admin" && !(await isSetupDismissed(user.organizationId));
+
+  const { ordersToday, draftTotal, draftPreview, purchaseTotal, purchasePreview, unsourcedCount, setup } = await withCurrentOrganization(
+    async (ctx): Promise<HomeData> => {
+      const { organizationId, tx } = ctx;
+      const progress = wantsSetup ? await getStoreSetup(ctx) : null;
+      const setup = progress && !(progress.hasStaff && progress.hasProducts) ? progress : null;
+
       const rows = await tx
         .select({ id: orders.id })
         .from(orders)
@@ -108,7 +128,7 @@ export default async function HomePage() {
         .select({ productId: orderItems.productId, productName: products.name, orderId: orderItems.orderId, quantity: orderItems.quantity })
         .from(orderItems)
         .innerJoin(products, eq(products.id, orderItems.productId))
-        .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "pending")));
+        .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "to_buy")));
 
       const byProduct = new Map<string, { productId: string; productName: string; totalQuantity: number; orderIds: Set<string> }>();
       for (const r of pendingRows) {
@@ -126,12 +146,17 @@ export default async function HomePage() {
       const purchaseTotal = groups.length;
       const purchasePreview = seesPurchaseQueue ? groups.slice(0, PREVIEW_CAP) : [];
 
+      const [{ unsourcedCount }] = await tx
+        .select({ unsourcedCount: sql<number>`count(*)::int` })
+        .from(orderItems)
+        .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "unsourced")));
+
       // Drafts aren't a "today" thing — one could sit unfinished for days —
       // and only Support ever creates or resumes one (Supplier never sees
       // the wizard that makes one, see (dashboard)/layout.tsx's canCreate
       // gate), so only they get the list below (and the count is 0, not
       // fetched, for anyone else).
-      if (!seesDrafts) return { ordersToday, draftTotal: 0, draftPreview: [], purchaseTotal, purchasePreview };
+      if (!seesDrafts) return { ordersToday, draftTotal: 0, draftPreview: [], purchaseTotal, purchasePreview, unsourcedCount, setup };
 
       const draftRows = await tx
         .select({ id: orders.id, customerName: customers.name })
@@ -152,6 +177,8 @@ export default async function HomePage() {
         draftPreview: draftRows.slice(0, PREVIEW_CAP).map((d) => ({ id: d.id, customerName: d.customerName, itemCount: itemCountById.get(d.id) ?? 0 })),
         purchaseTotal,
         purchasePreview,
+        unsourcedCount,
+        setup,
       };
     },
   );
@@ -166,6 +193,27 @@ export default async function HomePage() {
           </div>
         </div>
 
+        {setup ? <SetupChecklist setup={setup} /> : null}
+
+        {/* Waiting on a person, so it goes above everything else: an item
+            the Supplier couldn't buy stays stuck until Support has spoken
+            to the customer. */}
+        {decidesUnsourced && unsourcedCount > 0 ? (
+          <Link
+            href="/unsourced"
+            className="ds-nav-link mx-5 mt-4 flex items-center gap-3 rounded-md border-2 border-surface-invert bg-surface-card px-4 py-3 text-text-strong shadow-raised"
+          >
+            <Icon name="triangle-alert" size={20} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-ui text-body-strong">
+                {unsourcedCount} {unsourcedCount === 1 ? "item needs" : "items need"} a decision
+              </span>
+              <span className="block font-ui text-small text-text-muted">The Supplier couldn&apos;t buy {unsourcedCount === 1 ? "it" : "them"}</span>
+            </span>
+            <Icon name="chevron-right" size={18} />
+          </Link>
+        ) : null}
+
         <div className="flex gap-3 px-5 pt-3">
           <StatTile value={ordersToday} label="Orders today" />
           <StatTile value={purchaseTotal} label="To purchase" />
@@ -179,8 +227,13 @@ export default async function HomePage() {
               href={s.href}
               className="ds-nav-link flex flex-col items-center justify-center gap-2.5 rounded-md border border-line-hairline bg-surface-card px-3 py-5 text-text-strong shadow-raised"
             >
-              <span className="flex size-10 items-center justify-center rounded-full bg-surface-raised">
+              <span className="relative flex size-10 items-center justify-center rounded-full bg-surface-raised">
                 <Icon name={s.icon} size={20} />
+                {s.href === "/unsourced" && unsourcedCount > 0 ? (
+                  <span className="absolute -top-1 -right-2 min-w-5 rounded-full bg-accent px-1.5 text-center font-ui text-[11px] leading-5 font-bold text-accent-ink [font-variant-numeric:tabular-nums]">
+                    {unsourcedCount}
+                  </span>
+                ) : null}
               </span>
               <span className="text-center font-ui text-small-strong">{s.label}</span>
             </Link>

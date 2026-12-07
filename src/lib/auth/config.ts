@@ -6,10 +6,12 @@ import { defaultAc, userAc } from "better-auth/plugins/admin/access";
 import { createAccessControl } from "better-auth/plugins/access";
 import { PLATFORM_ADMIN_ROLE } from "./platform-admins";
 import { nextCookies } from "better-auth/next-js";
-import { eq } from "drizzle-orm";
+import { and, count, eq, gt, like } from "drizzle-orm";
+import { after } from "next/server";
 import { db } from "@/db/client";
 import * as schema from "@/db/schema";
-import { sendInvitationEmail } from "@/lib/email/send";
+import { appBaseURL } from "@/lib/app-url";
+import { sendInvitationEmail, sendPasswordResetEmail } from "@/lib/email/send";
 import { hashPassword, verifyPassword } from "./hash";
 
 // Display label for a member role. Inlined rather than imported from
@@ -40,15 +42,17 @@ const orgAdminRole = orgAccess.newRole({
 });
 const orgStaffRole = orgAccess.newRole({ organization: [], member: [], invitation: [] });
 
-// The admin plugin's own gate on *its* endpoints (impersonate, ban,
-// set-role, …) — same "not the real authorization" caveat as orgAccess
+// The admin plugin's own gate on *its* endpoints (ban, set-role, …) — same "not the real authorization" caveat as orgAccess
 // above; requirePlatformUser() + the allowlisted role is what actually
 // decides who reaches /platform. `platformAdminRole` carries the exact
 // permissions the plugin's built-in "admin" role would — just under a name
 // that can't be confused with a Store's own `members.role = "admin"`, a
-// completely different axis (docs/adr/0007-platform-admin-role.md).
+// completely different axis (docs/adr/0007-platform-admin-role.md) — minus
+// "impersonate": acting as a client's user was removed, and leaving the
+// permission would keep the plugin's own /admin/impersonate-user endpoint
+// open to operators with no audit row and no banner.
 const platformAdminRole = defaultAc.newRole({
-  user: ["create", "list", "set-role", "ban", "impersonate", "delete", "set-password", "set-email", "get", "update"],
+  user: ["create", "list", "set-role", "ban", "delete", "set-password", "set-email", "get", "update"],
   session: ["list", "revoke", "delete"],
 });
 
@@ -82,6 +86,43 @@ function resolveBaseURL(): string {
 
   const host = process.env.VERCEL_BRANCH_URL ?? process.env.VERCEL_URL;
   return host ? `https://${host}` : "http://localhost:3000";
+}
+
+// Self-service reset (docs/adr/0008-self-service-password-reset.md). One
+// hour is long enough to find the email on a slow connection and short
+// enough that a link sitting in an inbox isn't a standing key.
+const RESET_TOKEN_TTL_SECONDS = 60 * 60;
+// At most one reset email per account per this window. Without it the
+// public form is a way to flood someone's inbox with our mail.
+const RESET_EMAIL_COOLDOWN_MS = 60 * 1000;
+
+/** True when a reset token was already issued for this user inside the
+ *  cooldown, besides the one better-auth just wrote — i.e. this request is a
+ *  repeat. The extra token is harmless (never emailed, expires unused). */
+async function resetRecentlyRequested(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(schema.verifications)
+    .where(
+      and(
+        eq(schema.verifications.value, userId),
+        like(schema.verifications.identifier, "reset-password:%"),
+        gt(schema.verifications.createdAt, new Date(Date.now() - RESET_EMAIL_COOLDOWN_MS)),
+      ),
+    );
+  return (row?.n ?? 0) > 1;
+}
+
+/** Runs `task` after the response has gone out when there is a response —
+ *  so how long the send takes can't tell the asker whether the address has
+ *  an account. Outside a request (tests, scripts) `after` throws; there is
+ *  no response to protect, so just run it. */
+async function afterResponse(task: () => Promise<void>): Promise<void> {
+  try {
+    after(task);
+  } catch {
+    await task();
+  }
 }
 
 export const auth = betterAuth({
@@ -146,6 +187,37 @@ export const auth = betterAuth({
       hash: hashPassword,
       verify: ({ hash, password }) => verifyPassword(hash, password),
     },
+
+    // Self-service "forgot password" (ADR-0008, superseding ADR-0003 §3).
+    // better-auth only calls this for an address that has an account, and
+    // answers the asker identically either way; everything here keeps it
+    // that way — no throw, and the send itself happens after the response.
+    resetPasswordTokenExpiresIn: RESET_TOKEN_TTL_SECONDS,
+    sendResetPassword: async ({ user, token }) => {
+      if (await resetRecentlyRequested(user.id)) return;
+      // Our own page, not the `url` better-auth offers — that points at its
+      // HTTP handler's callback route, which this app never mounts.
+      const url = `${appBaseURL()}/reset-password?token=${encodeURIComponent(token)}`;
+      await afterResponse(async () => {
+        try {
+          await sendPasswordResetEmail({ to: user.email, name: user.name, url, expiresIn: "1 hour" });
+        } catch (error) {
+          console.error("[password-reset] email failed to send", error);
+        }
+      });
+    },
+    // A reset is someone proving they own the inbox, so ADR-0003 decision 5
+    // applies: whoever they suspect knows the old password loses every
+    // session, on every Store.
+    revokeSessionsOnPasswordReset: true,
+    // They chose this password themselves, so an Admin-issued temporary one
+    // they never got round to replacing no longer needs replacing.
+    onPasswordReset: async ({ user }) => {
+      await db
+        .update(schema.users)
+        .set({ mustChangePassword: false, updatedAt: new Date() })
+        .where(eq(schema.users.id, user.id));
+    },
   },
 
   session: {
@@ -193,11 +265,19 @@ export const auth = betterAuth({
       // (ADR-0006 §5). Kept out of any service transaction by construction:
       // the plugin fires it after its own write.
       sendInvitationEmail: async (data) => {
+        // Inline rather than services/invitee.ts's emailHasAccount — the
+        // same one-row lookup, without config.ts reaching into services/.
+        const [account] = await db
+          .select({ id: schema.users.id })
+          .from(schema.users)
+          .where(eq(schema.users.email, data.email.toLowerCase()))
+          .limit(1);
         await sendInvitationEmail({
           to: data.email,
           storeName: data.organization.name,
           roleLabel: ROLE_LABEL[data.role] ?? data.role,
           token: data.id,
+          hasAccount: Boolean(account),
         });
       },
     }),

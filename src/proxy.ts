@@ -29,6 +29,10 @@ export function proxy(request: NextRequest) {
   // every other route would bounce them to /login before the page — the one
   // place that actually reads ?token= — ever renders, silently dropping it.
   //
+  // The password-reset pair is public for the same reason: the person on
+  // them is there precisely because they can't sign in
+  // (docs/adr/0008-self-service-password-reset.md).
+  //
   // /api/health is the uptime checker's target — it has no session to send,
   // and a 307-to-/login in place of a real 200/503 would make "the app is
   // fine" and "the app is down" both look identical from outside.
@@ -41,6 +45,8 @@ export function proxy(request: NextRequest) {
   const isPublicRoute =
     pathname.startsWith("/login") ||
     pathname.startsWith("/invite/accept") ||
+    pathname.startsWith("/forgot-password") ||
+    pathname.startsWith("/reset-password") ||
     pathname.startsWith("/api/health") ||
     pathname.startsWith("/monitoring");
 

@@ -1,0 +1,116 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Recording a purchase",
+    "locale": "en",
+    "output": ".archify/workflow-purchase-queue/purchase-queue.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/why-a-en/suseeos.git",
+      "provider": "github",
+      "revision": "fd1ad93138d4b51f2ab65e2306c4b19f9c9c2490"
+    },
+    "legend": {
+      "entries": {
+        "frontend": { "label": "Supplier's screen" },
+        "backend": { "label": "Server step" },
+        "database": { "label": "Saved record" },
+        "security": { "label": "Check or stop" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "supplier", "label": "Supplier" },
+    { "id": "server", "label": "recordPurchase" },
+    { "id": "result", "label": "Where lines end up" },
+    { "id": "stop", "label": "Stopped or given up", "variant": "exception" }
+  ],
+  "mainPath": ["queue", "basket", "record", "guard", "split", "purchase", "parcels"],
+  "nodes": [
+    {
+      "id": "queue", "lane": "supplier", "col": 0, "type": "frontend",
+      "label": "Purchase Queue", "sublabel": "To buy, by Product",
+      "explanation": "One card per Product with lines still To buy, across every Order and Customer, oldest first.",
+      "sources": [{ "path": "src/app/(dashboard)/purchase-queue/query.ts", "line": 43, "end_line": 66, "label": "loadPurchaseGroups" }]
+    },
+    {
+      "id": "basket", "lane": "supplier", "col": 1, "type": "frontend",
+      "label": "Add to purchase", "sublabel": "pick the cards bought",
+      "explanation": "Picking only builds the basket on screen; nothing is saved until the record step.",
+      "sources": [{ "path": "src/app/(dashboard)/purchase-queue/purchase-queue-view.tsx", "line": 37, "end_line": 60, "label": "basket" }]
+    },
+    {
+      "id": "record", "lane": "supplier", "col": 2, "type": "frontend",
+      "label": "Record step", "sublabel": "how many + checkout",
+      "explanation": "Bought is pre-filled to everything and shared out oldest order first; any line can be changed. One shortfall choice covers the checkout. Total paid, day, platform, order number and invoice photos describe the checkout.",
+      "sources": [
+        { "path": "src/app/(dashboard)/purchase-queue/record/page.tsx", "line": 18, "end_line": 42, "label": "record page" },
+        { "path": "src/app/(dashboard)/purchase-queue/actions.ts", "line": 28, "end_line": 36, "label": "role check" }
+      ]
+    },
+    {
+      "id": "guard", "lane": "server", "col": 3, "type": "security",
+      "label": "Still To buy?", "sublabel": "locks every picked line",
+      "explanation": "Every picked line is read and locked. If any is no longer To buy, nothing at all is written.",
+      "sources": [{ "path": "src/services/purchasing.ts", "line": 153, "end_line": 182, "label": "lock and check" }]
+    },
+    {
+      "id": "split", "lane": "server", "col": 4, "type": "backend",
+      "label": "Bought vs asked", "sublabel": "per line",
+      "explanation": "All bought: the line moves to Purchased. Part bought: it splits, the bought part moves on and the rest becomes a new line. None bought: the line is left, or cancelled if the shortfall is Can't source.",
+      "sources": [{ "path": "src/services/purchasing.ts", "line": 197, "end_line": 251, "label": "per-line outcome" }]
+    },
+    {
+      "id": "purchase", "lane": "server", "col": 5, "type": "database",
+      "label": "Purchase saved", "sublabel": "total, day, invoice",
+      "explanation": "Created only when something was bought: one row for the whole checkout, plus its invoice photos. Bought lines point at it.",
+      "sources": [{ "path": "src/services/purchasing.ts", "line": 184, "end_line": 195, "label": "create Purchase" }]
+    },
+    {
+      "id": "parcels", "lane": "result", "col": 5, "type": "frontend",
+      "label": "Purchased", "sublabel": "shows on Parcels"
+    },
+    {
+      "id": "leftover", "lane": "result", "col": 4, "type": "frontend",
+      "label": "Still To buy", "sublabel": "back on the card, marked short"
+    },
+    {
+      "id": "stale", "lane": "stop", "col": 3, "type": "security",
+      "label": "Nothing saved", "sublabel": "refresh and try again"
+    },
+    {
+      "id": "unsourced", "lane": "stop", "col": 4, "type": "security",
+      "label": "Cancelled", "sublabel": "listed on Unsourced"
+    }
+  ],
+  "edges": [
+    { "id": "pick", "from": "queue", "to": "basket" },
+    { "id": "open-record", "from": "basket", "to": "record", "label": "record" },
+    { "id": "save", "from": "record", "to": "guard", "label": "save", "variant": "emphasis" },
+    { "id": "unchanged", "from": "guard", "to": "split", "label": "yes" },
+    { "id": "changed", "from": "guard", "to": "stale", "label": "a line changed", "variant": "security", "role": "error" },
+    { "id": "something-bought", "from": "split", "to": "purchase", "label": "any bought" },
+    { "id": "to-parcels", "from": "purchase", "to": "parcels", "label": "bought lines", "variant": "emphasis" },
+    { "id": "keep", "from": "split", "to": "leftover", "label": "short: keep", "role": "branch" },
+    { "id": "give-up", "from": "split", "to": "unsourced", "label": "short: can't source", "variant": "security", "role": "error" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One checkout, one Purchase",
+      "items": [
+        "A checkout can cover several Products; it is still one purchases row.",
+        "Only bought lines link to it. A leftover links to a later Purchase when it's bought."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "What the Supplier must enter",
+      "items": [
+        "Total paid in MMK, above zero, whenever anything was bought.",
+        "The day (not in the future), and the platform. Invoice photos can come later, up to 10."
+      ]
+    }
+  ]
+}

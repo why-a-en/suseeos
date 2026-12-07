@@ -12,16 +12,12 @@ import { EmptyState } from "@/components/ui/empty-state";
 export interface ProductRowData {
   id: string;
   name: string;
-  price: string | null;
+  /** "15,000 MMK", or a range when Combinations differ. */
+  priceLabel?: string;
   sourceUrl: string | null;
   archived: boolean;
   image?: string;
   modifiers: string[];
-}
-
-function formatPrice(price: string | null): string | undefined {
-  if (!price) return undefined;
-  return `${Number(price).toLocaleString()} MMK`;
 }
 
 export function ProductsView({ products, canCreate }: { products: ProductRowData[]; canCreate: boolean }) {
@@ -59,7 +55,7 @@ export function ProductsView({ products, canCreate }: { products: ProductRowData
                 key={p.id}
                 href={`/products/${p.id}`}
                 name={p.name}
-                meta={formatPrice(p.price)}
+                meta={p.priceLabel}
                 image={p.image}
                 modifiers={p.modifiers}
                 sourceUrl={p.sourceUrl}
@@ -67,7 +63,7 @@ export function ProductsView({ products, canCreate }: { products: ProductRowData
             ))}
             {archived.length > 0 && <SectionHeader>Archived</SectionHeader>}
             {archived.map((p) => (
-              <ProductRow key={p.id} href={`/products/${p.id}`} name={p.name} meta={formatPrice(p.price)} image={p.image} modifiers={p.modifiers} archived />
+              <ProductRow key={p.id} href={`/products/${p.id}`} name={p.name} meta={p.priceLabel} image={p.image} modifiers={p.modifiers} archived />
             ))}
           </>
         )}

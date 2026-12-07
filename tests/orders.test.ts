@@ -157,7 +157,7 @@ describe("saveOrder", () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0].quantity).toBe(3);
-    expect(items[0].status).toBe("pending");
+    expect(items[0].status).toBe("to_buy");
 
     const mods = await asOrg(orgId, ({ tx }) =>
       tx
@@ -387,7 +387,7 @@ describe("cancelOrderItem", () => {
     const [after] = await asOrg(orgId, ({ tx }) =>
       tx.select().from(orderItems).where(eq(orderItems.id, item.id)),
     );
-    expect(after.status).toBe("pending");
+    expect(after.status).toBe("to_buy");
   });
 });
 

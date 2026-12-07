@@ -1,11 +1,12 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getProductImageUploadUrlAction } from "@/app/(dashboard)/products/actions";
 import { useFieldControlId } from "@/components/ui/field";
 import { Icon } from "@/components/icon";
 import { Button } from "@/components/ui/button";
+import { ImageViewer } from "@/components/ui/image-viewer";
 import { cn } from "@/lib/utils";
 import { fieldShellWrapper } from "@/components/ui/field-shell";
 
@@ -17,6 +18,8 @@ type UploadedImage = {
 };
 
 type ExistingImage = { id: string; url: string };
+
+type GetUploadUrl = (filename: string, contentType: string) => Promise<{ uploadUrl: string; publicUrl: string }>;
 
 /**
  * Uploads straight to R2 from the browser (src/lib/storage.ts) — the
@@ -74,12 +77,26 @@ export function ImageUploadField({
   name = "imageUrls",
   removedFieldName = "removedImageIds",
   initialImages = [],
+  getUploadUrl = getProductImageUploadUrlAction,
+  max,
+  addLabel = "Add photos",
+  onBusyChange,
 }: {
   name?: string;
   /** Hidden-input name carrying the ids of `initialImages` the agent removed. */
   removedFieldName?: string;
   /** Already-saved images, for the edit form — omitted entirely on create. */
   initialImages?: ExistingImage[];
+  /** The Server Action that signs the upload, which also decides where in
+   *  the bucket it lands. Product photos by default. */
+  getUploadUrl?: GetUploadUrl;
+  /** At most this many photos: the picker disables once reached, and picks
+   *  one file at a time when this is 1. */
+  max?: number;
+  addLabel?: string;
+  /** Told whenever an upload starts or finishes, so a form can hold its
+   *  submit until the photo it's about to save has actually landed. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
@@ -91,17 +108,28 @@ export function ImageUploadField({
 
   const existing = initialImages.filter((img) => !removedIds.includes(img.id));
   const totalCount = existing.length + images.length;
+  const full = max !== undefined && totalCount >= max;
+  const busy = images.some((img) => img.status === "uploading");
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  // Tap any tile to see it full-screen. Same order as the grid — saved
+  // photos first, then this session's uploads (as their local blob: preview,
+  // so a photo is viewable the instant it's picked, mid-upload or not).
+  const viewerUrls = [...existing.map((img) => img.url), ...images.map((img) => img.previewUrl)];
+  const [viewing, setViewing] = useState<number | null>(null);
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList) return;
 
-    for (const file of Array.from(fileList)) {
+    const room = max === undefined ? Infinity : Math.max(0, max - totalCount);
+    for (const file of Array.from(fileList).slice(0, room)) {
       const id = crypto.randomUUID();
       const previewUrl = URL.createObjectURL(file);
       setImages((prev) => [...prev, { id, previewUrl, publicUrl: "", status: "uploading" }]);
 
       try {
-        const { uploadUrl, publicUrl } = await getProductImageUploadUrlAction(file.name, file.type);
+        const { uploadUrl, publicUrl } = await getUploadUrl(file.name, file.type);
         const response = await fetch(uploadUrl, {
           method: "PUT",
           body: file,
@@ -161,10 +189,11 @@ export function ImageUploadField({
           // outranks a button's own text in accessible-name computation, so
           // without this override the name assistive tech announces would be
           // "Images" instead of what's actually printed on the button.
-          aria-label="Add photos"
+          aria-label={addLabel}
+          disabled={full}
           onClick={() => inputRef.current?.click()}
         >
-          Add photos
+          {addLabel}
         </Button>
         <span className="ml-auto truncate font-ui text-small text-text-faint">
           {totalCount === 0 ? "No photos yet" : `${totalCount} photo${totalCount === 1 ? "" : "s"}`}
@@ -173,7 +202,7 @@ export function ImageUploadField({
           ref={inputRef}
           type="file"
           accept="image/*"
-          multiple
+          multiple={max !== 1}
           tabIndex={-1}
           aria-hidden="true"
           className="hidden"
@@ -189,19 +218,21 @@ export function ImageUploadField({
 
       {(existing.length > 0 || images.length > 0) && (
         <ul className="flex list-none flex-wrap gap-2.5 p-0">
-          {existing.map((img) => (
+          {existing.map((img, i) => (
             <li key={img.id} className="relative size-20 overflow-hidden rounded-sm border border-line-hairline bg-surface-sunken">
               {/* Already-saved product photo, served from R2 by public URL —
                   a remote asset, so next/image would apply, but this tiny
                   fixed-size preview tile isn't worth the remote-pattern
                   config for what's already an optimized upload. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img.url} alt="" className="size-full object-cover" />
+              <ViewTile index={i} total={totalCount} onView={setViewing}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={img.url} alt="" className="size-full object-cover" />
+              </ViewTile>
               <RemoveTile onClick={() => removeExisting(img.id)} />
             </li>
           ))}
 
-          {images.map((img) => (
+          {images.map((img, i) => (
             <li
               key={img.id}
               className={cn(
@@ -211,8 +242,10 @@ export function ImageUploadField({
             >
               {/* Local blob: preview, not a remote/static asset — next/image
                   doesn't apply here, so a plain <img> is the right call. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={img.previewUrl} alt="" className={cn("size-full object-cover", img.status !== "done" && "opacity-60")} />
+              <ViewTile index={existing.length + i} total={totalCount} onView={setViewing}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={img.previewUrl} alt="" className={cn("size-full object-cover", img.status !== "done" && "opacity-60")} />
+              </ViewTile>
 
               {img.status === "uploading" && <span className="sr-only">Uploading…</span>}
 
@@ -235,10 +268,43 @@ export function ImageUploadField({
         </ul>
       )}
 
+      <ImageViewer images={viewerUrls} index={viewing} onIndexChange={setViewing} />
+
       {removedIds.map((id) => (
         <input key={id} type="hidden" name={removedFieldName} value={id} />
       ))}
     </div>
+  );
+}
+
+/** The tile's picture as a button that opens it full-screen (ImageViewer).
+ *  Fills the tile under the "×", which stays on top as its own target. The
+ *  error overlay also sits above it — a failed upload has nothing worth
+ *  viewing, only dismissing. */
+function ViewTile({
+  index,
+  total,
+  onView,
+  children,
+}: {
+  index: number;
+  total: number;
+  onView: (index: number) => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onView(index)}
+      aria-label={`View photo ${index + 1} of ${total}`}
+      className={cn(
+        "block size-full outline-none",
+        "transition-transform duration-fast ease-standard active:scale-95",
+        "focus-visible:shadow-[var(--focus-ring)]",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 

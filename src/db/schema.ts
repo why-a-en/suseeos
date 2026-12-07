@@ -8,11 +8,14 @@ import {
   boolean,
   integer,
   numeric,
+  date,
   timestamp,
   index,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { UNSOURCED_REASONS } from "@/lib/unsourced";
 
 // --- Enums ---------------------------------------------------------------
 
@@ -23,16 +26,33 @@ export const organizationStatusEnum = pgEnum("organization_status", ["active", "
 // by the membership, so it is revoked there too.
 export const memberStatusEnum = pgEnum("member_status", ["active", "suspended"]);
 export const productStatusEnum = pgEnum("product_status", ["active", "archived"]);
+// Where a Purchase was checked out. No longer asked for (ADR-0013: it's often
+// impossible to say — a Facebook seller, a link someone forwarded), so it's
+// only set on Purchases recorded before that; kept so they still say it.
+export const purchasePlatformEnum = pgEnum("purchase_platform", ["lazada", "tiktok_shop", "shopee", "shein", "other"]);
 // See docs/adr/0001-order-item-lifecycle-and-packing.md for why this has
 // five stages, not three, and why cancelled is reachable from all of them.
+// `to_buy` and `sent` were `pending` and `completed` until ADR-0010: those
+// two words now belong to the Order's own (derived) status, and an item's
+// lifecycle uses its own vocabulary so the two never read alike.
+//
+// `unsourced` (ADR-0013) sits beside `to_buy`, not after it: the Supplier
+// couldn't get it, and it waits for Support to decide — back to `to_buy`, or
+// `cancelled` once the customer has been told.
 export const orderItemStatusEnum = pgEnum("order_item_status", [
-  "pending",
+  "to_buy",
+  "unsourced",
   "purchased",
   "received",
   "packed",
-  "completed",
+  "sent",
   "cancelled",
 ]);
+
+// Why a Supplier handed an item to Support as Unsourced (ADR-0013). `short`
+// is set by the record step when a checkout got fewer than were ordered;
+// the rest are picked by the Supplier from the buy sheet.
+export const unsourcedReasonEnum = pgEnum("unsourced_reason", UNSOURCED_REASONS);
 
 // A cancelled Order Item is a soft delete — the row stays (Order.notes,
 // Customer history, and every other stage's own timestamp below all still
@@ -44,6 +64,14 @@ export const orderItemStatusEnum = pgEnum("order_item_status", [
 // by app code, not user-entered text, so exact-matching it is reliable —
 // still, always import this constant rather than retyping the literal.
 export const CANT_SOURCE_REASON = "Supplier couldn't source it";
+
+// Set by Parcels' "Cancel the rest": a Support Agent gave up waiting on the
+// unfinished items of an Order so its packed items could be sent. Same
+// fixed-string rule as CANT_SOURCE_REASON above.
+export const CANCEL_REST_REASON = "Cancelled so the rest of the order could be sent";
+
+// Set by the Order page's "Cancel order" on every item still in progress.
+export const CANCEL_ORDER_REASON = "Order cancelled";
 
 // RLS defense-in-depth (docs/DATA_MODEL.md §5): every tenant-scoped table
 // gets this same policy. withCheck is intentionally omitted — Postgres
@@ -322,11 +350,12 @@ export const products = pgTable(
       .notNull()
       .references(() => organizations.id),
     name: text("name").notNull(),
+    // Optional in the form; an empty string when not given, so readers never
+    // have to branch on null for it.
     description: text("description").notNull(),
-    // The highest-leverage field — see docs/PRD.md §9.1: lets the Supplier
-    // skip manual image search entirely when populated. No separate
-    // "source marketplace" field — the URL alone is enough.
-    sourceUrl: text("source_url"),
+    // The base price: what every Combination sells for unless
+    // productCombinations below overrides it. A Simple product (no
+    // Modifiers) has only this. Source links moved to productSourceLinks.
     price: numeric("price", { precision: 12, scale: 2 }),
     status: productStatusEnum("status").notNull().default("active"),
     createdBy: uuid("created_by")
@@ -359,6 +388,63 @@ export const productImages = pgTable(
   },
   (table) => [
     index("product_images_product_sort_idx").on(table.productId, table.sortOrder),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+// Where a Supplier can buy a Product — the highest-leverage field (see
+// docs/PRD.md §9.1): with a link they skip searching entirely. A Product
+// can have several, including more than one on the same shop (two sellers
+// of the same item); `note` is what tells those apart ("DenimCo Official").
+export const productSourceLinks = pgTable(
+  "product_source_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    note: text("note"),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    index("product_source_links_product_sort_idx").on(table.productId, table.sortOrder),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+// A Combination is one pick of an Option from each of a Product's
+// Modifiers (Black / XL). Rows here are EXCEPTIONS only: a Combination with
+// no row sells at the Product's base price. That keeps every existing
+// product correct with no backfill, and lets Options be attached later
+// without first pricing every new Combination. See
+// docs/adr/0012-combination-pricing.md.
+//
+// `optionKey` is the Combination's Option ids, sorted and comma-joined — see
+// combinationKey() in src/lib/combinations.ts, the one place that builds it.
+export const productCombinations = pgTable(
+  "product_combinations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    optionKey: text("option_key").notNull(),
+    // Null = the base price.
+    price: numeric("price", { precision: 12, scale: 2 }),
+    // false = this Combination doesn't exist (White only comes in M), so the
+    // order wizard won't offer it.
+    isSold: boolean("is_sold").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("product_combinations_product_key_unique").on(table.productId, table.optionKey),
     tenantIsolationPolicy(),
   ],
 ).enableRLS();
@@ -481,6 +567,60 @@ export const orders = pgTable(
   ],
 ).enableRLS();
 
+// One real checkout (Lazada, TikTok Shop, Shopee, Shein…): what was paid, when, by whom,
+// and the invoice photos to prove it (purchase_photos). The Order Items it
+// bought point here (order_items.purchase_id), so a Purchase can span
+// several Products — one checkout usually does. Photos are optional at
+// creation (the invoice often arrives after the fact) and can be added
+// later; the total is not. See docs/adr/0011-purchase-records.md.
+export const purchases = pgTable(
+  "purchases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    // The calendar day of the checkout, as the Supplier states it — not a
+    // timestamp: it's often recorded the day after, and a time would claim
+    // a precision nobody entered.
+    purchasedOn: date("purchased_on", { mode: "string" }).notNull(),
+    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
+    platform: purchasePlatformEnum("platform"),
+    // The platform's own order number, for finding it again in the app.
+    platformOrderRef: text("platform_order_ref"),
+    purchasedById: uuid("purchased_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("purchases_org_purchased_on_idx").on(table.organizationId, table.purchasedOn, table.createdAt),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+// A Purchase's invoice photos — several, since a long invoice is often
+// more than one screenshot. Same shape as product_images: ordered, the
+// file itself in R2 under `{org}/invoice/`.
+export const purchasePhotos = pgTable(
+  "purchase_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    purchaseId: uuid("purchase_id")
+      .notNull()
+      .references(() => purchases.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("purchase_photos_purchase_sort_idx").on(table.purchaseId, table.sortOrder),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
 // One line of an order — a product + a modifier-option combination (see
 // orderItemModifiers) + quantity. Carries its OWN status, independently of
 // every other item on the same order: the Supplier's Purchase Queue
@@ -500,13 +640,39 @@ export const orderItems = pgTable(
       .notNull()
       .references(() => products.id),
     quantity: integer("quantity").notNull().default(1),
-    status: orderItemStatusEnum("status").notNull().default("pending"),
+    // The price of one unit when the line was saved — its Combination's
+    // price, else the Product's base price. A snapshot, so repricing a
+    // Product later never rewrites what past orders and Insights say was
+    // sold. Null only when the Product had no price at all.
+    unitPrice: numeric("unit_price", { precision: 12, scale: 2 }),
+    status: orderItemStatusEnum("status").notNull().default("to_buy"),
+    // Set on the pending remainder when a Supplier could only buy part of
+    // this line's quantity: the original row keeps the bought quantity and
+    // moves to Purchased, and a new row with the rest stays Pending and
+    // points back here. One row, one status still holds (ADR-0001); this is
+    // only what lets the Purchase Queue and Parcels say "short" about it.
+    // See docs/adr/0009-partial-purchase-and-order-level-send.md.
+    splitFromId: uuid("split_from_id").references((): AnyPgColumn => orderItems.id, { onDelete: "set null" }),
+    // The Purchase that bought this line; null while To buy, and on rows
+    // purchased before Purchases existed.
+    purchaseId: uuid("purchase_id").references(() => purchases.id),
+    // Unsourced (ADR-0013): set when a Supplier hands the item to Support,
+    // and kept after Support decides, so the Unsourced log's Closed tab can
+    // still say what happened. Overwritten if it's handed over again.
+    unsourcedReason: unsourcedReasonEnum("unsourced_reason"),
+    unsourcedNote: text("unsourced_note"),
+    unsourcedAt: timestamp("unsourced_at", { withTimezone: true }),
+    unsourcedById: uuid("unsourced_by_id").references(() => users.id, { onDelete: "set null" }),
+    // Support's answer when sending it back to the queue ("customer is OK
+    // with Black instead") — shown to the Supplier on the line.
+    retryNote: text("retry_note"),
+    retriedAt: timestamp("retried_at", { withTimezone: true }),
     cancellationReason: text("cancellation_reason"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),
     receivedAt: timestamp("received_at", { withTimezone: true }),
     packedAt: timestamp("packed_at", { withTimezone: true }),
-    completedAt: timestamp("completed_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -524,6 +690,7 @@ export const orderItems = pgTable(
       table.createdAt,
     ),
     index("order_items_org_order_idx").on(table.organizationId, table.orderId),
+    index("order_items_purchase_idx").on(table.purchaseId),
     tenantIsolationPolicy(),
   ],
 ).enableRLS();

@@ -79,7 +79,7 @@ function parseRange(value: string | undefined | null, fallback: DateRange): Date
 
 /** Narrows untrusted search params into a window both pages can query with.
  *  `defaultRange` is what an empty/missing `range` resolves to — the Orders
- *  log wants that to be "today" (see orders/page.tsx), while the Purchase
+ *  log wants that to be "today" (see orders/(list)/page.tsx), while the Purchase
  *  Queue keeps the original "all". An explicit `?range=` value always wins
  *  regardless, so this only matters on a fresh visit with no params. */
 export function resolveDateWindow(

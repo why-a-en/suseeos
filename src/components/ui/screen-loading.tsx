@@ -27,18 +27,20 @@ import { cn } from "@/lib/utils";
  */
 export function ScreenLoading({
   title,
+  eyebrow,
   brand,
   backHref,
   children,
 }: {
   title: string;
+  eyebrow?: string;
   brand?: boolean;
   backHref?: string;
   children: ReactNode;
 }) {
   return (
     <Screen>
-      <TopBar title={title} brand={brand} backHref={backHref} />
+      <TopBar title={title} eyebrow={eyebrow} brand={brand} backHref={backHref} />
       <ScrollBody>{children}</ScrollBody>
     </Screen>
   );
@@ -146,10 +148,10 @@ export function LoadingLabelRow() {
   );
 }
 
-/** A bordered card, matching `PurchaseGroupCard`'s own
- *  `rounded-md border bg-surface-card shadow-raised` shell — Purchase-queue
- *  renders cards, not flat hairline rows, so a row-shaped skeleton there
- *  would read as the wrong screen. */
+/** A bordered card, matching the `rounded-md border bg-surface-card
+ *  shadow-raised` shell of a summary card (a Purchase, a Store) — not flat
+ *  hairline rows, so a row-shaped skeleton there would read as the wrong
+ *  screen. */
 export function LoadingCards({ count = 4 }: { count?: number }) {
   return (
     <div className="grid gap-3 px-5 pb-12">
@@ -161,6 +163,23 @@ export function LoadingCards({ count = 4 }: { count?: number }) {
             <Bar className="h-3 w-1/3 rounded-sm" />
           </div>
           <Bar className="h-6 w-12 shrink-0 self-center rounded-sm" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Labelled form fields, matching `Field` + `Input` (Add product, Add
+ *  staff): a micro-label line over an input-height bar, stacked with the
+ *  same `gap-4` the real forms use. A form shaped as label/value rows would
+ *  read as a record readout, not something to fill in. */
+export function LoadingFields({ count = 3 }: { count?: number }) {
+  return (
+    <div className="grid gap-4 px-5 py-4">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="grid gap-2">
+          <Bar className="h-3 w-20 rounded-sm" />
+          <Bar className="h-11 w-full rounded-sm" />
         </div>
       ))}
     </div>

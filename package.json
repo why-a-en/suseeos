@@ -16,6 +16,7 @@
     "platform:grant": "tsx scripts/grant-platform-admin.mts",
     "email:test": "tsx scripts/send-test-email.mts",
     "email:dev": "email dev --dir src/lib/email/templates",
+    "splash:keyframes": "tsx scripts/generate-splash-keyframes.mts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Logo } from "@/components/ui/logo";
+import { AccountMenu } from "@/components/account-menu";
+import { InstallBanner } from "@/components/install-banner";
 import { cn } from "@/lib/utils";
 
 /** Screen header. Titles are sans — screen-title weight when the title names a
@@ -38,6 +40,7 @@ export function TopBar({
 }) {
   const hasBack = Boolean(onBack) || Boolean(backHref);
   return (
+    <>
     <header
       className={cn(
         "sticky top-0 z-20 flex items-center gap-3 border-b border-line-hairline bg-surface-page px-5 py-3.5",
@@ -54,6 +57,15 @@ export function TopBar({
         {subtitle ? <div className="mt-1.5 min-w-0">{subtitle}</div> : null}
       </div>
       {right}
+      {/* Every top-level (brand) screen ends in the account avatar — theme
+          and sign-out live there for every role. Renders nothing outside an
+          AccountProvider, so the auth screens are unaffected. */}
+      {brand && !hasBack ? <AccountMenu /> : null}
     </header>
+    {/* Tab screens also carry the "install the app" card while running in
+        a phone browser — see InstallBanner. Pushed screens don't: one
+        nudge per tab is enough, and it keeps forms and records clean. */}
+    {brand && !hasBack ? <InstallBanner /> : null}
+    </>
   );
 }

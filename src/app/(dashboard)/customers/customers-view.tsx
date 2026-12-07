@@ -7,6 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { SearchField } from "@/components/ui/search-field";
 import { CustomerRow } from "@/components/ui/customer-row";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ToastFromQuery } from "@/components/toast-from-query";
 
 export interface CustomerRowData {
   id: string;
@@ -17,8 +18,11 @@ export interface CustomerRowData {
 
 /** The Customers list. Creating one is its own screen (/customers/new)
  *  rather than a Sheet over this list: every other "add" in the app lands
- *  on a page, so this one does too. */
-export function CustomersView({ customers }: { customers: CustomerRowData[] }) {
+ *  on a page, so this one does too.
+ *
+ *  Rows open the Customer's edit screen only for `canManage` roles (Admin,
+ *  Support Agent); for a Supplier the list stays read-only. */
+export function CustomersView({ customers, canManage }: { customers: CustomerRowData[]; canManage: boolean }) {
   const [q, setQ] = useState("");
 
   const query = q.toLowerCase();
@@ -26,6 +30,7 @@ export function CustomersView({ customers }: { customers: CustomerRowData[] }) {
 
   return (
     <Screen>
+      <ToastFromQuery param="deleted" message="Customer deleted." />
       <TopBar
         backHref="/home"
         title="Customers"
@@ -43,7 +48,15 @@ export function CustomersView({ customers }: { customers: CustomerRowData[] }) {
             body={q ? "Nobody by that name or number." : "Add the first one to get started."}
           />
         ) : (
-          filtered.map((c) => <CustomerRow key={c.id} name={c.name} phone={c.phone} address={c.address} />)
+          filtered.map((c) => (
+            <CustomerRow
+              key={c.id}
+              name={c.name}
+              phone={c.phone}
+              address={c.address}
+              href={canManage ? `/customers/${c.id}` : undefined}
+            />
+          ))
         )}
       </ScrollBody>
     </Screen>

@@ -1,68 +1,98 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
-import { orderItems, CANT_SOURCE_REASON } from "@/db/schema";
+import { ServiceError } from "@/services/types";
+import {
+  recordPurchase,
+  type PurchaseDetails,
+  type PurchaseLine,
+  type PurchaseResult,
+  type Shortfall,
+} from "@/services/purchasing";
+import { markUnsourced, undoUnsourced, type UnsourcedReason } from "@/services/sourcing";
 
-/**
- * Marks a specific set of pending Order Items as Purchased — not the whole
- * Product group (docs/PRD.md §6.3's batch-purchase is still the common
- * case, but a Supplier can only mark it whole if the checkboxes in
- * PurchaseGroupCard's breakdown are all left checked, which is the
- * default). Restricting the `where` to `status = "pending"` makes this
- * idempotent against a double-click racing the revalidated data.
- */
-export async function markPurchasedAction(orderItemIds: string[]) {
-  if (orderItemIds.length === 0) return;
-
-  await withCurrentOrganization(async ({ organizationId, tx }) => {
-    await tx
-      .update(orderItems)
-      .set({ status: "purchased", purchasedAt: new Date() })
-      .where(
-        and(
-          eq(orderItems.organizationId, organizationId),
-          inArray(orderItems.id, orderItemIds),
-          eq(orderItems.status, "pending"),
-        ),
-      );
-  });
-
+function revalidateSourcing() {
   revalidatePath("/purchase-queue");
-  revalidatePath("/parcels");
+  revalidatePath("/unsourced", "layout");
+  revalidatePath("/home");
+  revalidatePath("/orders", "layout");
+  revalidatePath("/parcels", "layout");
 }
 
 /**
- * The other half of "couldn't purchase them all": cancels a set of pending
- * Order Items outright rather than leaving them stuck pending forever. Not
- * a new status — docs/adr/0001-order-item-lifecycle-and-packing.md already
- * has Cancelled reachable from Pending — this just exposes that from the
- * Purchase Queue itself (previously only reachable from the Order detail
- * page, which a Supplier has no reason to be looking at) so this decision
- * gets made by whoever's actually looking at the listing, not relayed
- * through Support after the fact. A soft delete, not a hard one — the row
- * stays put (see CANT_SOURCE_REASON's doc comment in db/schema.ts), it just
- * drops out of every active view and resurfaces on the dedicated
- * /unsourced page instead.
+ * The buy sheet's "Can't source": hands a Product's lines to Support as
+ * Unsourced, with the Supplier's reason and note
+ * (docs/adr/0013-unsourced-and-buy-sheet.md). Nothing is cancelled —
+ * Support decides that with the customer.
  */
-export async function cantSourceAction(orderItemIds: string[]) {
-  if (orderItemIds.length === 0) return;
+export async function markUnsourcedAction(
+  orderItemIds: string[],
+  reason: UnsourcedReason,
+  note: string,
+): Promise<{ units: number } | { error: string }> {
+  const user = await requireUser();
+  if (user.role === "support_agent") return { error: "Only a Supplier or an Admin can hand items over." };
+  try {
+    const units = await withCurrentOrganization((ctx) => markUnsourced(ctx, { orderItemIds, reason, note }));
+    revalidateSourcing();
+    return { units };
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+}
 
-  await withCurrentOrganization(async ({ organizationId, tx }) => {
-    await tx
-      .update(orderItems)
-      .set({ status: "cancelled", cancellationReason: CANT_SOURCE_REASON, cancelledAt: new Date() })
-      .where(
-        and(
-          eq(orderItems.organizationId, organizationId),
-          inArray(orderItems.id, orderItemIds),
-          eq(orderItems.status, "pending"),
-        ),
-      );
-  });
+/** "Undo" on the toast after markUnsourcedAction. */
+export async function undoUnsourcedAction(orderItemIds: string[]): Promise<{ ok: true } | { error: string }> {
+  await requireUser();
+  try {
+    await withCurrentOrganization((ctx) => undoUnsourced(ctx, { orderItemIds }));
+    revalidateSourcing();
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
+}
+
+/**
+ * The record step's submit: what the Supplier actually bought, line by
+ * line across every Product in the checkout, what happens to whatever they
+ * couldn't, and the checkout itself (total, day, invoice). Lines bought in
+ * part are split, the rest kept To buy or handed to Support as Unsourced — see recordPurchase in src/services/purchasing.ts,
+ * docs/adr/0009-partial-purchase-and-order-level-send.md and
+ * docs/adr/0011-purchase-records.md.
+ *
+ * A broken rule comes back as `{ error }` rather than a throw: production
+ * Server Actions replace a thrown message with a generic one, and "someone
+ * already updated these, refresh" is the message the Supplier needs.
+ */
+export async function recordPurchaseAction(
+  lines: PurchaseLine[],
+  shortfall: Shortfall,
+  details: PurchaseDetails | null,
+): Promise<{ result: PurchaseResult } | { error: string }> {
+  // Buying is the Supplier's job, and an Admin's (a superset). Hiding the
+  // queue from Support isn't access control on its own.
+  const user = await requireUser();
+  if (user.role === "support_agent") return { error: "Only a Supplier or an Admin can record purchases." };
+
+  let result: PurchaseResult;
+  try {
+    result = await withCurrentOrganization((ctx) => recordPurchase(ctx, { lines, shortfall, details }));
+  } catch (error) {
+    if (error instanceof ServiceError) return { error: error.message };
+    throw error;
+  }
 
   revalidatePath("/purchase-queue");
   revalidatePath("/parcels");
-  revalidatePath("/unsourced");
+  if (result.purchaseId) revalidatePath("/purchases");
+  if (result.unsourced > 0) {
+    revalidatePath("/unsourced");
+    revalidatePath("/home");
+  }
+  return { result };
 }

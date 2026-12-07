@@ -14,27 +14,35 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
 import { ToastFromQuery } from "@/components/toast-from-query";
+import { Badge } from "@/components/ui/badge";
+import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, type OrderStatus } from "@/lib/order-status";
 import { loadMoreOrdersAction } from "./actions";
+
+const ORDER_STATUSES = ["pending", "completed", "cancelled", "draft"] as const satisfies readonly OrderStatus[];
 import type { OrdersCursor, OrdersFilters } from "./query";
 
-// Order itself carries no status column — status lives on Order Item (see
-// docs/adr/0001-order-item-lifecycle-and-packing.md), since one Order can
-// span several Items in different stages at once. The one real order-level
-// state is whether it's been placed yet (orders.placedAt), so that's what
-// this filters by. The list itself shows each order's date rather than a
-// Draft/Placed chip — the filter above already answers that question. Item
-// status isn't shown here at all — that's what the order detail page is
-// for; the list's own subtitle is who logged it instead.
-type OrderStatus = "draft" | "placed";
-
+// An Order's status is derived from its items, never stored (see
+// docs/adr/0010-order-status.md and src/lib/order-status.ts): Pending while
+// anything is in progress, Completed once everything left went out,
+// Cancelled when nothing did, Draft until placed. The filter runs in SQL
+// (services/order-status.ts). Each row also carries its badge, and a Pending
+// row says how far along it is ("1 of 3 sent").
 const STATUS_SEGMENTS: { value: OrderStatus; label: string }[] = [
-  { value: "placed", label: "Placed" },
+  { value: "pending", label: "Pending" },
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
   { value: "draft", label: "Draft" },
 ];
 
-// Placed is the default view — the finished orders are what the log is
-// mostly for; drafts are the exception you tab to.
-const DEFAULT_STATUS: OrderStatus = "placed";
+// Pending is the default view — the orders someone still has to act on.
+const DEFAULT_STATUS: OrderStatus = "pending";
+
+const STATUS_EMPTY: Record<OrderStatus, string> = {
+  pending: "No orders in progress",
+  completed: "No completed orders",
+  cancelled: "No cancelled orders",
+  draft: "No draft orders",
+};
 
 export interface OrderRowData {
   id: string;
@@ -52,6 +60,10 @@ export interface OrderRowData {
    *  of opening the detail page. The wizard fetches the resume payload
    *  itself. */
   isDraft: boolean;
+  /** Derived from the order's items (src/lib/order-status.ts). */
+  status: OrderStatus;
+  /** Pending orders only: "1 of 3 sent". */
+  progress: string | null;
 }
 
 export function OrdersView({
@@ -59,6 +71,7 @@ export function OrdersView({
   nextCursor,
   filters,
   canCreate,
+  isTab,
   window: dateWindow,
 }: {
   /** The first page, rendered by the route. Later pages are appended below. */
@@ -68,6 +81,10 @@ export function OrdersView({
    *  "Load more" action so page 2 can't be filtered differently from page 1. */
   filters: OrdersFilters;
   canCreate: boolean;
+  /** A tab-bar destination for this role (Support Agent) leads with the
+   *  mark; everyone else reaches it from a Home shortcut and gets a back
+   *  button instead. */
+  isTab: boolean;
   window: DateWindow;
 }) {
   // `shallow: false` on both, which is the change that made search correct.
@@ -90,7 +107,7 @@ export function OrdersView({
   });
   const [status, setStatus] = useQueryState<OrderStatus>("status", {
     defaultValue: DEFAULT_STATUS,
-    parse: (v): OrderStatus => (v === "draft" ? "draft" : DEFAULT_STATUS),
+    parse: (v): OrderStatus => ((ORDER_STATUSES as readonly string[]).includes(v) ? (v as OrderStatus) : DEFAULT_STATUS),
     serialize: (v) => (v === DEFAULT_STATUS ? "" : v),
     shallow: false,
     startTransition: startFiltering,
@@ -133,7 +150,8 @@ export function OrdersView({
       <ToastFromQuery param="placed" message="Order placed." />
       <ToastFromQuery param="draftDeleted" message="Draft deleted." />
       <TopBar
-        brand
+        brand={isTab}
+        backHref={isTab ? undefined : "/home"}
         title="Orders"
         right={
           canCreate ? <IconButton icon="plus" label="New order" href="/orders/new" variant="solid" /> : null
@@ -162,15 +180,11 @@ export function OrdersView({
         {filtered.length === 0 ? (
           <EmptyState
             icon="receipt"
-            title={q || dateFiltered || status === "draft" ? "No match." : "No orders yet."}
+            title={q || dateFiltered || status !== DEFAULT_STATUS ? "No match." : "Nothing in progress."}
             body={
               q
-                ? `No orders under that name${rangeLabel ? " " + rangeLabel : ""}.`
-                : status === "draft"
-                  ? `No draft orders${rangeLabel ? " " + rangeLabel : ""}.`
-                  : rangeLabel
-                    ? `No orders ${rangeLabel}.`
-                    : "Log the first one from a customer chat."
+                ? `No ${ORDER_STATUS_LABEL[status].toLowerCase()} orders under that name${rangeLabel ? " " + rangeLabel : ""}.`
+                : `${STATUS_EMPTY[status]}${rangeLabel ? " " + rangeLabel : ""}.`
             }
           />
         ) : (
@@ -182,15 +196,18 @@ export function OrdersView({
                 </span>
                 <span className="mt-0.5 block truncate font-ui text-small text-text-faint">
                   By {order.creatorName}
+                  {order.progress ? <span className="text-text-muted">{"  ·  " + order.progress}</span> : null}
                 </span>
               </span>
-              {/* When the order was logged, not what state it's in — the
-                  per-item statuses already read out in the line above, and a
-                  Draft/Placed chip repeated down the whole list said less
-                  than the date does. */}
-              <time className="shrink-0 font-mono text-label tracking-label uppercase text-text-faint [font-variant-numeric:tabular-nums]">
-                {order.createdAtLabel}
-              </time>
+              {/* Status over date: the badge is the order's own derived
+                  status (pill-shaped, so it never reads as an item's square
+                  lifecycle chip); the date is when it was logged. */}
+              <span className="flex shrink-0 flex-col items-end gap-1">
+                <Badge tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
+                <time className="font-mono text-label tracking-label uppercase text-text-faint [font-variant-numeric:tabular-nums]">
+                  {order.createdAtLabel}
+                </time>
+              </span>
               <Icon name="chevron-right" size={16} color="var(--color-text-faint)" />
             </Row>
           ))

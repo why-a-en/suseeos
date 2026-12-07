@@ -29,14 +29,19 @@ export type EmailCheckStatus = "idle" | "checking" | "valid" | "invalid";
  * check from overwriting a newer one's result if someone keeps typing
  * before the first one answers.
  */
-export function useEmailCheck(action: (email: string) => Promise<{ error?: string }>) {
+export function useEmailCheck<R extends { error?: string }>(action: (email: string) => Promise<R>) {
   const [value, setValueRaw] = useState("");
   const [status, setStatus] = useState<EmailCheckStatus>("idle");
   const [error, setError] = useState<string | undefined>();
+  // The whole answer for the current value, for a check that reports more
+  // than pass/fail (the invitation forms' account status). Cleared on every
+  // keystroke so nothing stale shows against an address it wasn't about.
+  const [result, setResult] = useState<R | undefined>();
 
   function setValue(next: string) {
     setValueRaw(next);
     setStatus(next.trim() ? "checking" : "idle");
+    setResult(undefined);
   }
 
   useEffect(() => {
@@ -47,6 +52,7 @@ export function useEmailCheck(action: (email: string) => Promise<{ error?: strin
     const timer = setTimeout(async () => {
       const result = await action(trimmed);
       if (cancelled) return;
+      setResult(result);
       if (result.error) {
         setStatus("invalid");
         setError(result.error);
@@ -62,5 +68,5 @@ export function useEmailCheck(action: (email: string) => Promise<{ error?: strin
     };
   }, [value, action]);
 
-  return { value, setValue, status, error };
+  return { value, setValue, status, error, result };
 }

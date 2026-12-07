@@ -4,18 +4,16 @@ import { Screen, ScrollBody } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SettingRow } from "@/components/ui/setting-row";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { Button } from "@/components/ui/button";
 import { Row } from "@/components/ui/row";
 import { Icon } from "@/components/icon";
 import { InstallAppRow } from "@/components/install-app-row";
-import { logoutAction } from "../actions";
 
 // Phase-1 scope only: the design kit's fuller SettingsScreen also has a
 // customers list and a time zone. This tab exists at all because moving to a
 // bottom-tab shell needed a landing spot for what the old top-nav header
-// held directly: sign-out, plus the theme switch the dark-default token
-// system now needs.
+// held directly. Sign-out and the theme switch have since moved to the
+// avatar menu every brand TopBar carries (components/account-menu.tsx), so
+// this is account details, Store switching and install.
 //
 // The role used to be a 10px eyebrow in the TopBar — the smallest type in
 // the system, for the one fact that decides what every other screen shows
@@ -48,7 +46,7 @@ export default async function SettingsPage() {
 
   return (
     <Screen>
-      <TopBar brand title="Settings" right={<ThemeToggle />} />
+      <TopBar brand title="Settings" />
       <ScrollBody>
         {/* No "Platform admin" section here — the operator surface is a
             separate app entirely (/platform), and a platform operator is
@@ -87,14 +85,7 @@ export default async function SettingsPage() {
             platform that can't offer an install, and a header owned by this
             page would be left hanging over that gap. */}
         <InstallAppRow />
-
-        <div className="px-5 pt-6 pb-8">
-          <form action={logoutAction}>
-            <Button full type="submit" variant="secondary" icon="log-out">
-              Sign out
-            </Button>
-          </form>
-        </div>
+        <div className="pb-8" />
       </ScrollBody>
     </Screen>
   );

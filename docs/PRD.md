@@ -1,343 +1,324 @@
-# PRD: SuSeeOS — Order & Product Coordination Platform
+# PRD: SuSeeOS, order and product coordination
 
-**Status:** Draft v2
+**Status:** v3, describes the app as it is on `dev`
 **Owner:** Yan Min Thwin
-**Last updated:** 2026-08-23
+**Last updated:** 2026-12-07
+
+What the app is, who it's for, and what it deliberately doesn't do. What
+each screen does in detail lives in the [feature docs](./features/); why
+each decision was made lives in the [ADRs](./adr/); what comes next is in
+the [roadmap](./roadmap.md).
+
+> **Section numbers are cited from code comments** ("PRD §6.3"). Keep
+> them stable: add a new section at the end of its group rather than
+> renumbering.
 
 ---
 
 ## 1. Background
 
-The business model today:
+The business model the app was built for:
 
-1. A product sale post goes out on social media (Facebook/Instagram/etc.).
-2. Interested customers message in and send reference images, then clarify
-   modifiers (color, size, variant, etc.) and quantity in chat.
-3. A **Supplier** has to go find and purchase that exact item on Lazada or
-   TikTok Shop — usually by searching with the image the customer sent.
-4. There's a shared chat group between the Supplier and the
-   **Support Agents**. A Support Agent posts each customer's order into that group
-   as a message: a screenshot + product info + modifiers + quantity.
-5. The Supplier scrolls the group, manually reads every message, and tracks
-   in their head (or notes) what still needs to be bought.
-6. Once bought and shipped to the Support Agent, the item still has to be
-   **packed and sent to the real customer** — a step the current chat-based
-   process doesn't track at all; it just happens informally once the parcel
-   shows up.
+1. A product sale post goes out on social media (Facebook, Instagram…).
+2. Interested customers message in, send reference images, then clarify
+   modifiers (colour, size…) and quantity in chat.
+3. A **Supplier** finds and buys that exact item on Lazada or TikTok
+   Shop, usually by searching with the customer's image.
+4. Support Agents used to post each order into a shared chat group with
+   the Supplier: a screenshot, the product, modifiers, quantity.
+5. The Supplier scrolled that group, read every message, and tracked in
+   their head what still needed buying.
+6. Once bought and delivered to the Support Agent, the item had to be
+   **packed and sent to the real customer**, a step the chat didn't track
+   at all.
 
-### Problems with the current process
+### Problems with that process
 
-- **No structure.** Orders live as chat messages. Nothing is a record —
-  it's a scrollback the Supplier has to re-read.
-- **No source-of-truth for products.** The same product may be described
-  slightly differently depending on which Support Agent is handling it,
-  or re-typed from scratch each time a customer asks about it.
-- **Wasted Supplier effort.** The Supplier re-does image search on Lazada/TikTok
-  even when a Support Agent already found and clarified the exact listing
-  during the chat with the customer — that link is thrown away once it's
-  screenshotted into the group.
-- **No aggregation.** If three customers order the same product today,
-  the Supplier discovers this by luck while scrolling, not by design — so
-  they may buy it three separate times instead of once, or miss orders
-  entirely.
-- **No status visibility.** Nothing tells anyone (Support Agent, Supplier, or the
-  business owner) what's been bought, arrived, packed, or sent.
-- **Not searchable.** Finding "what did customer X order yesterday" means
+- **No structure.** Orders were chat messages, not records.
+- **No product catalog.** The same product was described differently by
+  each Support Agent, or retyped every time.
+- **Wasted Supplier effort.** The listing a Support Agent had already
+  found was lost once it was screenshotted, so the Supplier searched again.
+- **No aggregation.** Three customers wanting the same product were
+  discovered by luck while scrolling, so it was bought three times or
+  missed.
+- **No status.** Nobody could see what had been bought, arrived, packed
+  or sent.
+- **Not searchable.** "What did customer X order yesterday" meant
   scrolling chat history.
 
 ## 2. Goal
 
-Replace the shared-chat-as-database workflow with a lightweight internal
-tool where:
+Replace the chat-group-as-database with a phone-first tool where:
 
-- **Support Agents** build and maintain a **product catalog**, logs
-  each **customer's order** against it, and — once an item is bought and
-  arrives — **packs and ships it** to the real customer.
-- The **Supplier** gets a clean, always-current, *grouped-by-product*
-  purchase queue: everyone who wants the same item today, in one glance,
-  bought in one pass — not a list of individual orders to scan one by one.
+- **Support Agents** keep a **product catalog**, log each **customer's
+  order** against it, and **pack and send** items once they arrive.
+- The **Supplier** gets an always-current **Purchase Queue** grouped by
+  product: everyone who wants the same item, in one glance, bought in one
+  pass, with what was paid recorded as they go.
+- The **Admin** (usually the owner) sees how the shop is doing and runs
+  its staff.
 
-## 3. Scope decisions (locked for MVP)
+## 3. Scope decisions
 
-| Decision | MVP choice |
+| Decision | Choice |
 |---|---|
-| Payment tracking | **Out of scope.** No deposit/paid/unpaid tracking; payment stays a manual, off-platform concern. |
-| Supplier concurrency | **Single Supplier.** No claiming/assignment mechanism. |
-| Order Item lifecycle | **`Pending → Purchased → Received → Packed → Completed`**, with `Cancelled` reachable from any stage except Completed. See [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md) for why this isn't the "minimal" lifecycle the first draft of this PRD assumed. |
-| Order structure | An **Order** can hold **multiple Products**, each its own **Order Item** (Product + modifier selection + quantity), each with its **own** status — not one status per Order. Every Order Item must reference a catalog Product; no ad-hoc/one-off items without a Product record. |
-| Modifiers | **Structured, not free text.** A Modifier (e.g. "Color") is a reusable, Organization-wide catalog with a global list of Options; each Product picks the subset of a Modifier's Options that apply to it. |
-| Customer | **A real, searchable entity** (name + phone + address) — not free text re-typed on every order. |
-| Roles & permissions | **Three roles** (Admin, Support Agent, Supplier), each with its own default views — **not** a granular permission system. The split is mostly about what you land on rather than what you're blocked from; the exception is Admin, whose staff-management screens are genuinely gated. |
-| Account creation | **First account out of band, staff management in-app.** A new Organization's first login is created by script (`pnpm store:create`); after that an Admin adds and manages staff from within the app. No emailed invitations — the Admin sets a password and passes it on directly, keeping an email provider out of the stack. |
-| Customer-facing access | **None.** Customers stay in chat/social media; they are not platform users in the MVP (see idea in §9). |
+| Tenant | **The Store.** Each shopfront's catalog, Customers, Orders and staff are isolated from every other Store's by row-level security ([ADR-0005](./adr/0005-store-as-sole-tenant.md)). One person can work at several Stores with one login. |
+| Onboarding | **Curated, not self-serve.** A Platform Admin (us) creates a Store and invites its first Admin; that Admin invites their own staff by email ([ADR-0005](./adr/0005-store-as-sole-tenant.md), [ADR-0006](./adr/0006-transactional-email.md)). Nobody sets anyone else's password. |
+| Roles | **Three Store roles** (Admin, Support Agent, Supplier), each with its own default screen, plus the **Platform Admin** who operates the service ([ADR-0007](./adr/0007-platform-admin-role.md)). Not a granular permission system. |
+| Order Item lifecycle | **To buy → Purchased → Received → Packed → Sent**, with **Cancelled** reachable before Sent ([ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md), renamed in [ADR-0010](./adr/0010-order-status.md)). See the [lifecycle diagram](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1). |
+| Order structure | An Order holds **one or more Order Items**, each with its **own** status. Every item references a catalog Product. The Order's own status is **worked out from its items**, never stored ([ADR-0010](./adr/0010-order-status.md)). |
+| Part purchases | A line bought in part **splits**: the bought part moves on, the rest stays To buy ([ADR-0009](./adr/0009-partial-purchase-and-order-level-send.md)). |
+| Sending | **Per Order, not per item.** A customer receives a parcel; an Order is ready to send when everything still in progress is Packed ([ADR-0009](./adr/0009-partial-purchase-and-order-level-send.md)). |
+| Purchases | **Each real checkout is recorded**: total paid in MMK, day, platform, its order number and invoice photos ([ADR-0011](./adr/0011-purchase-records.md)). |
+| Modifiers and pricing | **Structured, Store-wide Modifiers** (Colour, Size); each Product picks the Options it offers. A Product has a base price; individual Combinations can have their own price or be marked not sold ([ADR-0012](./adr/0012-combination-pricing.md)). |
+| Customer | **A real, searchable record** (name, phone, address), not free text on each order. |
+| Payment from customers | **Not built yet.** No deposit or paid/unpaid tracking; it stays off-platform until **Payments and COD** ship, after v1 ([roadmap](./roadmap.md)). Cash on delivery through a courier is part of it. |
+| Supplier concurrency | **One Supplier at a time** in practice. No claiming; a second person saving the same lines is told to refresh. |
+| Customer-facing access | **None.** Customers stay in chat. They are not users of the app. |
 
-## 4. Users & Roles
-
-Three roles, each landing on a different default view. For Support Agent and
-Supplier the split is about UX rather than access control; Admin is the one
-role that unlocks something the others genuinely cannot reach.
+## 4. Users and roles
 
 | Role | Who | Lands on | Can do |
 |---|---|---|---|
-| **Admin** | The reseller's own administrator — usually the owner, who also works day to day | The Order log | Everything both other roles can do, plus manage their Organization's staff and edit its details. A **superset**, so one person doesn't need two accounts |
-| **Support Agent** | Staff handling customer chats, product upkeep, and packing | The Order log | Create/edit products (incl. Modifiers); create Orders/Customers; view & filter all Orders; work the **Packing Queue** (Received → Packed → Completed) |
-| **Supplier** | Staff who purchases from Lazada/TikTok Shop | The **Purchase Queue** | View/search products; batch-mark Order Items Purchased, grouped by Product across every Order and Customer; view Order history |
+| **Admin** | The Store's own administrator, usually the owner, who also works day to day | Insights | Everything the other two roles can, plus: invite and manage staff, read Insights. A **superset**, so one person never needs two accounts. |
+| **Support Agent** | Staff handling customer chats, the catalog and packing | Orders | Create and edit Products, Customers and Orders; work Parcels (Received → Packed → Sent); cancel items. |
+| **Supplier** | Staff who buys from the marketplaces | Purchase Queue ("To Purchase") | Record purchases from the Purchase Queue; see and correct past Purchases; view products and order history. |
+| **Platform Admin** | Us, operating the service | `/platform` | Create Stores, invite their first Admin, manage invitations and members across Stores. Granted only by a script with direct database access. |
 
-Support Agent and Supplier can technically reach any operational
-screen/action — there's no backend permission matrix — but each role's
-navigation shows/hides what's relevant to their job (e.g. Supplier doesn't
-see a "Create Product" button in their nav).
+Each role's bottom bar has its own work tab, **Home** and **Settings**.
+Home holds shortcuts to the screens that aren't tabs (Customers, Products,
+Parcels, Purchases, Unsourced…).
 
-Admin is different: its staff-management screens check the role on the
-server, not just in navigation. Hiding a shortcut is not access control.
+Hiding a button is not access control. Admin-only and Supplier-only
+actions check the role on the server, not just in the navigation.
 
-The **first** account for a new Organization is still created out of band,
-by running `pnpm store:create`. Admin exists so that everything *after* that
-— adding staff, changing roles, suspending someone who has left — no longer
-needs a script run by us. Emailed invitations remain deferred: an Admin
-creates the account and passes a generated one-time password on directly,
-which keeps an email provider out of the stack. The account's owner must
-replace that password before doing anything else, and a forgotten one is
-reset by an Admin rather than by self-service — see
-[ADR-0002](./adr/0002-multi-tenancy-mvp.md) and
-[ADR-0003](./adr/0003-password-recovery-and-forced-change.md).
+## 5. Core concepts
 
-## 5. Core Concepts / Data Model
-
-Full technical schema lives in [DATA_MODEL.md](./DATA_MODEL.md); this is
-the product-level shape. Every concept below belongs to exactly one
-**Organization** (the business/tenant) — irrelevant at this team's size,
-but see [TECH_STACK.md](./TECH_STACK.md) for why it's modeled from day
-one.
+Every concept below belongs to exactly one **Store**. Terms are defined
+in [CONTEXT.md](../CONTEXT.md); the tables are in
+[DATA_MODEL.md](./DATA_MODEL.md) and the [data model diagram](https://claude.ai/artifact/9cVENX52iRapxDbY1U562Y).
 
 ### 5.1 Product
 
-The catalog entry for something being resold — created once, referenced
-by many Order Items.
-
 | Field | Notes |
 |---|---|
-| Name | Required |
-| Description | Required |
-| Images | One or more |
-| Source URL | **Link to the exact listing**, if known — see §9.1, the single highest-leverage field on this record. No separate marketplace field; the URL alone is enough. |
-| Modifiers | Which of the Organization's Modifiers apply to this Product, and which of each Modifier's Options — e.g. this product uses "Color" and offers Black/White (out of a larger global Color palette) |
-| Price (customer-facing, MMK) | Optional for MVP |
-| Status | Active / Archived — Archived products drop out of the order-creation picker but existing Order Items referencing them are untouched; reversible |
-| Created by / Created at | Audit trail |
+| Name, description | Name required |
+| Images | Zero or more, ordered; the first is the thumbnail |
+| Source Links | Any number of listings to buy it from, each with an optional note ("DenimCo Official"). The single highest-leverage field: with a link, the Supplier skips searching. |
+| Modifiers | Which Store Modifiers apply, and which of their Options this Product offers |
+| Price (MMK) | Optional base price; Combinations can override it or be marked not sold |
+| Status | Active or Archived. Archived products drop out of the order wizard; past orders are untouched. Reversible. |
 
-### 5.2 Modifier & Modifier Option
+### 5.2 Modifier and Modifier Option
 
-A **Modifier** (e.g. "Color", "Size") is a reusable attribute type,
-shared across the whole catalog — not typed fresh per product. Each
-Modifier has a global list of **Options** (e.g. "Black", "White", "Red"
-under "Color"). Both can be created inline while creating or editing a
-Product, so a Support Agent never has to leave the flow to set one up.
+A **Modifier** (Colour, Size) is a reusable attribute shared across the
+Store's catalog, with a list of **Options** (Black, White, Red). A
+Product offers only the subset of Options that apply to it. Modifiers are
+picked from the Store's list or created once and reused by name.
 
-A Product doesn't automatically get every Option of a Modifier it uses —
-it picks the subset that actually applies to it (this T-shirt only comes
-in Black/White, even though "Color" globally has more options).
+A **Combination** is one Option from each of a Product's Modifiers
+(Black / XL). Only exceptions are stored: a Combination with its own
+price, or one that isn't sold.
 
 ### 5.3 Customer
 
-A real, searchable entity — not free text re-typed on every order.
-
-| Field | Notes |
-|---|---|
-| Name | Required |
-| Phone number | Required |
-| Address | Required — needed to actually ship a Purchased item to them |
-| Created at | |
-
-Created inline while logging an Order (search-or-create), the same
-pattern as Modifiers on Products.
+Name, phone and address (address is needed to send anything). Searched
+or created inline while logging an Order. Admins and Support Agents can
+edit and delete Customers.
 
 ### 5.4 Order
 
-A single request from a Customer, logged by a Support Agent. **Has no
-status of its own** — see §5.5 and [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md)
-for why. Can hold one or more Products.
+One request from a Customer, logged by a Support Agent.
 
 | Field | Notes |
 |---|---|
-| Customer | Required, references a Customer |
-| Screenshot | Optional image upload — the chat screenshot, useful during transition / for disputes |
-| Notes | Free text |
-| Created by (Support Agent) / Created at | Audit trail |
+| Order Number | 6 random characters ("#u2cj3c") said to customers instead of the database id. Random so it doesn't reveal how many orders the Store has. |
+| Customer | Required |
+| Screenshot, notes | Optional |
+| Draft / placed | An Order is a Draft until "Place order"; its items only reach the Purchase Queue once placed |
+| Status | Worked out from its items: Draft, Pending, Completed or Cancelled |
 
 ### 5.5 Order Item
 
-One line of an Order: one Product, one Modifier-Option combination, one
-quantity. Carries its **own** status, independently of every other Item
-on the same Order — this is what lets the Supplier's Purchase Queue
-batch-purchase one Product across many different Orders and Customers at
-once without disturbing unrelated Items.
+One line: a Product, its Combination, a quantity, and the **unit price**
+at the time it was ordered (so repricing never rewrites past orders).
+Each line has its own status and a timestamp per stage, a cancellation
+reason when cancelled, and a link to the Purchase that bought it.
 
-| Field | Notes |
-|---|---|
-| Order | Required, references an Order |
-| Product | Required, references a Product |
-| Selected modifier(s) | e.g. Color=Black, Size=M — chosen from that Product's available Options |
-| Quantity | Required, default 1 |
-| Status | `Pending` → `Purchased` → `Received` → `Packed` → `Completed`, or `Cancelled` from any stage except Completed |
-| Cancellation reason | Optional free text, captured when status → Cancelled |
-| Purchased at / Received at / Packed at / Completed at | Set automatically on each transition |
+### 5.6 User and membership
 
-### 5.6 User
+One login per person (name, email, password). Membership in a Store, and
+the role there, is separate: the same person can be an Admin at one Store
+and a Supplier at another, and switches Store in Settings.
 
-| Field | Notes |
-|---|---|
-| Name | |
-| Email / username | |
-| Role | Support Agent / Supplier (see §4) |
+### 5.7 Purchase
 
-## 6. Features (MVP)
+One real checkout on a marketplace: day, total paid in MMK, platform
+(Lazada, TikTok Shop, Shopee, Shein, Other), the platform's order
+number, who recorded it, and up to 10 invoice photos. One Purchase can
+cover several Products; the Order Items it bought point at it.
 
-### 6.1 Product Management (Support Agent)
-- Create a product: name, description, images, source URL, price — and,
-  right on the same form, any number of new Modifiers (each a name + its
-  options). Uploaded images go straight to storage from the browser, not
-  through the server.
-- Attach more Modifiers to it — pick from existing ones, or create new
-  ones (same as creation) — from the product's own page after creation.
-- Edit / archive a product.
-- List/search products (by name, status).
+## 6. Features
 
-### 6.2 Order Management (Support Agent)
-- Create an order: search-or-create the Customer, then add one or more
-  Order Items (product, modifier selection, quantity each), plus an
-  optional screenshot/note for the whole order.
-- Edit an Order Item (e.g. fix quantity) while still Pending.
-- Cancel an Order Item, from any stage before Completed, with an
-  optional reason.
-- View/filter the Order log — by status, date, customer.
+Each has (or will have) its own [feature doc](./features/) with every
+action and the tables it changes.
 
-### 6.3 Purchase Queue (Supplier)
-The Supplier's dedicated, filterable home screen — **the core feature**:
-Pending Order Items grouped by Product, across every Order and Customer,
-so today's demand for each product is visible **at a glance**, not by
-scanning a list of individual orders.
+### 6.1 Products (Support Agent, Admin)
+Create and edit products with images uploaded straight to storage, any
+number of Source Links, Modifiers and per-Combination prices. Archive and
+restore. List and search by name and status.
 
-- Each group shows: product image, name, source URL (tap to jump
-  straight to the Lazada/TikTok listing), total quantity needed, and how
-  many distinct orders make up that total.
-- **Batch action**: mark an entire group Purchased in one tap — every
-  matching pending Order Item, across every order/customer, moves to
-  Purchased together.
-- Filterable (by product/search).
-- Separate view to search/filter Order history (all statuses, past
-  dates).
+### 6.2 Orders (Support Agent, Admin)
+A step-by-step order wizard: pick or create the Customer, add items
+(with product photos, Combination and quantity), review, place. The Order
+log filters by status, date and customer and defaults to Today. Cancel a
+single item, or the whole Order.
 
-### 6.4 Packing Queue (Support Agent)
-A dedicated, filterable view of Order Items in Purchased / Received /
-Packed status — separate from the general Order log, because "what's
-arrived and needs packing" is a different question from "what did we log
-today."
+### 6.3 Purchase Queue (Supplier, Admin)
+To-buy items grouped by Product across every Order, each card showing
+the product, its Source Links, the total needed and each customer's line.
+Pick cards into one checkout, say how many of each were actually bought,
+and record what was paid. See
+[features/purchase-queue.md](./features/purchase-queue.md).
 
-- Mark an item Received (arrived), then Packed, then Completed (sent to
-  the customer).
-- Filterable by sub-status, date, customer.
+### 6.4 Parcels (Support Agent, Admin)
+Items that are Purchased, Received or Packed, filterable by stage,
+customer and date. Mark items Received and Packed one by one; send per
+Order once it's ready, send what's here, or cancel the rest. Packed items
+show whether their Order is ready or still waiting on something.
 
-### 6.5 Auth
-- Simple login (email/password) so actions are attributed to a person.
-- Each role sees timestamps in its own local time: Supplier in Thailand
-  time, Support Agent in Myanmar time (presentation-only — no data
-  actually changes).
+### 6.5 Sign-in and accounts
+Email and password. Joining a Store is by email invitation only; the
+invitee sets their own name and password. Forgotten passwords are reset
+by email link. Timestamps show in each role's own time zone (Supplier in
+Thailand time, Support Agent in Myanmar time), presentation only.
 
-## 7. User Flows
+### 6.6 Purchases (Supplier, Admin)
+Every recorded checkout, newest first, grouped by day with spend over the
+chosen dates. A Purchase can be corrected later and its invoice photos
+added or removed; the lines it bought can't be changed there.
 
-### 7.1 A Support Agent logs a new order
-1. Customer in chat sends images and says "I want this in black, size M,
-   qty 2, and also this other thing in red."
-2. The Support Agent searches for the Customer (or creates them, if new).
-3. For each item the customer wants: search the catalog for the matching
-   product (creating it first, with modifiers, if it doesn't exist yet),
-   pick the modifier selection and quantity, add it as an Order Item.
-4. Attach the chat screenshot/notes to the Order as a whole. Save.
-5. Every new Order Item appears instantly in the Supplier's Purchase
-   Queue, grouped with anyone else's request for the same product. No
-   chat message needed.
+### 6.7 Customers
+List, search, view a Customer's orders, edit and delete.
 
-### 7.2 Supplier clears today's Purchase Queue
-1. Supplier opens the Purchase Queue — sees every product with pending
-   demand, grouped, with total quantity needed per product.
-2. Taps a product's source URL to jump straight to the Lazada/TikTok
-   listing (skips manual image search entirely, when the URL was
-   captured).
-3. Buys the total quantity needed for that product in one purchase.
-4. Taps the batch action — every pending Order Item in that group moves
-   to Purchased at once.
-5. Repeats for the next product group. Done for the day once the queue's
-   clear.
+### 6.8 Staff (Admin)
+Invite staff by email with a role, change roles, suspend and remove
+members, and reset a member's password (a temporary one is emailed to
+them and must be changed on next sign-in). Pending invitations can be
+resent or revoked.
 
-### 7.3 A Support Agent packs and ships
-1. The Support Agent opens the Packing Queue once a Purchased item
-   physically arrives, marks it Received.
-2. Packs it, marks it Packed.
-3. Sends it to the real customer, marks it Completed.
+### 6.9 Insights (Admin)
+Orders, sales, customers and cancelled items over a chosen period, the
+pipeline of items by stage, and the most-ordered products.
 
-## 8. Non-Functional Requirements
+### 6.10 Platform console (Platform Admin)
+Create a Store and invite its first Admin in one step; manage Stores,
+members and invitations across the platform; delete an empty Store.
 
-- **Mobile-first, not just mobile-friendly.** Hard requirement — Support
-  Agents and the Supplier use this primarily on phones. Every screen is
-  designed for the smallest target size first (~320–375px), then
-  progressively enhanced upward.
-- **Performant and robust on real-world phone browsers.** Reliable on
-  mid-range Android devices, on Chrome Android / Safari iOS / Samsung
-  Internet, tolerant of variable/slow mobile networks (see
-  [TECH_STACK.md](./TECH_STACK.md)).
-- **Fast product/order entry**: at least as fast as typing a chat
-  message — minimize required fields, support pasting an image directly.
-- **Image storage**: reliable image upload/storage (product images +
-  order screenshots).
-- **Small scale**: single small team, low concurrent users — no need to
-  over-engineer for scale in MVP.
+### 6.11 Install as an app
+The app installs to the home screen on Android and iOS, with its own icon
+and a launch splash, so it opens like an installed app rather than a page.
 
-## 9. Future Ideas / Post-MVP
+## 7. User flows
 
-1. **Marketplace URL capture as a first-class habit.** The single
-   biggest efficiency win available: once a Support Agent (or the
-   customer) finds the item on Lazada/TikTok, paste the URL into the
-   product record so the Supplier's search-by-image step disappears
-   almost entirely.
-2. **Smarter order aggregation for the Supplier.** Running totals across
-   a rolling window ("12 pending items for Product X across the last 3
-   days"), beyond same-day grouping.
-3. **Payment tracking.** Deposit/paid/unpaid status per Order Item, so
-   the Supplier only purchases funded orders. Deferred per §3; likely
-   the first thing to revisit post-MVP.
-4. **Multi-Supplier support with claiming.** If a second Supplier joins,
-   an explicit "claim" action prevents two people buying the same item.
-5. **Customer-facing lookup.** A simple, no-login page/link a Support
-   Agent can send a customer to see their own order status — more
-   feasible now that Customer is a real entity, but still deferred.
-6. **Ad-hoc Order Items without a pre-made Product.** For rare one-off
-   items not worth cataloging.
-7. **Basic reporting.** Daily/weekly counts, most-ordered products,
-   cancellation reasons breakdown (now cheap, since reasons are
-   captured) — useful once volume grows.
-8. **Notifications.** Ping the Supplier when new items land in the
-   Purchase Queue, instead of them having to check the app.
-9. **Direct chat/social integration.** Auto-create a draft order from a
-   forwarded chat message or DM.
-10. **In-app account management.** Once the team's bigger than a
-    script-based setup comfortably supports.
-11. **A distinct "Shipped" (in-transit) Order Item status.** Deliberately
-    skipped in [ADR-0001](./adr/0001-order-item-lifecycle-and-packing.md) —
-    revisit only if people actually start asking "is it shipped yet."
+### 7.1 A Support Agent logs an order
+1. A customer in chat asks for something "in black, size M, two of them,
+   and this other thing in red".
+2. The Support Agent searches for the Customer, or creates them.
+3. For each thing wanted: find the Product (creating it, with its
+   Modifiers, if it's new), pick the Combination and quantity.
+4. Attach the chat screenshot or a note, review, and place the order.
+5. Every item appears on the Purchase Queue at once, grouped with
+   everyone else's request for the same Product. No chat message needed.
 
-## 10. Success Metrics
+### 7.2 The Supplier clears the Purchase Queue
+1. Open the Purchase Queue: every product with something to buy, grouped,
+   with the total needed.
+2. Tap a Source Link to go straight to the listing.
+3. Buy, then add each product bought in that checkout to the purchase.
+4. On the record step, adjust how many of each were actually bought, say
+   whether any shortfall stays in the queue or can't be sourced, and enter
+   the total paid, day, platform and invoice.
+5. Save. Bought lines move to Parcels; anything short stays or goes to
+   Unsourced.
 
-- Supplier clears the day's purchasing by scanning one grouped screen,
-  not scrolling a chat group or a flat order list.
-- Time from "a Support Agent logs an item" to "it's visible in the
-  Purchase Queue" is near-instant.
-- A Support Agent can tell, at a glance, what's arrived and needs
-  packing vs. what's still out for purchase.
-- Reduction in duplicate purchases or missed orders caused by chat
-  scrollback being the only record.
+### 7.3 A Support Agent packs and sends
+1. When a parcel arrives from the marketplace, mark its items Received on
+   Parcels.
+2. Pack them and mark them Packed.
+3. When every item still in progress on the Order is Packed, send the
+   Order. If something is still missing, either wait, send what's here,
+   or cancel the rest.
 
-## 11. Open Questions
+## 8. Non-functional requirements
 
-None outstanding — this section will pick up again as new questions
-surface during build.
+- **Phone first, and it should feel installed.** Designed at 375px, used
+  mostly on mid-range Android phones. Every press gives feedback on touch;
+  every nested screen has a back button (see `CLAUDE.md`).
+- **Robust on real phone networks.** Chrome on Android, Safari on iOS,
+  Samsung Internet, on variable Myanmar and Thailand mobile connections.
+- **Fast entry.** Logging an order should be at least as fast as typing
+  a chat message.
+- **Images are first-class.** Product photos, order screenshots and
+  invoice photos upload straight to storage.
+- **Small scale.** A handful of staff per Store, low write volume. No
+  need to engineer for throughput (see
+  [ARCHITECTURE_ROADMAP.md §2](./ARCHITECTURE_ROADMAP.md)).
+
+## 9. Ideas beyond the current scope
+
+What is actually planned, and in what order, is in the
+[roadmap](./roadmap.md). This list is the longer backlog of ideas.
+
+1. ~~Marketplace URL capture as a habit.~~ Built as Source Links; what
+   remains is habit, not software.
+2. **Rolling demand totals** for the Supplier ("12 to buy across the
+   last 3 days"), beyond the date filter.
+3. **Customer payments.** Deposit and paid status per Order, so only
+   funded orders are bought, including **cash on delivery** through a courier (settlements, refused parcels). After v1.
+4. **Several Suppliers with claiming**, so two people never buy the same
+   item.
+5. **Customer-facing order status**: a no-login link a Support Agent can
+   send. On the roadmap.
+6. **One-off order items** without a catalog Product.
+7. ~~Basic reporting.~~ Built as Insights; profit (sales minus purchases)
+   is next.
+8. **Notifications**: tell the Supplier when new items land. On the
+   roadmap.
+9. **Chat and social integration**: draft an order from a forwarded
+   message; publish a Product to the Store's social accounts
+   (ARCHITECTURE_ROADMAP §6).
+10. ~~In-app account management.~~ Built: invitations, staff management,
+    the platform console.
+11. **A separate "Shipped" (in transit) status**, only if people start
+    asking "is it shipped yet".
+12. **Inventory**: sell from stock as well as pre-order. On the roadmap,
+    right after v1.
+13. **Printed invoices** for the parcel: items, prices and total. In v1.
+14. **Activity log and staff KPIs**: who did what and when, then
+    per-person measures for Support Agents and Suppliers. Logging in v1,
+    KPIs after.
+
+## 10. Success measures
+
+- The Supplier clears the day's buying from one grouped screen, not a
+  chat group or a flat list.
+- An item logged by a Support Agent is on the Purchase Queue at once.
+- A Support Agent can tell at a glance what has arrived and needs
+  packing, and which Orders are ready to send.
+- Fewer duplicate purchases and missed orders.
+- Every purchase can be reconciled: what was paid, where, and for which
+  lines.
+
+## 11. Open questions
+
+1. ~~Does the Supplier pay in THB?~~ **Yes.** Purchase totals are stored
+   as MMK today, so Purchases gain a currency and an exchange rate before
+   profit is shown (roadmap, v1).
+2. ~~Which Stores are live in production?~~ **None yet.** Production
+   holds test data; it is wiped at v1, when the owner's shop goes live.
+3. **What the Customer's printed invoice is called**, since "invoice"
+   already names the marketplace's photo on a Purchase.
+4. **Where the THB→MMK rate comes from**: typed per Purchase, or one rate
+   per day set by the Admin.

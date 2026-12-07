@@ -47,10 +47,10 @@ export async function listStaff(ctx: ServiceContext): Promise<StaffMember[]> {
  * Issues a new temporary password for a member who has lost theirs, and
  * flags the account so they must replace it on next sign-in.
  *
- * This is the recovery path, deliberately in place of self-service "forgot
- * password": with no email provider there is no channel only the account
- * owner controls, and an email address is not a secret. An Admin who knows
- * who is asking is a stronger check than one who knows their address.
+ * The fallback recovery path. Self-service "forgot password" by emailed
+ * link covers the usual case (docs/adr/0008-self-service-password-reset.md);
+ * this is for someone who has lost the inbox too, where an Admin who knows
+ * who is asking is the only check left.
  *
  * Any Admin may reset any member, including another Admin — an Organization
  * with two Admins can recover itself without us. Resetting your own is

@@ -30,6 +30,8 @@
 @import "../styles/tokens/shape.css" layer(base);
 @import "../styles/tokens/motion.css" layer(base);
 @import "../styles/tokens/base.css" layer(base);
+@import "../styles/splash-keyframes.css" layer(components);
+@import "../styles/splash.css" layer(components);
 
 :root {
   --font-ui: var(--font-public-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -75,6 +77,29 @@
     -webkit-user-select: none;
     user-select: none;
   }
+
+  /*
+   * Browser autofill (picking a saved email) paints its own blue/yellow
+   * fill and text colour onto the <input>. In this kit the field shell's
+   * wrapper owns the fill and the bare <input> is transparent, so that
+   * paint showed up as a mismatched block inside the field. The UA rule
+   * can't be overridden outright, so the background change is parked
+   * behind a transition that never completes, and the text is put back
+   * on the field text colour (correct in both themes).
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--text-strong);
+    caret-color: var(--text-strong);
+    transition: background-color 600000s 0s, color 600000s 0s;
+  }
+
+  input:autofill {
+    background-color: transparent;
+  }
 }
 
 /*
@@ -114,9 +139,12 @@
   --color-accent-quiet: var(--accent-quiet);
   --color-accent-text: var(--accent-text);
 
-  --color-status-pending-ink: var(--status-pending-ink);
-  --color-status-pending-bg: var(--status-pending-bg);
-  --color-status-pending-line: var(--status-pending-line);
+  --color-status-to-buy-ink: var(--status-to-buy-ink);
+  --color-status-to-buy-bg: var(--status-to-buy-bg);
+  --color-status-to-buy-line: var(--status-to-buy-line);
+  --color-status-unsourced-ink: var(--status-unsourced-ink);
+  --color-status-unsourced-bg: var(--status-unsourced-bg);
+  --color-status-unsourced-line: var(--status-unsourced-line);
   --color-status-purchased-ink: var(--status-purchased-ink);
   --color-status-purchased-bg: var(--status-purchased-bg);
   --color-status-purchased-line: var(--status-purchased-line);
@@ -126,9 +154,9 @@
   --color-status-packed-ink: var(--status-packed-ink);
   --color-status-packed-bg: var(--status-packed-bg);
   --color-status-packed-line: var(--status-packed-line);
-  --color-status-completed-ink: var(--status-completed-ink);
-  --color-status-completed-bg: var(--status-completed-bg);
-  --color-status-completed-line: var(--status-completed-line);
+  --color-status-sent-ink: var(--status-sent-ink);
+  --color-status-sent-bg: var(--status-sent-bg);
+  --color-status-sent-line: var(--status-sent-line);
   --color-status-cancelled-ink: var(--status-cancelled-ink);
   --color-status-cancelled-bg: var(--status-cancelled-bg);
   --color-status-cancelled-line: var(--status-cancelled-line);

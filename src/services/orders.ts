@@ -1,6 +1,8 @@
 import { randomInt } from "node:crypto";
-import { and, eq, isNull, notInArray } from "drizzle-orm";
-import { orderItemModifiers, orderItems, orders } from "@/db/schema";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { orderItemModifiers, orderItems, orders, products } from "@/db/schema";
+import { resolveCombination } from "@/lib/combinations";
+import { loadCombinationOverrides } from "./products";
 import { READABLE_ALPHABET } from "./password";
 import { ServiceError, type ServiceContext } from "./types";
 
@@ -123,7 +125,7 @@ export async function saveOrder(
         and(
           eq(orderItems.orderId, id),
           eq(orderItems.organizationId, ctx.organizationId),
-          eq(orderItems.status, "pending"),
+          eq(orderItems.status, "to_buy"),
         ),
       );
   } else {
@@ -167,14 +169,18 @@ export async function saveOrder(
   }
 
   if (input.items.length > 0) {
+    // Each line's price is fixed here, from its Combination — not read live
+    // later — so repricing a Product never rewrites an order already taken.
+    const unitPrices = await priceLines(ctx, input.items);
     const insertedItems = await ctx.tx
       .insert(orderItems)
       .values(
-        input.items.map((item) => ({
+        input.items.map((item, i) => ({
           organizationId: ctx.organizationId,
           orderId: id!,
           productId: item.productId,
           quantity: item.quantity,
+          unitPrice: unitPrices[i],
         })),
       )
       .returning({ id: orderItems.id });
@@ -199,6 +205,30 @@ export async function saveOrder(
   }
 
   return { orderId: id!, placed: place };
+}
+
+/**
+ * The unit price of each line: its Combination's price, else the Product's
+ * base price. Refuses a Combination that's switched off (not sold) — the
+ * wizard doesn't offer one, so reaching here means the product changed
+ * since the order was started.
+ */
+async function priceLines(ctx: ServiceContext, items: SaveOrderInput["items"]): Promise<(string | null)[]> {
+  const productIds = [...new Set(items.map((i) => i.productId))];
+  const rows = await ctx.tx
+    .select({ id: products.id, name: products.name, price: products.price })
+    .from(products)
+    .where(and(eq(products.organizationId, ctx.organizationId), inArray(products.id, productIds)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const overrides = await loadCombinationOverrides(ctx.tx, productIds);
+
+  return items.map((item) => {
+    const product = byId.get(item.productId);
+    if (!product) throw new ServiceError("One of these products no longer exists here.");
+    const { price, isSold } = resolveCombination(product.price, overrides.get(item.productId), item.modifierOptionIds);
+    if (!isSold) throw new ServiceError(`That ${product.name} combination isn't sold any more — remove it and pick another.`);
+    return price;
+  });
 }
 
 /**
@@ -258,7 +288,7 @@ export async function deleteDraft(
       and(
         eq(orderItems.orderId, input.orderId),
         eq(orderItems.organizationId, ctx.organizationId),
-        notInArray(orderItems.status, ["pending", "cancelled"]),
+        notInArray(orderItems.status, ["to_buy", "cancelled"]),
       ),
     )
     .limit(1);

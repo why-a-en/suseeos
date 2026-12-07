@@ -12,6 +12,18 @@ status: accepted
 > and §10's `org:create` are replaced by Platform-Admin provisioning +
 > invitations.
 
+> **Update (2026-12-06): impersonation removed.** Platform operators no longer
+> act as a client's user at all — the `/platform/impersonate` screen, the
+> per-row Impersonate buttons, the tenant-side banner and
+> `startImpersonation`/`stopImpersonation` are gone, and `platform_admin` no
+> longer carries the admin plugin's `impersonate` permission (which also closes
+> the plugin's own endpoint). The operator console manages Stores and users from
+> the outside only. `impersonation_events` is kept, read-only, as the audit
+> history it already was: nothing writes to it, and a Store that has rows there
+> still can't be deleted. `sessions.impersonated_by` stays because the admin
+> plugin owns that column; a session still flagged with it resolves to nobody.
+> Everything below that describes impersonation is historical.
+
 The schema has been multi-tenant since the first migration — `organization_id`
 on every tenant-scoped table, RLS keyed on `app.organization_id`, a
 non-`BYPASSRLS` `app_user` role

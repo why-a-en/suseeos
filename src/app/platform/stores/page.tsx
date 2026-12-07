@@ -2,9 +2,14 @@ import { requirePlatformUser } from "@/lib/auth";
 import { listStores } from "@/services/platform";
 import { StoresView } from "./stores-view";
 
-export default async function StoresPage() {
+export default async function StoresPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ new?: string }>;
+}) {
   await requirePlatformUser();
-  const stores = await listStores();
+  const [stores, params] = await Promise.all([listStores(), searchParams]);
 
-  return <StoresView stores={stores} />;
+  // `?new=1` is Home's "New Store" shortcut — land with the sheet open.
+  return <StoresView stores={stores} startCreating={params.new === "1"} />;
 }
