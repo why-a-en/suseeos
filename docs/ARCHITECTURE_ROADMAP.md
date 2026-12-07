@@ -88,11 +88,10 @@ Work through these before entertaining anything in Stage 3.
 status, parcels, products, purchasing, staff and the platform console;
 `eslint.config.mjs` forbids `next/*` imports there; and
 `tests/tenant-isolation.test.ts` runs against the services without a
-Next.js request. What's left is small: Parcels' "mark received" and "mark
-packed" still write directly from `parcels/actions.ts`, and
-`cancelOrderItem` doesn't check the item's status (a Sent item can be
-cancelled by a direct call). Move both behind a service with the rule in
-it when they're next touched.
+Next.js request. The last writes outside it, Parcels' "mark received" and "mark
+packed", moved into `services/parcels.ts` before launch, and
+`cancelOrderItem` now refuses Sent, cancelled and Unsourced items. Only
+Support Agents and Admins can run any of them.
 
 What follows is the reasoning, kept for the record.
 

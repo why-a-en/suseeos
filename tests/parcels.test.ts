@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import { CANCEL_REST_REASON, customers, orderItemModifiers, orderItems, orders, organizations, products, users } from "@/db/schema";
-import { saveOrder } from "@/services/orders";
-import { cancelRest, loadSiblings, sendPackedItems } from "@/services/parcels";
+import { cancelOrderItem, saveOrder } from "@/services/orders";
+import { canWorkParcels, cancelRest, loadSiblings, markPacked, markReceived, sendPackedItems } from "@/services/parcels";
 import { ServiceError, type ServiceContext } from "@/services/types";
 import { readinessHint, readinessOf, type Sibling } from "@/lib/order-readiness";
 
@@ -15,7 +15,7 @@ let userId: string;
 let customerId: string;
 let productId: string;
 
-type Status = "to_buy" | "purchased" | "received" | "packed" | "sent" | "cancelled";
+type Status = "to_buy" | "unsourced" | "purchased" | "received" | "packed" | "sent" | "cancelled";
 
 function asOrg<T>(org: string, fn: (ctx: ServiceContext) => Promise<T>) {
   return withOrganizationScope(org, (tx) => fn({ organizationId: org, userId, tx }));
@@ -167,5 +167,75 @@ describe("cancelRest", () => {
   it("refuses when nothing is waiting", async () => {
     const { orderId } = await orderWith(["packed"]);
     await expect(asOrg(orgId, (ctx) => cancelRest(ctx, { orderId }))).rejects.toThrow(ServiceError);
+  });
+});
+
+describe("markReceived / markPacked", () => {
+  it("moves one item a single step and stamps when", async () => {
+    const { orderId, ids } = await orderWith(["purchased"]);
+    await asOrg(orgId, (ctx) => markReceived(ctx, { orderItemId: ids[0] }));
+    expect((await statusesOf(orderId))[0].status).toBe("received");
+    await asOrg(orgId, (ctx) => markPacked(ctx, { orderItemId: ids[0] }));
+    expect((await statusesOf(orderId))[0].status).toBe("packed");
+    const [row] = await asOrg(orgId, ({ tx }) =>
+      tx.select({ receivedAt: orderItems.receivedAt, packedAt: orderItems.packedAt }).from(orderItems).where(eq(orderItems.id, ids[0])),
+    );
+    expect(row.receivedAt).not.toBeNull();
+    expect(row.packedAt).not.toBeNull();
+  });
+
+  it("refuses to receive anything that isn't Purchased", async () => {
+    const { orderId, ids } = await orderWith(["to_buy", "received", "packed", "sent", "cancelled"]);
+    for (const id of ids) {
+      await expect(asOrg(orgId, (ctx) => markReceived(ctx, { orderItemId: id }))).rejects.toThrow(ServiceError);
+    }
+    expect((await statusesOf(orderId)).map((r) => r.status)).toEqual(["to_buy", "received", "packed", "sent", "cancelled"]);
+  });
+
+  it("refuses to pack anything that isn't Received", async () => {
+    const { orderId, ids } = await orderWith(["to_buy", "purchased", "packed", "sent", "cancelled"]);
+    for (const id of ids) {
+      await expect(asOrg(orgId, (ctx) => markPacked(ctx, { orderItemId: id }))).rejects.toThrow(ServiceError);
+    }
+    expect((await statusesOf(orderId)).map((r) => r.status)).toEqual(["to_buy", "purchased", "packed", "sent", "cancelled"]);
+  });
+
+  it("can't move another Store's item", async () => {
+    const { ids } = await orderWith(["purchased"]);
+    await expect(asOrg(otherOrgId, (ctx) => markReceived(ctx, { orderItemId: ids[0] }))).rejects.toThrow(ServiceError);
+  });
+});
+
+describe("cancelOrderItem", () => {
+  it("cancels an item still in progress", async () => {
+    const { orderId, ids } = await orderWith(["to_buy", "purchased", "received", "packed"]);
+    for (const id of ids) await asOrg(orgId, (ctx) => cancelOrderItem(ctx, { orderItemId: id, reason: "changed mind" }));
+    const rows = await statusesOf(orderId);
+    expect(rows.every((r) => r.status === "cancelled" && r.reason === "changed mind")).toBe(true);
+  });
+
+  it("refuses a Sent item, and leaves it Sent", async () => {
+    const { orderId, ids } = await orderWith(["sent"]);
+    await expect(asOrg(orgId, (ctx) => cancelOrderItem(ctx, { orderItemId: ids[0] }))).rejects.toThrow(/already been sent/);
+    expect((await statusesOf(orderId))[0].status).toBe("sent");
+  });
+
+  it("refuses an item already cancelled", async () => {
+    const { ids } = await orderWith(["cancelled"]);
+    await expect(asOrg(orgId, (ctx) => cancelOrderItem(ctx, { orderItemId: ids[0] }))).rejects.toThrow(/already cancelled/);
+  });
+
+  it("sends an Unsourced item to Support's inbox instead", async () => {
+    const { orderId, ids } = await orderWith(["unsourced"]);
+    await expect(asOrg(orgId, (ctx) => cancelOrderItem(ctx, { orderItemId: ids[0] }))).rejects.toThrow(/Unsourced/);
+    expect((await statusesOf(orderId))[0].status).toBe("unsourced");
+  });
+});
+
+describe("canWorkParcels", () => {
+  it("is Support Agents and Admins, never a Supplier", () => {
+    expect(canWorkParcels("support_agent")).toBe(true);
+    expect(canWorkParcels("admin")).toBe(true);
+    expect(canWorkParcels("supplier")).toBe(false);
   });
 });

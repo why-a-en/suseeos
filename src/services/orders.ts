@@ -231,16 +231,35 @@ async function priceLines(ctx: ServiceContext, items: SaveOrderInput["items"]): 
   });
 }
 
+/** Statuses one item can be cancelled from here. Not Sent (it's gone) or
+ *  Cancelled (already), and not Unsourced: Support cancels those from their
+ *  inbox, after talking to the customer (ADR-0013). */
+const CANCELLABLE = ["to_buy", "purchased", "received", "packed"] as const;
+
 /**
  * Cancels one Order Item. A soft delete: the row stays, so the Order's notes,
  * the Customer's history and every stage timestamp still reference it — it
  * just drops out of every active view. See ADR-0001 for why Cancelled is
- * reachable from any stage except Completed.
+ * reachable from any stage except Sent. Throws if the item is no longer in a
+ * cancellable status, rather than silently rewriting a Sent line.
  */
 export async function cancelOrderItem(
   ctx: ServiceContext,
   input: { orderItemId: string; reason?: string | null },
 ): Promise<void> {
+  const [row] = await ctx.tx
+    .select({ status: orderItems.status })
+    .from(orderItems)
+    .where(and(eq(orderItems.id, input.orderItemId), eq(orderItems.organizationId, ctx.organizationId)))
+    .for("update");
+  if (!row) throw new ServiceError("That item no longer exists.");
+  if (row.status === "unsourced") throw new ServiceError("This item is waiting for Support's decision. Cancel it from Unsourced.");
+  if (!(CANCELLABLE as readonly string[]).includes(row.status)) {
+    throw new ServiceError(
+      row.status === "sent" ? "This item has already been sent, so it can't be cancelled." : "This item is already cancelled.",
+    );
+  }
+
   await ctx.tx
     .update(orderItems)
     .set({
@@ -248,12 +267,7 @@ export async function cancelOrderItem(
       cancellationReason: input.reason?.trim() || null,
       cancelledAt: new Date(),
     })
-    .where(
-      and(
-        eq(orderItems.id, input.orderItemId),
-        eq(orderItems.organizationId, ctx.organizationId),
-      ),
-    );
+    .where(eq(orderItems.id, input.orderItemId));
 }
 
 /**

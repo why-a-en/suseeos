@@ -33,7 +33,7 @@ export interface ParcelItemDetail {
   siblings: Sibling[];
 }
 
-const NEXT: Record<Exclude<ParcelStage, "packed">, { status: OrderItemStatus; action: (id: string) => Promise<void>; verb: string }> = {
+const NEXT: Record<Exclude<ParcelStage, "packed">, { status: OrderItemStatus; action: (id: string) => Promise<{ ok: true } | { error: string }>; verb: string }> = {
   purchased: { status: "Received", action: markReceivedAction, verb: "Mark received" },
   received: { status: "Packed", action: markPackedAction, verb: "Mark packed" },
 };
@@ -91,7 +91,11 @@ export function ParcelItemView({ item }: { item: ParcelItemDetail }) {
     if (item.status === "packed") return;
     const next = NEXT[item.status];
     run(async () => {
-      await next.action(item.id);
+      const res = await next.action(item.id);
+      if ("error" in res) {
+        setError(res.error);
+        return null;
+      }
       return `${item.productName} → ${next.status}`;
     }, `Couldn't move ${item.productName} to ${next.status}.`);
   }
@@ -129,12 +133,15 @@ export function ParcelItemView({ item }: { item: ParcelItemDetail }) {
     });
   }
 
-  // cancelOrderItemAction already exists (orders/actions.ts, used from the
-  // order detail page) and already revalidates both queues — this is a
-  // second entry point, not new cancel logic.
+  // cancelOrderItemAction (orders/actions.ts) owns the rule: not once Sent,
+  // not while waiting on Support's decision, and only Support or an Admin.
   function cancel() {
     run(async () => {
-      await cancelOrderItemAction(item.id, item.orderId);
+      const res = await cancelOrderItemAction(item.id, item.orderId);
+      if ("error" in res) {
+        setError(res.error);
+        return null;
+      }
       return `${item.productName} cancelled`;
     }, `Couldn't cancel ${item.productName}.`);
   }
