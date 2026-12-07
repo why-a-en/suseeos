@@ -62,7 +62,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         productName: products.name,
         quantity: orderItems.quantity,
         status: orderItems.status,
-        price: products.price,
+        price: orderItems.unitPrice,
       })
       .from(orderItems)
       .innerJoin(products, eq(products.id, orderItems.productId))

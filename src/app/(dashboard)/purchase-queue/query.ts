@@ -2,6 +2,7 @@ import { asc, and, eq, gte, lte, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { orderItems, orders, products, productImages, customers, orderItemModifiers, modifierOptions } from "@/db/schema";
 import type { DateWindow } from "@/lib/date-range";
+import { loadSourceLinks } from "@/services/products";
 
 export interface PurchaseLine {
   orderItemId: string;
@@ -15,7 +16,8 @@ export interface PurchaseLine {
 export interface PurchaseGroup {
   productId: string;
   productName: string;
-  sourceUrl: string | null;
+  /** Every place the Supplier can buy it, in the order the product lists them. */
+  sourceLinks: { url: string; note: string | null }[];
   imageUrl?: string;
   totalQuantity: number;
   orderCount: number;
@@ -49,7 +51,6 @@ export async function loadPurchaseGroups(
       orderItemId: orderItems.id,
       productId: products.id,
       productName: products.name,
-      sourceUrl: products.sourceUrl,
       orderId: orderItems.orderId,
       quantity: orderItems.quantity,
       splitFromId: orderItems.splitFromId,
@@ -73,7 +74,7 @@ export async function loadPurchaseGroups(
   const productIds = [...new Set(rows.map((r) => r.productId))];
   const orderItemIds = rows.map((r) => r.orderItemId);
 
-  const [images, selections] = await Promise.all([
+  const [images, selections, linksByProduct] = await Promise.all([
     productIds.length === 0
       ? []
       : tx
@@ -88,6 +89,7 @@ export async function loadPurchaseGroups(
           .from(orderItemModifiers)
           .innerJoin(modifierOptions, eq(modifierOptions.id, orderItemModifiers.modifierOptionId))
           .where(inArray(orderItemModifiers.orderItemId, orderItemIds)),
+    loadSourceLinks(tx, productIds),
   ]);
 
   const primaryImageByProduct = new Map<string, string>();
@@ -109,7 +111,7 @@ export async function loadPurchaseGroups(
       group = {
         productId: row.productId,
         productName: row.productName,
-        sourceUrl: row.sourceUrl,
+        sourceLinks: linksByProduct.get(row.productId) ?? [],
         imageUrl: primaryImageByProduct.get(row.productId),
         totalQuantity: 0,
         orderCount: 0,

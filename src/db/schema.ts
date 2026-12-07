@@ -334,11 +334,12 @@ export const products = pgTable(
       .notNull()
       .references(() => organizations.id),
     name: text("name").notNull(),
+    // Optional in the form; an empty string when not given, so readers never
+    // have to branch on null for it.
     description: text("description").notNull(),
-    // The highest-leverage field — see docs/PRD.md §9.1: lets the Supplier
-    // skip manual image search entirely when populated. No separate
-    // "source marketplace" field — the URL alone is enough.
-    sourceUrl: text("source_url"),
+    // The base price: what every Combination sells for unless
+    // productCombinations below overrides it. A Simple product (no
+    // Modifiers) has only this. Source links moved to productSourceLinks.
     price: numeric("price", { precision: 12, scale: 2 }),
     status: productStatusEnum("status").notNull().default("active"),
     createdBy: uuid("created_by")
@@ -371,6 +372,63 @@ export const productImages = pgTable(
   },
   (table) => [
     index("product_images_product_sort_idx").on(table.productId, table.sortOrder),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+// Where a Supplier can buy a Product — the highest-leverage field (see
+// docs/PRD.md §9.1): with a link they skip searching entirely. A Product
+// can have several, including more than one on the same shop (two sellers
+// of the same item); `note` is what tells those apart ("DenimCo Official").
+export const productSourceLinks = pgTable(
+  "product_source_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    note: text("note"),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    index("product_source_links_product_sort_idx").on(table.productId, table.sortOrder),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+// A Combination is one pick of an Option from each of a Product's
+// Modifiers (Black / XL). Rows here are EXCEPTIONS only: a Combination with
+// no row sells at the Product's base price. That keeps every existing
+// product correct with no backfill, and lets Options be attached later
+// without first pricing every new Combination. See
+// docs/adr/0011-combination-pricing.md.
+//
+// `optionKey` is the Combination's Option ids, sorted and comma-joined — see
+// combinationKey() in src/lib/combinations.ts, the one place that builds it.
+export const productCombinations = pgTable(
+  "product_combinations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    optionKey: text("option_key").notNull(),
+    // Null = the base price.
+    price: numeric("price", { precision: 12, scale: 2 }),
+    // false = this Combination doesn't exist (White only comes in M), so the
+    // order wizard won't offer it.
+    isSold: boolean("is_sold").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("product_combinations_product_key_unique").on(table.productId, table.optionKey),
     tenantIsolationPolicy(),
   ],
 ).enableRLS();
@@ -512,6 +570,11 @@ export const orderItems = pgTable(
       .notNull()
       .references(() => products.id),
     quantity: integer("quantity").notNull().default(1),
+    // The price of one unit when the line was saved — its Combination's
+    // price, else the Product's base price. A snapshot, so repricing a
+    // Product later never rewrites what past orders and Insights say was
+    // sold. Null only when the Product had no price at all.
+    unitPrice: numeric("unit_price", { precision: 12, scale: 2 }),
     status: orderItemStatusEnum("status").notNull().default("to_buy"),
     // Set on the pending remainder when a Supplier could only buy part of
     // this line's quantity: the original row keeps the bought quantity and

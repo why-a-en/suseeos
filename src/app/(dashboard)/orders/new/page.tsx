@@ -3,7 +3,8 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { isUuid } from "@/lib/uuid";
-import { orders, orderItems, orderItemModifiers, customers, products, productImages, modifiers, modifierOptions, productModifierOptions } from "@/db/schema";
+import { orders, orderItems, orderItemModifiers, customers, products, productImages, modifierOptions } from "@/db/schema";
+import { loadCombinationOverrides, loadModifierGroups, loadSourceLinks } from "@/services/products";
 import { NewOrderWizard, type WizardProduct, type DraftResume } from "../new-order-wizard";
 import { fetchCustomerBrowse } from "../query";
 
@@ -21,7 +22,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
 
   const data = await withCurrentOrganization(async ({ organizationId, tx }) => {
     const productRows = await tx
-      .select({ id: products.id, name: products.name, price: products.price, sourceUrl: products.sourceUrl })
+      .select({ id: products.id, name: products.name, price: products.price })
       .from(products)
       .where(and(eq(products.organizationId, organizationId), eq(products.status, "active")))
       .orderBy(asc(products.name));
@@ -45,38 +46,20 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       imagesByProduct.set(img.productId, list);
     }
 
-    const modifierRows =
-      activeProductIds.length === 0
-        ? []
-        : await tx
-            .select({
-              productId: productModifierOptions.productId,
-              modifierId: modifiers.id,
-              modifierName: modifiers.name,
-              optionId: modifierOptions.id,
-              optionValue: modifierOptions.value,
-            })
-            .from(productModifierOptions)
-            .innerJoin(modifierOptions, eq(modifierOptions.id, productModifierOptions.modifierOptionId))
-            .innerJoin(modifiers, eq(modifiers.id, modifierOptions.modifierId))
-            .where(inArray(productModifierOptions.productId, activeProductIds))
-            .orderBy(asc(modifiers.name), asc(modifierOptions.sortOrder));
-
-    const groupsByProduct = new Map<string, Map<string, { id: string; name: string; options: { id: string; value: string }[] }>>();
-    for (const row of modifierRows) {
-      const groups = groupsByProduct.get(row.productId) ?? new Map();
-      if (!groups.has(row.modifierId)) groups.set(row.modifierId, { id: row.modifierId, name: row.modifierName, options: [] });
-      groups.get(row.modifierId)!.options.push({ id: row.optionId, value: row.optionValue });
-      groupsByProduct.set(row.productId, groups);
-    }
+    const [groupsByProduct, linksByProduct, overridesByProduct] = await Promise.all([
+      loadModifierGroups(tx, activeProductIds),
+      loadSourceLinks(tx, activeProductIds),
+      loadCombinationOverrides(tx, activeProductIds),
+    ]);
 
     const wizardProducts: WizardProduct[] = productRows.map((p) => ({
       id: p.id,
       name: p.name,
       price: p.price,
-      sourceUrl: p.sourceUrl,
+      sourceLinks: linksByProduct.get(p.id) ?? [],
       images: imagesByProduct.get(p.id) ?? [],
-      modifierGroups: Array.from(groupsByProduct.get(p.id)?.values() ?? []),
+      modifierGroups: groupsByProduct.get(p.id) ?? [],
+      combinations: Object.fromEntries(overridesByProduct.get(p.id) ?? []),
     }));
 
     if (!draftId) return { wizardProducts, resume: null as DraftResume | null };
@@ -116,6 +99,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
         quantity: orderItems.quantity,
         productName: products.name,
         productPrice: products.price,
+        unitPrice: orderItems.unitPrice,
       })
       .from(orderItems)
       .innerJoin(products, eq(products.id, orderItems.productId))
@@ -148,7 +132,9 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       items: itemRows.map((r) => ({
         productId: r.productId,
         productName: r.productName,
-        price: r.productPrice,
+        // The price recorded when the draft was saved; re-saving prices it
+        // afresh (saveOrder), so this is only what the docket shows meanwhile.
+        price: r.unitPrice ?? r.productPrice,
         selection: selectionsByItem.get(r.id)?.values ?? [],
         modifierOptionIds: selectionsByItem.get(r.id)?.optionIds ?? [],
         quantity: r.quantity,
