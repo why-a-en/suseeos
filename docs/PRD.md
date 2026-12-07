@@ -73,7 +73,7 @@ Replace the chat-group-as-database with a phone-first tool where:
 | Purchases | **Each real checkout is recorded**: total paid in MMK, day, platform, its order number and invoice photos ([ADR-0011](./adr/0011-purchase-records.md)). |
 | Modifiers and pricing | **Structured, Store-wide Modifiers** (Colour, Size); each Product picks the Options it offers. A Product has a base price; individual Combinations can have their own price or be marked not sold ([ADR-0012](./adr/0012-combination-pricing.md)). |
 | Customer | **A real, searchable record** (name, phone, address), not free text on each order. |
-| Payment from customers | **Out of scope.** No deposit or paid/unpaid tracking yet; it stays off-platform. First candidate on the roadmap after inventory. |
+| Payment from customers | **Not built yet.** No deposit or paid/unpaid tracking; it stays off-platform until payments per Order ship in v1 ([roadmap](./roadmap.md)). |
 | Supplier concurrency | **One Supplier at a time** in practice. No claiming; a second person saving the same lines is told to refresh. |
 | Customer-facing access | **None.** Customers stay in chat. They are not users of the app. |
 
@@ -276,7 +276,7 @@ What is actually planned, and in what order, is in the
 2. **Rolling demand totals** for the Supplier ("12 to buy across the
    last 3 days"), beyond the date filter.
 3. **Customer payments.** Deposit and paid status per Order, so only
-   funded orders are bought. On the roadmap.
+   funded orders are bought. In v1, with profit.
 4. **Several Suppliers with claiming**, so two people never buy the same
    item.
 5. **Customer-facing order status**: a no-login link a Support Agent can
@@ -293,7 +293,12 @@ What is actually planned, and in what order, is in the
     the platform console.
 11. **A separate "Shipped" (in transit) status**, only if people start
     asking "is it shipped yet".
-12. **Inventory**: sell from stock as well as pre-order. On the roadmap.
+12. **Inventory**: sell from stock as well as pre-order. On the roadmap,
+    right after v1.
+13. **Printed invoices** for the parcel: items, prices and total. In v1.
+14. **Activity log and staff KPIs**: who did what and when, then
+    per-person measures for Support Agents and Suppliers. Logging in v1,
+    KPIs after.
 
 ## 10. Success measures
 
@@ -308,8 +313,12 @@ What is actually planned, and in what order, is in the
 
 ## 11. Open questions
 
-1. **Does the Supplier pay in THB?** Purchase totals are recorded in MMK
-   only; if checkouts are in baht, spend and profit figures need a
-   currency or an exchange rate.
-2. **Which Stores are live in production**, and when does `dev` (well
-   ahead of `main`) next ship? See the [roadmap](./roadmap.md).
+1. ~~Does the Supplier pay in THB?~~ **Yes.** Purchase totals are stored
+   as MMK today, so Purchases gain a currency and an exchange rate before
+   profit is shown (roadmap, v1).
+2. ~~Which Stores are live in production?~~ **None yet.** Production
+   holds test data; it is wiped at v1, when the owner's shop goes live.
+3. **What the Customer's printed invoice is called**, since "invoice"
+   already names the marketplace's photo on a Purchase.
+4. **Where the THB→MMK rate comes from**: typed per Purchase, or one rate
+   per day set by the Admin.
