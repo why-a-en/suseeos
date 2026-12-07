@@ -16,15 +16,17 @@ loadEnv({ path: ".env.local" });
 
 const [to, kind = "invite"] = process.argv.slice(2);
 
-if (!to || !["invite", "reset"].includes(kind)) {
-  console.error("Usage: pnpm email:test <recipient> [invite|reset]");
+if (!to || !["invite", "invite-existing", "reset", "forgot"].includes(kind)) {
+  console.error("Usage: pnpm email:test <recipient> [invite|invite-existing|reset|forgot]");
   process.exit(1);
 }
 
 // After loadEnv so send.ts reads EMAIL_FROM / RESEND_API_KEY with the file applied.
-const { sendInvitationEmail, sendCredentialsEmail } = await import("../src/lib/email/send");
+const { sendInvitationEmail, sendCredentialsEmail, sendPasswordResetEmail } = await import(
+  "../src/lib/email/send"
+);
 
-if (kind === "invite") {
+if (kind === "invite" || kind === "invite-existing") {
   await sendInvitationEmail({
     to,
     storeName: "Acme Resale",
@@ -32,6 +34,17 @@ if (kind === "invite") {
     // Not a real invitation id — fine for eyeballing layout and delivery;
     // the link itself 404s on /invite/accept without a matching row.
     token: "00000000-0000-0000-0000-000000000000",
+    // "invite-existing" is the wording for an address that already has an
+    // account in another Store: sign in with your password, not choose one.
+    hasAccount: kind === "invite-existing",
+  });
+} else if (kind === "forgot") {
+  await sendPasswordResetEmail({
+    to,
+    name: "Test Person",
+    // Not a real token — the page will say the link isn't valid.
+    url: "http://localhost:3000/reset-password?token=not-a-real-token",
+    expiresIn: "1 hour",
   });
 } else {
   await sendCredentialsEmail({

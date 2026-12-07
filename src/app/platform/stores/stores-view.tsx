@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { useEmailCheck } from "@/lib/use-email-check";
 import type { StoreSummary } from "@/services/platform";
 import { InviteBadge, StoreMonogram, SuspendedBadge, formatShortDate, plural } from "../_components/store-bits";
+import { canInvite, InviteeStatusLine } from "@/components/invitee-status";
 import { checkAdminEmailAction, createStoreAction } from "./actions";
 
 type StatusFilter = "all" | "active" | "suspended";
@@ -142,6 +143,9 @@ function NewStoreSheet({
 function NewStoreForm({ onDone }: { onDone: () => void }) {
   const [state, formAction, pending] = useActionState(createStoreAction, undefined);
   const emailCheck = useEmailCheck(checkAdminEmailAction);
+  // Only once the check has answered for the address in the field.
+  const invitee = emailCheck.status === "valid" ? emailCheck.result?.invitee : undefined;
+  const sendable = invitee !== undefined && canInvite(invitee);
 
   // On success the sheet stays open on a confirmation — an invitation link
   // has been emailed; nothing about the Admin exists yet beyond that.
@@ -156,8 +160,9 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
               invitation to <span className="font-medium">{state.invitedEmail}</span>.
             </p>
             <p className="font-ui text-small text-text-faint">
-              They&apos;ll set their own name and password on accept, then land straight in — no
-              setup left for them to do.
+              {state.hasAccount
+                ? "They already use SuSeeOS, so they'll sign in with their existing password on accept, then land straight in."
+                : "They'll set their own name and password on accept, then land straight in — no setup left for them to do."}
             </p>
           </div>
         </SheetBody>
@@ -197,9 +202,10 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
               placeholder="name@example.com"
               value={emailCheck.value}
               onChange={(e) => emailCheck.setValue(e.target.value)}
-              invalid={emailCheck.status === "invalid"}
+              invalid={emailCheck.status === "invalid" || (invitee !== undefined && !sendable)}
               className={cn(emailCheck.status === "checking" && "ds-working")}
             />
+            {invitee && <InviteeStatusLine status={invitee} newStore />}
           </Field>
           {state?.error && <p className="font-ui text-small text-danger">{state.error}</p>}
         </SheetBody>
@@ -207,7 +213,7 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
           {/* Can't submit an address that hasn't cleared the live check —
               "checking" and "invalid" both block, same as an empty
               required field already would. */}
-          <Button full type="submit" disabled={pending || emailCheck.status !== "valid"}>
+          <Button full type="submit" disabled={pending || !sendable}>
             {pending ? "Creating…" : "Create Store"}
           </Button>
         </SheetFooter>
