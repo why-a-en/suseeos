@@ -56,7 +56,7 @@ export function getPublicUrl(key: string): string {
 /** Namespaced, collision-resistant object key for an uploaded image. */
 export function buildImageKey(
   organizationId: string,
-  kind: "product" | "order",
+  kind: "product" | "order" | "invoice",
   filename: string,
 ): string {
   const ext = filename.split(".").pop() ?? "jpg";

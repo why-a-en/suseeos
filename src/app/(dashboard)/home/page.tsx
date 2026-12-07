@@ -33,6 +33,7 @@ const SHORTCUTS_BY_ROLE: Record<AppRole, Shortcut[]> = {
     { href: "/orders", label: "Orders", icon: "receipt" },
     { href: "/admin/staff", label: "Staff", icon: "user-plus" },
     { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
+    { href: "/purchases", label: "Purchases", icon: "receipt-text" },
     { href: "/parcels", label: "Parcels", icon: "box" },
     { href: "/customers", label: "Customers", icon: "users" },
     { href: "/products", label: "Products", icon: "package" },
@@ -46,6 +47,7 @@ const SHORTCUTS_BY_ROLE: Record<AppRole, Shortcut[]> = {
   ],
   supplier: [
     { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
+    { href: "/purchases", label: "Purchases", icon: "receipt-text" },
     { href: "/orders", label: "History", icon: "history" },
     { href: "/customers", label: "Customers", icon: "users" },
     { href: "/products", label: "Products", icon: "package" },

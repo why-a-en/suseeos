@@ -8,6 +8,7 @@ import {
   boolean,
   integer,
   numeric,
+  date,
   timestamp,
   index,
   uniqueIndex,
@@ -24,6 +25,9 @@ export const organizationStatusEnum = pgEnum("organization_status", ["active", "
 // by the membership, so it is revoked there too.
 export const memberStatusEnum = pgEnum("member_status", ["active", "suspended"]);
 export const productStatusEnum = pgEnum("product_status", ["active", "archived"]);
+// Where a Purchase was checked out. "other" covers a shop that isn't one of
+// the two the business normally buys from, rather than forcing a wrong label.
+export const purchasePlatformEnum = pgEnum("purchase_platform", ["lazada", "tiktok_shop", "other"]);
 // See docs/adr/0001-order-item-lifecycle-and-packing.md for why this has
 // five stages, not three, and why cancelled is reachable from all of them.
 // `to_buy` and `sent` were `pending` and `completed` until ADR-0010: those
@@ -493,6 +497,38 @@ export const orders = pgTable(
   ],
 ).enableRLS();
 
+// One real checkout on Lazada/TikTok Shop: what was paid, when, by whom,
+// and the invoice to prove it. The Order Items it bought point here
+// (order_items.purchase_id), so a Purchase can span several Products — one
+// checkout usually does. The invoice photo is optional at creation (it
+// often arrives after the fact) and can be attached later; the total is
+// not. See docs/adr/0011-purchase-records.md.
+export const purchases = pgTable(
+  "purchases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    // The calendar day of the checkout, as the Supplier states it — not a
+    // timestamp: it's often recorded the day after, and a time would claim
+    // a precision nobody entered.
+    purchasedOn: date("purchased_on", { mode: "string" }).notNull(),
+    totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
+    platform: purchasePlatformEnum("platform").notNull(),
+    // The platform's own order number, for finding it again in the app.
+    platformOrderRef: text("platform_order_ref"),
+    invoiceUrl: text("invoice_url"),
+    purchasedById: uuid("purchased_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("purchases_org_purchased_on_idx").on(table.organizationId, table.purchasedOn, table.createdAt),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
 // One line of an order — a product + a modifier-option combination (see
 // orderItemModifiers) + quantity. Carries its OWN status, independently of
 // every other item on the same order: the Supplier's Purchase Queue
@@ -520,6 +556,9 @@ export const orderItems = pgTable(
     // only what lets the Purchase Queue and Parcels say "short" about it.
     // See docs/adr/0009-partial-purchase-and-order-level-send.md.
     splitFromId: uuid("split_from_id").references((): AnyPgColumn => orderItems.id, { onDelete: "set null" }),
+    // The Purchase that bought this line; null while To buy, and on rows
+    // purchased before Purchases existed.
+    purchaseId: uuid("purchase_id").references(() => purchases.id),
     cancellationReason: text("cancellation_reason"),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     purchasedAt: timestamp("purchased_at", { withTimezone: true }),
@@ -543,6 +582,7 @@ export const orderItems = pgTable(
       table.createdAt,
     ),
     index("order_items_org_order_idx").on(table.organizationId, table.orderId),
+    index("order_items_purchase_idx").on(table.purchaseId),
     tenantIsolationPolicy(),
   ],
 ).enableRLS();
