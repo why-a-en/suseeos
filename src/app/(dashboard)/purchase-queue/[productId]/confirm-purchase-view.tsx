@@ -43,7 +43,7 @@ export function ConfirmPurchaseView({ group, backHref }: { group: PurchaseGroup 
   if (!group) {
     return (
       <Screen>
-        <TopBar backHref={backHref} title="Confirm purchase" eyebrow="supplier" />
+        <TopBar backHref={backHref} title="Confirm purchase" eyebrow="confirm purchase" />
         <ScrollBody>
           <EmptyState icon="check-check" title="Nothing left to buy." body="Everything for this product was already handled." />
         </ScrollBody>

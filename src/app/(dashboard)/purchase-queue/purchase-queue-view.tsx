@@ -16,6 +16,7 @@ export function PurchaseQueueView({
   window: dateWindow,
   isTab,
   windowQuery,
+  roleLabel,
 }: {
   groups: PurchaseGroup[];
   window: DateWindow;
@@ -25,6 +26,9 @@ export function PurchaseQueueView({
   /** The current date window as a query string, carried into the confirm
    *  step so it allocates across exactly the lines this card showed. */
   windowQuery: string;
+  /** The viewer's role, for the eyebrow, as on Home. Admins reach this
+   *  screen too, so it can't be hardcoded to "supplier". */
+  roleLabel: string;
 }) {
   const [q, setQ] = useState("");
   const rangeLabel = dateWindowSentence(dateWindow);
@@ -35,9 +39,9 @@ export function PurchaseQueueView({
   return (
     <Screen>
       {isTab ? (
-        <TopBar brand title="To purchase" eyebrow="supplier" />
+        <TopBar brand title="To purchase" eyebrow={roleLabel} />
       ) : (
-        <TopBar backHref="/home" title="To purchase" eyebrow="supplier" />
+        <TopBar backHref="/home" title="To purchase" eyebrow={roleLabel} />
       )}
       <ScrollBody>
         <div className="grid grid-cols-2 gap-2 px-5 pt-2 pb-3">

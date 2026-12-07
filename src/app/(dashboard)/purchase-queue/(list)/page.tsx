@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireUser, roleLabel } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { resolveDateWindow } from "@/lib/date-range";
 import { PurchaseQueueView } from "../purchase-queue-view";
@@ -30,5 +30,5 @@ export default async function PurchaseQueuePage({
     loadPurchaseGroups(tx, organizationId, dateWindow),
   );
 
-  return <PurchaseQueueView groups={groups} window={dateWindow} isTab={isTab} windowQuery={windowQuery(params)} />;
+  return <PurchaseQueueView groups={groups} window={dateWindow} isTab={isTab} roleLabel={roleLabel(user.role)} windowQuery={windowQuery(params)} />;
 }
