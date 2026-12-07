@@ -42,6 +42,10 @@ yarn-error.log*
 next-env.d.ts
 .neon
 
+# Archify render output. Diagram sources live in docs/diagrams/ and are
+# committed; the HTML they render to is published as a page, not committed.
+.archify/
+
 # Claude Code worktrees (created for /prototype, etc.) — the branches they
 # commit to are the durable artifact, not this checkout.
 .claude/worktrees/

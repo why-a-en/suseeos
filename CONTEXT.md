@@ -121,9 +121,10 @@ _Avoid_: Partial (considered and dropped), Placed as a status.
 
 ### Order Item Status
 
-Cancelled is reachable from any other stage — the business needs a way to
+Cancelled is reachable from any stage before Sent — the business needs a way to
 record "this isn't happening" no matter how far along an Item got, rather
-than forcing it through irrelevant stages first.
+than forcing it through irrelevant stages first. Drawn in the
+[Order Item lifecycle](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1).
 
 **To buy**: Logged, not yet purchased. Was "Pending" — renamed so it can't
 be mistaken for the Order's Pending (ADR-0010).
@@ -160,12 +161,12 @@ _Avoid_: Purchase order, PO, transaction, receipt (the photo is the
 
 Support Agent's dedicated view of Order Items in Purchased / Received /
 Packed status — what's arrived and needs packing — kept separate from the
-full Order log.
+full Order log. Labelled **Parcels** in the app (`/parcels`).
 Packed items can be narrowed to **Ready to send** — every open (not
-Cancelled or Completed) Order Item on the same Order is Packed — or
+Cancelled or Sent) Order Item on the same Order is Packed — or
 **Waiting**, with a hint naming what the Order still waits on. Derived from
 the items, never stored (ADR-0009). Sending is per Order: **Send order**
 when it's ready; **Send what's here** (the rest ships later) or **Cancel the
 rest** when it's waiting.
-_Avoid_: Purchased orders view (fine in conversation; this is the
-canonical name going forward).
+_Avoid_: Purchased orders view (fine in conversation). "Parcels" is the
+screen's label; Packing Queue is the concept.

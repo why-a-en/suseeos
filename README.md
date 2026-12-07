@@ -16,14 +16,12 @@ you installed, not a page you loaded.
 
 Every line of every order moves through its own lifecycle:
 
-```mermaid
-flowchart LR
-    P[Pending] --> B[Purchased] --> R[Received] --> K[Packed] --> C[Completed]
-    P & B & R & K -.-> X[Cancelled]
-```
+[![Order Item lifecycle: To buy → Purchased → Received → Packed → Sent, with Cancelled reachable before Sent](./docs/diagrams/order-item.lifecycle.svg)](https://claude.ai/artifact/UgnkHaCf1jLGvcmqkbAqa1)
 
-Any stage can drop to **Cancelled** (couldn't source it, customer changed
-their mind). `Received` is the pivotal one — the physical signal that
+<sub>Drawn with Archify from [`docs/diagrams/order-item.lifecycle.json`](./docs/diagrams/order-item.lifecycle.json). Click it for the interactive version, with the code behind each step.</sub>
+
+Any stage before Sent can drop to **Cancelled** (couldn't source it,
+customer changed their mind). `Received` is the pivotal one — the physical signal that
 unlocks packing — which is why status lives on the *item*, not the whole
 order.
 
@@ -33,10 +31,9 @@ order.
 
 | Concept | What it is |
 |---|---|
-| **Organization** | The tenant. One business account, fully isolated from every other — the boundary is enforced by **Postgres row-level security**, not app code. |
-| **Store** | A location *within* an Organization. Orders, customers and parcels belong to one Store; the product catalog is shared Organization-wide. A member is granted specific Stores and switches between them. |
-| **Admin / Support Agent / Supplier** | The three roles. Admin's access is a superset of the other two. A person can hold different roles in different Organizations with one login. |
-| **Order → Order Item** | An Order is a header (who, when). Each **Order Item** carries its own status — `pending → purchased → received → packed → completed` (+ `cancelled` from anywhere) — because the Supplier's queue batches items by *product* across many orders, not by whole order. |
+| **Store** | The tenant. One shopfront, fully isolated from every other — the boundary is enforced by **Postgres row-level security**, not app code. (The database still calls it `organization_id`.) |
+| **Admin / Support Agent / Supplier** | The three Store roles. Admin's access is a superset of the other two. A person can hold different roles at different Stores with one login, and switches Store in Settings. |
+| **Order → Order Item** | An Order is a header (who, when). Each **Order Item** carries its own status — `to_buy → purchased → received → packed → sent` (+ `cancelled` before Sent) — because the Supplier's queue batches items by *product* across many orders. The Order's own status is worked out from its items. |
 
 The full glossary is [`CONTEXT.md`](./CONTEXT.md); the decisions behind it
 are in [`docs/adr/`](./docs/adr/).
@@ -44,7 +41,7 @@ are in [`docs/adr/`](./docs/adr/).
 ## 🧱 Stack
 
 **Next.js 16** (App Router, Turbopack) on **Vercel** · **Neon** Postgres
-with RLS · **Drizzle** ORM · **better-auth** · **Tailwind v4** + shadcn/ui ·
+with RLS · **Drizzle** ORM · **better-auth** · **Resend** · **Tailwind v4** + Radix ·
 **nuqs** · **Cloudflare R2** for images · **Vitest** · **pnpm**.
 
 Rationale — and the alternatives that were rejected — in
@@ -190,7 +187,7 @@ src/
     tenancy.ts      withCurrentOrganization
   services/         business rules — no framework imports, unit-testable
 scripts/            provisioning + seed (run with tsx)
-docs/               PRD · TECH_STACK · DATA_MODEL · adr/
+docs/               README (start here) · PRD · roadmap · features/ · diagrams/ · adr/
 ```
 
 `services/` holds the rules; `app/**/actions.ts` are thin wrappers that
@@ -204,7 +201,7 @@ Two long-lived branches:
 - **`dev`** — the default branch and integration target → **staging**
 - **`main`** — **production**, only updated by a `dev` → `main` release PR
 
-Day to day: branch off `dev` as `feat/…` · `fix/…` · `chore/…`, open a PR
+Day to day: branch off `dev` as `feat/…` · `fix/…` · `docs/…` · `chore/…`, open a PR
 back into `dev` for a Vercel preview, merge. **Neon branches the database
 per PR**, so a migration in a PR runs against isolated data and never
 touches production. Merged branches auto-delete; a weekly Action prunes any
@@ -215,10 +212,13 @@ with an open PR).
 
 | | |
 |---|---|
+| [`docs/README.md`](./docs/README.md) | **the docs map**: which doc answers which question, and the rules for keeping them current |
 | [`CONTEXT.md`](./CONTEXT.md) | domain model & vocabulary — **read first** |
 | [`CLAUDE.md`](./CLAUDE.md) | working agreements, UI conventions, git flow |
-| [`docs/PRD.md`](./docs/PRD.md) | product requirements |
-| [`docs/TECH_STACK.md`](./docs/TECH_STACK.md) | stack & infra decisions |
-| [`docs/DATA_MODEL.md`](./docs/DATA_MODEL.md) | schema, RLS, ER diagram |
-| [`docs/ARCHITECTURE_ROADMAP.md`](./docs/ARCHITECTURE_ROADMAP.md) | what's next |
-| [`docs/adr/`](./docs/adr/) | [0001](./docs/adr/0001-order-item-lifecycle-and-packing.md) order lifecycle · [0002](./docs/adr/0002-multi-tenancy-mvp.md) multi-tenancy · [0003](./docs/adr/0003-password-recovery-and-forced-change.md) passwords · [0004](./docs/adr/0004-stores-within-an-organization.md) stores |
+| [`docs/PRD.md`](./docs/PRD.md) | what the app is, who it's for, what it won't do |
+| [`docs/roadmap.md`](./docs/roadmap.md) | now, next, later |
+| [`docs/features/`](./docs/features/) | what each screen does and which tables each action changes |
+| [`docs/DATA_MODEL.md`](./docs/DATA_MODEL.md) | schema, RLS; the ERD is in [`docs/diagrams/`](./docs/diagrams/) |
+| [`docs/TECH_STACK.md`](./docs/TECH_STACK.md) | what it's built with |
+| [`docs/ARCHITECTURE_ROADMAP.md`](./docs/ARCHITECTURE_ROADMAP.md) | when the architecture should change |
+| [`docs/adr/`](./docs/adr/) | why each decision was made, 0001 to 0012 |

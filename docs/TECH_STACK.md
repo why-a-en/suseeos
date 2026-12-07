@@ -1,8 +1,8 @@
 # Tech Stack & Infrastructure
 
-**Status:** Draft v1
-**Last updated:** 2026-08-23
-**Related:** [PRD.md](./PRD.md)
+**Status:** v2, what the app is built with today
+**Last updated:** 2026-12-07
+**Related:** [PRD.md](./PRD.md), [ARCHITECTURE_ROADMAP.md](./ARCHITECTURE_ROADMAP.md) (when this would change), [DATA_MODEL.md](./DATA_MODEL.md)
 
 ---
 
@@ -10,14 +10,18 @@
 
 | Layer | Choice |
 |---|---|
-| Framework | **Next.js** (App Router, TypeScript), hosted on **Vercel**, function region pinned to `sin1` (Singapore) |
-| Database | **Neon Postgres**, provisioned in a Singapore (AP Southeast) region |
-| ORM | **Drizzle** |
-| Auth | **Self-rolled** (email/password, session cookies) — deliberately temporary, see §2 |
-| File storage | **Cloudflare R2** (S3-compatible) |
-| CDN / DNS | **Cloudflare**, sitting in front of the app (free tier) |
-| Live updates | Polling / SWR revalidation for MVP; revisit only if genuinely needed |
-| UI | **Tailwind CSS + shadcn/ui** |
+| Framework | **Next.js 16** (App Router, TypeScript, React 19), hosted on **Vercel**, function region pinned to `sin1` (Singapore) |
+| Database | **Neon Postgres** in Singapore (AP Southeast). A database branch per git branch and PR, created by the Vercel integration |
+| ORM and migrations | **Drizzle**; migrations run by GitHub Actions on every push to `dev` and `main` (`.github/workflows/migrate.yml`) |
+| Business logic | Plain TypeScript in `src/services/`, with no Next.js imports (a lint rule enforces it). Server Actions are thin wrappers |
+| Auth | **better-auth**, self-hosted: users, sessions, members and invitations are tables in our own Postgres ([ADR-0002](./adr/0002-multi-tenancy-mvp.md)) |
+| Email | **Resend**, for invitations and password resets, written with React Email ([ADR-0006](./adr/0006-transactional-email.md)) |
+| File storage | **Cloudflare R2** (S3-compatible); the browser uploads straight to it with a presigned URL |
+| CDN / DNS | **Cloudflare**, in front of the app |
+| Live updates | None. Pages refresh their data after each action; no push |
+| UI | **Tailwind CSS 4** and the app's own component kit (`src/components/ui/`) on Radix primitives, with design tokens in `src/styles/tokens/` |
+| Installable app | A PWA: home-screen icon, launch splash, install prompt on Android and steps on iOS |
+| Error tracking | Not yet. Sentry is ready in an open PR (#68) |
 
 ## 2. Why this stack
 
@@ -38,27 +42,28 @@ its own auth/billing/onboarding needs. Plain Postgres (Neon) has no
 such wrapper — same SQL runs anywhere, and Neon lets us pick a region
 close to our actual users.
 
-### Self-rolled auth (not Clerk / Supabase Auth) — deliberately temporary
-We considered Clerk (its Organizations feature maps well onto
-multi-tenant B2B — one Clerk org per tenant), but decided to roll our
-own for now instead, with the explicit intent to migrate to a managed
-provider (Clerk or otherwise) once the platform is genuinely
-multi-tenant and auth needs grow (SSO, invites, MFA, etc.).
+### better-auth, self-hosted (not Clerk / Supabase Auth)
+Auth started self-rolled and moved to **better-auth** once the app
+needed invitations, several Stores per person and an operator role
+([ADR-0002](./adr/0002-multi-tenancy-mvp.md),
+[better-auth-migration.md](./plans/better-auth-migration.md)). It is a
+library, not a service: every user, credential, session, membership and
+invitation is a row in our own Postgres, under our own migrations, which
+is what keeps the data portable ([ARCHITECTURE_ROADMAP.md §1](./ARCHITECTURE_ROADMAP.md)).
+A managed provider such as Clerk would store identity outside our
+database, and no Myanmar-registered business can count on being accepted
+by one ([myanmar-compliance.md](./research/myanmar-compliance.md)).
 
-Kept deliberately minimal and boring, so it's cheap to rip out later:
-- **Password hashing:** argon2.
-- **Sessions, not JWTs:** a `sessions` table (`token_hash`, `user_id`,
-  `expires_at`) checked on each request via an httpOnly, secure,
-  `sameSite=lax` cookie. This is the standard pattern for this kind of
-  build (the one popularized by Lucia's guides) — it allows real
-  revocation/"log out everywhere," unlike stateless JWTs.
-- **Isolated behind one module.** All auth logic (hashing, session
-  creation/validation, login/logout) lives in a single module the rest
-  of the app calls through — never scattered across routes — so
-  swapping in a managed provider later is a contained change, not a
-  rewrite.
-- `users.email` / `users.password_hash` are plain, portable columns —
-  no organization-specific user ID to migrate away from.
+- **Passwords:** argon2id, on `accounts` (moved there verbatim from the
+  old self-rolled table, so nobody had to reset).
+- **Sessions, not JWTs:** a `sessions` row per sign-in, checked through
+  an httpOnly cookie, so a session can actually be revoked. The session
+  also carries the active Store.
+- **Plugins:** `organization` (Stores, members, invitations) and `admin`
+  (the Platform Admin role). Store roles are this app's own, not the
+  plugin's.
+- **One module.** Everything auth-related goes through `src/lib/auth/`;
+  the rest of the app never calls better-auth directly.
 
 ### Cloudflare R2 for storage, Cloudflare as CDN/DNS
 S3-compatible API — an industry standard, trivially portable to AWS S3
@@ -93,14 +98,15 @@ aware of, not something any CDN fully solves.
 |---|---|
 | **Supabase** (bundled DB+Auth+Storage+Realtime) | Great for a single-tenant MVP, but its bundled services couple app logic to Supabase-specific mechanics — expensive to unwind once this becomes a real multi-tenant platform. |
 | **Full Cloudflare stack** (Workers + D1/Hyperdrive) | Cloudflare Workers' Next.js support (`@opennextjs/cloudflare`) has real rough edges (Node API gaps, edge-only ORM drivers); D1 is less mature than Postgres for relational multi-tenant data. Not worth the complexity at current traffic levels. |
-| **Real-time push (Pusher/WebSockets/Supabase Realtime)** | Supplier's "instant" Purchase Queue can be served by simple polling/SWR revalidation at this scale (a few staff, low order volume) — a 3–5s poll is indistinguishable from push here. Revisit only if usage grows enough to need it. |
-| **Clerk / managed auth** | Not rejected, just deferred — self-rolled auth (§2) covers MVP needs with zero added services. Revisit once multi-tenant onboarding needs SSO, invites, or MFA; the plain `email`/`password_hash` schema is designed to make that swap cheap. |
+| **Real-time push (Pusher/WebSockets/Supabase Realtime)** | At a few staff per Store and low order volume, data refreshed after each action is enough. Revisit only when someone actually complains about a stale queue. |
+| **Clerk / managed auth** | Rejected for now in favour of better-auth (§2): it would put identity outside our database, and vendor acceptance of a Myanmar business isn't assured. |
 
 ## 4. Multi-tenancy — the decision that matters more than tool choice
 
-Even though the MVP has exactly one Organization (you), the schema is
-built multi-tenant from day one, because retrofitting this later is far
-more painful than designing for it now:
+The schema was built multi-tenant from day one, back when there was a
+single business using it, because retrofitting this later is far more
+painful than designing for it now. The tenant is the **Store**
+([ADR-0005](./adr/0005-store-as-sole-tenant.md)):
 
 - **Shared schema, `organization_id` column on every tenant-scoped
   table** (the standard, scalable SaaS pattern — Slack/Notion-style
@@ -116,7 +122,7 @@ more painful than designing for it now:
 
 (Called "vendor" earlier in this project — renamed to "Organization" to
 stop colliding with the unrelated "Supplier" role; see
-[CONTEXT.md](./CONTEXT.md). A sub-Store layer briefly existed underneath
+[CONTEXT.md](../CONTEXT.md). A sub-Store layer briefly existed underneath
 this boundary — ADR-0004 — and was collapsed back out of it by ADR-0005:
 `organization_id` is Store now, one boundary, no naming split left to
 explain here.)
@@ -158,11 +164,9 @@ error.
 
 ## 5. Cost expectation
 
-Vercel free tier + Neon free tier + Cloudflare free tier (R2 + CDN/DNS)
-should run this at **$0/month** through MVP and likely well into early
-multi-tenant growth. Self-rolled auth adds no service cost at all — the
-first dollar spent on auth will be whenever we deliberately migrate to
-a managed provider.
+Vercel, Neon, Cloudflare (R2, CDN, DNS) and Resend free tiers should run
+this at about **$0/month** through early multi-Store growth. better-auth
+is a library, so auth adds no service cost.
 
 ## 6. Mobile-first, and robust on real-world phone browsers
 
