@@ -36,7 +36,7 @@ import {
 import { Icon } from "@/components/icon";
 import { armNavigationGuard, disarmNavigationGuard } from "@/lib/navigation-guard";
 import { cn } from "@/lib/utils";
-import { formatPriceRange, priceRange, resolveCombination, type CombinationOverride } from "@/lib/combinations";
+import { formatPriceRange, priceRange, resolveCombination, selectedOptionIds, type CombinationOverride } from "@/lib/combinations";
 import { createProductInlineAction } from "@/app/(dashboard)/products/actions";
 import { createCustomerAction, deleteDraftAction, findSameCustomersAction, saveOrderAction, searchCustomersAction } from "./actions";
 import { SameCustomerSheet } from "@/components/same-customer-sheet";
@@ -538,10 +538,8 @@ export function NewOrderWizard({
   function commitItem() {
     if (!picking) return;
     const product = picking;
-    const modifierOptionIds = product.modifierGroups.map((g) => {
-      const value = selections[g.id];
-      return g.options.find((o) => o.value === value)!.id;
-    });
+    const modifierOptionIds = selectedOptionIds(product.modifierGroups, selections);
+    if (!modifierOptionIds) return;
     const { price, isSold } = pickPrice(product, modifierOptionIds);
     if (!isSold) return;
     // Same product, same options = the same line — a second "Add item" bumps
@@ -963,13 +961,12 @@ export function NewOrderWizard({
         {allProducts.length ? (
           visibleProducts.map((p) => {
             const expanded = picking?.id === p.id;
-            const allSelected = p.modifierGroups.every((g) => selections[g.id]);
-            const picked = allSelected
-              ? pickPrice(
-                  p,
-                  p.modifierGroups.map((g) => g.options.find((o) => o.value === selections[g.id])!.id),
-                )
-              : null;
+            // `selections` belongs to the open picker only. Modifiers are
+            // global, so another row sharing one would otherwise "see" a
+            // value it doesn't offer.
+            const pickedIds = expanded ? selectedOptionIds(p.modifierGroups, selections) : null;
+            const allSelected = pickedIds !== null;
+            const picked = pickedIds ? pickPrice(p, pickedIds) : null;
             return (
               <div key={p.id}>
                 <ProductRow

@@ -68,7 +68,7 @@ type Ctx = Parameters<Parameters<typeof withCurrentOrganization>[0]>[0];
  */
 async function asAdmin<T>(
   fn: (ctx: Ctx) => Promise<T>,
-): Promise<{ value?: T; error?: string }> {
+): Promise<{ value: T; error?: undefined } | { value?: undefined; error: string }> {
   await requireAdmin();
   try {
     const value = await withCurrentOrganization(fn);
@@ -154,15 +154,16 @@ export async function cancelInviteAction(invitationId: string): Promise<StaffAct
 export async function resetStaffPasswordAction(
   memberId: string,
 ): Promise<IssuedPasswordResult> {
-  const { value, error } = await asAdmin((ctx) => resetStaffPassword(ctx, memberId));
-  if (error) return { error };
+  const result = await asAdmin((ctx) => resetStaffPassword(ctx, memberId));
+  if (result.error !== undefined) return { error: result.error };
+  const { value } = result;
 
   try {
     await sendCredentialsEmail({
-      to: value!.email,
-      name: value!.name,
-      temporaryPassword: value!.temporaryPassword,
-      organizationName: value!.organizationName,
+      to: value.email,
+      name: value.name,
+      temporaryPassword: value.temporaryPassword,
+      organizationName: value.organizationName,
     });
   } catch {
     return {
@@ -171,7 +172,7 @@ export async function resetStaffPasswordAction(
     };
   }
 
-  return { emailedTo: value!.email };
+  return { emailedTo: value.email };
 }
 
 export async function changeStaffRoleAction(

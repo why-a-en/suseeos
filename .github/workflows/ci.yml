@@ -1,0 +1,127 @@
+name: CI
+
+# Every PR into dev or main must pass this before it merges. Two jobs:
+#
+# - check — typecheck, lint, unit tests. No secrets, ~1 minute. The same
+#   gate the pre-commit hook runs (.githooks/pre-commit), repeated here
+#   because a hook can be skipped and CI can't.
+#
+# - db-tests — tests/ (the core loop, RLS tenant isolation, orders,
+#   purchasing…) against a real database. Each run gets its own throwaway
+#   Neon branch, copied from dev's database, with this PR's migrations
+#   applied, and deleted afterwards. Nothing touches dev's or production's
+#   data, and two PRs never see each other's fixtures.
+#
+# `next build` is not repeated here: Vercel builds every PR as a Preview
+# deployment and reports it as its own check.
+
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test:unit
+
+  db-tests:
+    runs-on: ubuntu-latest
+    env:
+      # Setup, once (see the PR that added this file):
+      #   secrets.NEON_API_KEY          — Neon → Account → API keys
+      #   secrets.CI_APP_USER_PASSWORD  — app_user's password (same on every
+      #                                   branch; it's in DATABASE_URL)
+      #   vars.NEON_PROJECT_ID          — Neon → Project settings
+      #   vars.NEON_PARENT_BRANCH       — the Neon branch behind `dev`
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      NEON_PARENT_BRANCH: ${{ vars.NEON_PARENT_BRANCH }}
+      APP_USER_PASSWORD: ${{ secrets.CI_APP_USER_PASSWORD }}
+      NEON_BRANCH: ci/run-${{ github.run_id }}-${{ github.run_attempt }}
+      NEONCTL: pnpm dlx neonctl@9.9.4
+    steps:
+      # Until the secrets exist this job reports itself skipped (with a
+      # warning on the run) rather than failing every PR.
+      - name: Check Neon is configured
+        id: cfg
+        run: |
+          if [ -z "$NEON_API_KEY" ] || [ -z "$NEON_PROJECT_ID" ] || [ -z "$NEON_PARENT_BRANCH" ] || [ -z "$APP_USER_PASSWORD" ]; then
+            echo "::warning::Database tests skipped: set NEON_API_KEY, CI_APP_USER_PASSWORD (secrets) and NEON_PROJECT_ID, NEON_PARENT_BRANCH (variables). See .github/workflows/ci.yml."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+      - if: steps.cfg.outputs.enabled == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - if: steps.cfg.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.cfg.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Create a throwaway database branch
+        if: steps.cfg.outputs.enabled == 'true'
+        run: |
+          $NEONCTL branches create --project-id "$NEON_PROJECT_ID" \
+            --name "$NEON_BRANCH" --parent "$NEON_PARENT_BRANCH" --output json > /dev/null
+          owner_url=$($NEONCTL connection-string "$NEON_BRANCH" --project-id "$NEON_PROJECT_ID" \
+            --role-name neondb_owner --database-name neondb)
+          # app_user is created in SQL (docs/TECH_STACK.md), so Neon can't
+          # reveal its password; branches copy it unchanged, so build the
+          # pooled app_user URL from the new branch's host instead.
+          app_url=$(OWNER_URL="$owner_url" node -e '
+            const u = new URL(process.env.OWNER_URL);
+            u.username = "app_user";
+            u.password = process.env.APP_USER_PASSWORD; // the setter percent-encodes
+            const [endpoint, ...rest] = u.hostname.split(".");
+            u.hostname = [endpoint.endsWith("-pooler") ? endpoint : endpoint + "-pooler", ...rest].join(".");
+            process.stdout.write(u.toString());
+          ')
+          echo "::add-mask::$owner_url"
+          echo "::add-mask::$app_url"
+          echo "DATABASE_URL_UNPOOLED=$owner_url" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=$app_url" >> "$GITHUB_ENV"
+
+      - name: Apply this PR's migrations
+        if: steps.cfg.outputs.enabled == 'true'
+        run: pnpm db:migrate
+
+      - name: Database tests
+        if: steps.cfg.outputs.enabled == 'true'
+        env:
+          # Throwaway values: nothing here signs a real session or sends mail
+          # (tests/setup.ts mocks the email module).
+          BETTER_AUTH_SECRET: ci-only-not-a-secret
+          BETTER_AUTH_URL: http://localhost:3000
+        run: pnpm test:db
+
+      - name: Delete the database branch
+        if: always() && steps.cfg.outputs.enabled == 'true'
+        run: $NEONCTL branches delete "$NEON_BRANCH" --project-id "$NEON_PROJECT_ID" || true

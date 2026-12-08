@@ -17,8 +17,13 @@
     "email:test": "tsx scripts/send-test-email.mts",
     "email:dev": "email dev --dir src/lib/email/templates",
     "splash:keyframes": "tsx scripts/generate-splash-keyframes.mts",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "test:watch": "vitest",
+    "check": "pnpm typecheck && pnpm lint && pnpm test:unit",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1116.0",

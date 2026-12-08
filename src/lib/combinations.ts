@@ -67,3 +67,25 @@ export function formatPriceRange(range: { min: number; max: number } | null): st
 /** Guard for the Prices screen: past this a product is better split into
  *  several, and the table stops being usable on a phone. */
 export const MAX_COMBINATIONS = 200;
+
+/** The Option ids a picker's selection resolves to, one per Modifier in the
+ *  Product's order — or null while it doesn't name an Option of this Product
+ *  for every Modifier.
+ *
+ *  `selection` maps Modifier id → chosen value. Modifiers are global and a
+ *  Product attaches only some of each one's Options, so a value chosen for
+ *  one Product (Colour: Red) can be absent from another that shares the
+ *  Modifier (Colour: Black, White). That is "not chosen", never a throw —
+ *  it once crashed the order wizard. */
+export function selectedOptionIds(
+  groups: readonly { id: string; options: readonly { id: string; value: string }[] }[],
+  selection: Readonly<Record<string, string | undefined>>,
+): string[] | null {
+  const ids: string[] = [];
+  for (const group of groups) {
+    const option = group.options.find((o) => o.value === selection[group.id]);
+    if (!option) return null;
+    ids.push(option.id);
+  }
+  return ids;
+}

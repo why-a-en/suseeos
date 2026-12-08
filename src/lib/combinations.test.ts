@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartesian, combinationKey, formatPriceRange, priceRange, resolveCombination } from "./combinations";
+import { cartesian, combinationKey, formatPriceRange, priceRange, resolveCombination, selectedOptionIds } from "./combinations";
 
 describe("combinationKey", () => {
   it("doesn't depend on the order Options were picked in", () => {
@@ -52,5 +52,27 @@ describe("resolveCombination / priceRange", () => {
   it("is one price for a Simple product, and nothing without a price", () => {
     expect(formatPriceRange(priceRange("9000.00", undefined, []))).toBe(`${(9000).toLocaleString()} MMK`);
     expect(priceRange(null, undefined, [])).toBeNull();
+  });
+});
+
+describe("selectedOptionIds", () => {
+  const colour = { id: "colour", options: [{ id: "red", value: "Red" }, { id: "black", value: "Black" }] };
+  const size = { id: "size", options: [{ id: "m", value: "M" }] };
+
+  it("resolves one Option id per Modifier, in the Product's order", () => {
+    expect(selectedOptionIds([colour, size], { size: "M", colour: "Black" })).toEqual(["black", "m"]);
+  });
+
+  it("is null until every Modifier has a choice", () => {
+    expect(selectedOptionIds([colour, size], { colour: "Red" })).toBeNull();
+  });
+
+  it("is null, not a throw, for a value this Product doesn't offer", () => {
+    // Picked on another Product that shares the global Colour Modifier.
+    expect(selectedOptionIds([colour], { colour: "White" })).toBeNull();
+  });
+
+  it("is an empty list for a Simple product", () => {
+    expect(selectedOptionIds([], {})).toEqual([]);
   });
 });
