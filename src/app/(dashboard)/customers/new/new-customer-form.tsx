@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { ErrorDialog } from "@/components/ui/error-dialog";
-import { createCustomerAction } from "@/app/(dashboard)/orders/actions";
+import { SameCustomerSheet } from "@/components/same-customer-sheet";
+import { createCustomerAction, findSameCustomersAction } from "@/app/(dashboard)/orders/actions";
+import type { SameCustomer } from "@/services/customers";
 
 /** The create form that used to be a Sheet over the Customers list.
  *
@@ -27,19 +29,37 @@ export function NewCustomerForm() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [matches, setMatches] = useState<SameCustomer[]>([]);
   const [isPending, startTransition] = useTransition();
 
-  function handleCreate() {
+  /** Create, or — when `checkFirst` and someone with this name or phone is
+   *  already here — stop and ask whether it's the same person. */
+  function handleCreate(checkFirst: boolean) {
     setError(null);
     startTransition(async () => {
       try {
+        if (checkFirst) {
+          const found = await findSameCustomersAction({ name, phone });
+          if (found.length > 0) {
+            setMatches(found);
+            return;
+          }
+        }
         const created = await createCustomerAction({ name, phone, address });
+        setMatches([]);
         toast.success(`${created.name} added.`);
         router.push("/customers");
       } catch (e) {
+        setMatches([]);
         setError(e instanceof Error ? e.message : "Couldn't create that customer.");
       }
     });
+  }
+
+  /** "Use this one": nothing is created; open the existing Customer. */
+  function handleUse(match: SameCustomer) {
+    setMatches([]);
+    router.push(`/customers/${match.id}`);
   }
 
   return (
@@ -70,12 +90,19 @@ export function NewCustomerForm() {
               onChange={(e) => setAddress(e.target.value)}
             />
           </Field>
-          <Button full icon="user-plus" disabled={!name || !phone || !address || isPending} onClick={handleCreate}>
+          <Button full icon="user-plus" disabled={!name || !phone || !address || isPending} onClick={() => handleCreate(true)}>
             {isPending ? "Creating…" : "Create customer"}
           </Button>
         </div>
       </ScrollBody>
 
+      <SameCustomerSheet
+        matches={matches}
+        pending={isPending}
+        onUse={handleUse}
+        onCreateNew={() => handleCreate(false)}
+        onClose={() => setMatches([])}
+      />
       <ErrorDialog open={!!error} message={error} onOk={() => setError(null)} />
     </>
   );

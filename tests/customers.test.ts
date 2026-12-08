@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import { customers, orders, organizations, users } from "@/db/schema";
-import { createCustomer, deleteCustomer, updateCustomer } from "@/services/customers";
+import {
+  createCustomer,
+  deleteCustomer,
+  findSameCustomers,
+  normalizeName,
+  normalizePhone,
+  updateCustomer,
+} from "@/services/customers";
 import { ServiceError, type ServiceContext } from "@/services/types";
 
 // ADR-0005 Phase 2: a Customer is one record per person per tenant. Phase 3
@@ -114,5 +121,62 @@ describe("deleteCustomer", () => {
     );
     const rows = await asOrg(({ tx }) => tx.select().from(customers).where(eq(customers.id, id)));
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("normalizePhone / normalizeName", () => {
+  it("folds every way of typing a Myanmar mobile to one form", () => {
+    for (const typed of ["09 7812 3456", "0978123456", "+95 9 7812 3456", "959781 23456", "978123456", "09-7812-3456"]) {
+      expect(normalizePhone(typed)).toBe("0978123456");
+    }
+    expect(normalizePhone("no digits")).toBe("");
+  });
+
+  it("ignores case and spacing in names", () => {
+    expect(normalizeName("  Aung   AUNG ")).toBe("aung aung");
+  });
+});
+
+describe("findSameCustomers", () => {
+  let samePhoneId: string;
+  let sameNameId: string;
+
+  beforeAll(async () => {
+    const a = await asOrg((ctx) => createCustomer(ctx, { name: `${TAG} Aung Aung`, phone: "+95 9 7812 3456", address: "Hlaing" }));
+    const b = await asOrg((ctx) => createCustomer(ctx, { name: `${TAG} aung  aung`, phone: "09 4455 1122", address: "Mandalay" }));
+    samePhoneId = a.id;
+    sameNameId = b.id;
+    await asOrg(({ tx }) =>
+      tx.insert(orders).values([
+        { organizationId: orgId, customerId: samePhoneId, orderNumber: "SAMEA1", createdBy: userId },
+        { organizationId: orgId, customerId: samePhoneId, orderNumber: "SAMEA2", createdBy: userId },
+      ]),
+    );
+  });
+
+  it("finds the same phone typed differently and the same name in another case, phone first", async () => {
+    const found = await asOrg((ctx) => findSameCustomers(ctx, { name: `${TAG} AUNG AUNG`, phone: "09 7812 3456" }));
+    expect(found.map((m) => [m.id, m.matchedOn])).toEqual([
+      [samePhoneId, "phone"],
+      [sameNameId, "name"],
+    ]);
+    expect(found[0].orderCount).toBe(2);
+    expect(found[0].lastOrderAt).toBeInstanceOf(Date);
+    expect(found[1].orderCount).toBe(0);
+  });
+
+  it("matches on phone alone when the name is different", async () => {
+    const found = await asOrg((ctx) => findSameCustomers(ctx, { name: `${TAG} Ko Ko`, phone: "978123456" }));
+    expect(found.map((m) => m.id)).toEqual([samePhoneId]);
+  });
+
+  it("doesn't match a number that only shares its last digits", async () => {
+    const found = await asOrg((ctx) => findSameCustomers(ctx, { name: `${TAG} Nobody`, phone: "09 1781 23456" }));
+    expect(found).toEqual([]);
+  });
+
+  it("finds nothing for someone new", async () => {
+    const found = await asOrg((ctx) => findSameCustomers(ctx, { name: `${TAG} Mya Mya`, phone: "09 1111 2222" }));
+    expect(found).toEqual([]);
   });
 });
