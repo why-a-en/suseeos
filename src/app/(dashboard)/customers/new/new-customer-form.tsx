@@ -100,7 +100,7 @@ export function NewCustomerForm() {
         matches={matches}
         pending={isPending}
         onUse={handleUse}
-        onCreateNew={() => handleCreate(false)}
+        onConfirm={() => handleCreate(false)}
         onClose={() => setMatches([])}
       />
       <ErrorDialog open={!!error} message={error} onOk={() => setError(null)} />

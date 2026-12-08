@@ -135,6 +135,10 @@ order history, phone matches first. Support then either uses the existing
 Customer or creates a new one. This keeps one person's orders together
 on one record.
 
+Editing asks the same question when a new name or phone matches another
+Customer (never the one being edited, and not for an address change).
+Support can open the other Customer instead, or save anyway.
+
 ### 5.4 Order
 
 One request from a Customer, logged by a Support Agent.

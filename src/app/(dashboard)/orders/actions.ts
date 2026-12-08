@@ -63,7 +63,7 @@ export async function searchCustomersAction(query: string): Promise<WizardCustom
 
 /** Asked before "Create customer": anyone already here with this name or
  *  phone. An empty list means go ahead and create. */
-export async function findSameCustomersAction(input: { name: string; phone: string }): Promise<SameCustomer[]> {
+export async function findSameCustomersAction(input: { name: string; phone: string; excludeId?: string }): Promise<SameCustomer[]> {
   return withCurrentOrganization((ctx) => findSameCustomers(ctx, input));
 }
 
