@@ -179,4 +179,19 @@ describe("findSameCustomers", () => {
     const found = await asOrg((ctx) => findSameCustomers(ctx, { name: `${TAG} Mya Mya`, phone: "09 1111 2222" }));
     expect(found).toEqual([]);
   });
+
+  it("on an edit, never matches the Customer being edited, but still finds the other", async () => {
+    // Editing the phone-match Customer, keeping its own phone and name.
+    const found = await asOrg((ctx) =>
+      findSameCustomers(ctx, { name: `${TAG} Aung Aung`, phone: "+95 9 7812 3456", excludeId: samePhoneId }),
+    );
+    expect(found.map((m) => [m.id, m.matchedOn])).toEqual([[sameNameId, "name"]]);
+  });
+
+  it("on an edit, finds the Customer whose phone it's being changed to", async () => {
+    const found = await asOrg((ctx) =>
+      findSameCustomers(ctx, { name: `${TAG} Someone Else`, phone: "09 7812 3456", excludeId: sameNameId }),
+    );
+    expect(found.map((m) => [m.id, m.matchedOn])).toEqual([[samePhoneId, "phone"]]);
+  });
 });

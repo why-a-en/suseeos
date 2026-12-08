@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { CustomerRow } from "@/components/ui/customer-row";
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from "@/components/ui/sheet";
+import type { IconName } from "@/components/icon";
 import type { SameCustomer } from "@/services/customers";
 
 /** "Nov 28", or "Nov 28, 2025" when it isn't this year. */
@@ -17,26 +18,46 @@ function history(m: SameCustomer): string {
   return m.lastOrderAt ? `${orders} · last ${shortDate(new Date(m.lastOrderAt))}` : orders;
 }
 
+/** What the two buttons say. Creating picks the existing Customer or makes
+ *  a new one; editing opens the other Customer or saves anyway. */
+export type SameCustomerWording = {
+  use: { label: string; icon: IconName };
+  confirm: { label: string; pendingLabel: string; icon: IconName };
+};
+
+export const CREATE_WORDING: SameCustomerWording = {
+  use: { label: "Use this one", icon: "check" },
+  confirm: { label: "No, create a new customer", pendingLabel: "Creating…", icon: "user-plus" },
+};
+
+export const EDIT_WORDING: SameCustomerWording = {
+  use: { label: "Open this one", icon: "chevron-right" },
+  confirm: { label: "Save anyway", pendingLabel: "Saving…", icon: "check" },
+};
+
 /**
- * "Is this the same person?" — shown when "Create customer" finds someone
- * already here with the same phone or name (services/customers.ts,
- * findSameCustomers). Support either picks the existing Customer, so one
- * person's orders stay on one record, or confirms it's someone new. Used by
- * the order wizard's inline create and by /customers/new.
+ * "Is this the same person?" — shown when creating a Customer, or editing
+ * one's name or phone, finds someone else here with the same phone or name
+ * (services/customers.ts, findSameCustomers). One person's orders should
+ * stay on one record, so Support looks before going ahead. Used by the
+ * order wizard's inline create, /customers/new and the Customer edit page.
  */
 export function SameCustomerSheet({
   matches,
   onUse,
-  onCreateNew,
+  onConfirm,
   onClose,
   pending,
+  wording = CREATE_WORDING,
 }: {
   /** Open while non-empty. */
   matches: SameCustomer[];
   onUse: (match: SameCustomer) => void;
-  onCreateNew: () => void;
+  /** "No, create a new customer" / "Save anyway". */
+  onConfirm: () => void;
   onClose: () => void;
   pending?: boolean;
+  wording?: SameCustomerWording;
 }) {
   return (
     <Sheet open={matches.length > 0} onOpenChange={(open) => (open ? null : onClose())}>
@@ -51,16 +72,16 @@ export function SameCustomerSheet({
               <CustomerRow name={m.name} phone={m.phone} address={m.address} className="-mx-5 border-b-0 py-1.5" />
               <div className="flex items-center justify-between gap-3">
                 <span className="font-ui text-small text-text-muted">{history(m)}</span>
-                <Button size="sm" variant="secondary" icon="check" disabled={pending} onClick={() => onUse(m)}>
-                  Use this one
+                <Button size="sm" variant="secondary" icon={wording.use.icon} disabled={pending} onClick={() => onUse(m)}>
+                  {wording.use.label}
                 </Button>
               </div>
             </div>
           ))}
         </SheetBody>
         <SheetFooter>
-          <Button full variant="ghost" icon="user-plus" disabled={pending} onClick={onCreateNew}>
-            {pending ? "Creating…" : "No, create a new customer"}
+          <Button full variant="ghost" icon={wording.confirm.icon} disabled={pending} onClick={onConfirm}>
+            {pending ? wording.confirm.pendingLabel : wording.confirm.label}
           </Button>
         </SheetFooter>
       </SheetContent>

@@ -1,4 +1,4 @@
-import { and, count, eq, max, or, sql } from "drizzle-orm";
+import { and, count, eq, max, ne, or, sql } from "drizzle-orm";
 import { customers, orders } from "@/db/schema";
 import { ServiceError, type AppRole, type ServiceContext } from "./types";
 
@@ -65,9 +65,13 @@ export type SameCustomer = {
  * name (ignoring case and spacing) or the same phone (ignoring formatting
  * and the +95 prefix). Asked before creating, so Support can pick the
  * existing record instead of splitting one person's history across two.
- * Phone matches first, then by most recent order.
+ * Phone matches first, then by most recent order. Asked again when an edit
+ * changes a name or phone, with the edited Customer excluded.
  */
-export async function findSameCustomers(ctx: ServiceContext, input: { name: string; phone: string }): Promise<SameCustomer[]> {
+export async function findSameCustomers(
+  ctx: ServiceContext,
+  input: { name: string; phone: string; /** The Customer being edited, so it never matches itself. */ excludeId?: string },
+): Promise<SameCustomer[]> {
   const name = normalizeName(input.name);
   const phone = normalizePhone(input.phone);
   // The last 7 digits narrow the candidates in SQL whatever prefix a stored
@@ -89,6 +93,7 @@ export async function findSameCustomers(ctx: ServiceContext, input: { name: stri
     .where(
       and(
         eq(customers.organizationId, ctx.organizationId),
+        input.excludeId ? ne(customers.id, input.excludeId) : undefined,
         or(
           name ? sql`lower(regexp_replace(trim(${customers.name}), '\\s+', ' ', 'g')) = ${name}` : undefined,
           tail ? sql`regexp_replace(${customers.phone}, '\\D', '', 'g') like ${`%${tail}`}` : undefined,

@@ -1169,7 +1169,7 @@ export function NewOrderWizard({
         matches={sameCustomers}
         pending={isPending}
         onUse={selectExistingCustomer}
-        onCreateNew={() => handleCreateCustomer(false)}
+        onConfirm={() => handleCreateCustomer(false)}
         onClose={() => setSameCustomers([])}
       />
       <ErrorDialog open={!!error} message={error} onOk={() => setError(null)} />
