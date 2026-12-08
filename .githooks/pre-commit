@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Fast gate before every commit: lint what's staged, typecheck the project,
+# run the unit tests. A few seconds. The database tests (tests/) are too slow
+# for this and run in CI on every PR instead (.github/workflows/ci.yml).
+#
+# Installed by `pnpm install` (the `prepare` script points core.hooksPath
+# here). Skip once, deliberately, with `git commit --no-verify`.
+set -euo pipefail
+
+staged=()
+while IFS= read -r -d '' f; do staged+=("$f"); done < <(
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.mts' '*.js' '*.mjs'
+)
+
+if [ ${#staged[@]} -gt 0 ]; then
+  echo "pre-commit: eslint (${#staged[@]} staged file(s))"
+  pnpm exec eslint --no-warn-ignored --pass-on-unpruned-suppressions -- "${staged[@]}"
+fi
+
+echo "pre-commit: typecheck"
+pnpm exec next typegen >/dev/null
+pnpm exec tsc --noEmit
+
+echo "pre-commit: unit tests"
+pnpm -s test:unit --silent

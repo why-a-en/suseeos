@@ -40,12 +40,16 @@ function needsAttention(stores: StoreSummary[], now: Date): Attention[] {
     .filter((s) => s.status === "suspended")
     .map((store): Attention => ({ store, detail: "Members can't sign in", badge: "suspended" }));
   const waiting = stores
-    .filter((s) => s.status === "active" && s.memberCount === 0 && s.nextInviteExpiresAt)
-    .sort((a, b) => a.nextInviteExpiresAt!.getTime() - b.nextInviteExpiresAt!.getTime())
+    .flatMap((store) =>
+      store.status === "active" && store.memberCount === 0 && store.nextInviteExpiresAt
+        ? [{ store, expiresAt: store.nextInviteExpiresAt }]
+        : [],
+    )
+    .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
     .map(
-      (store): Attention => ({
+      ({ store, expiresAt }): Attention => ({
         store,
-        detail: `Admin hasn't accepted · ${inviteExpiry(store.nextInviteExpiresAt!, now)}`,
+        detail: `Admin hasn't accepted · ${inviteExpiry(expiresAt, now)}`,
         badge: "invite",
       }),
     );
