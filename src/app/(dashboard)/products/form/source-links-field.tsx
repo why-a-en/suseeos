@@ -4,12 +4,19 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { Icon } from "@/components/icon";
 import { linkHost, shortUrl, type SourceLinkDraft } from "./model";
 
 /**
  * Where the Supplier can buy this — any number of links, including two on
  * the same shop. Each row names the shop (worked out from the link) and
  * carries an optional note, which is what tells two Lazada sellers apart.
+ *
+ * Each row has exactly two targets: the row body (edit the note) and ×
+ * (remove). The URL is plain text, not a link — it used to be a live
+ * `<a target=_blank>` sitting right under a small "Add a note" text button,
+ * so a slightly-off tap left the app for the shop instead of opening the
+ * note. Opening a listing is the product page's job, not the form's.
  *
  * The "Paste another link" box commits on Add or Enter; whatever is still
  * sitting in it when the product is saved is kept too (the parent reads
@@ -49,39 +56,29 @@ export function SourceLinksField({
             const shop = linkHost(link.url);
             return (
               <li key={link.key} className={i > 0 ? "border-t border-line-hairline" : undefined}>
-                <div className="flex min-h-13 items-center gap-2 py-1 pr-1 pl-3">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-baseline gap-1.5 font-ui text-body-strong text-text-strong">
-                      {shop}
-                      {link.note && editingNote !== link.key ? (
-                        <button
-                          type="button"
-                          onClick={() => setEditingNote(link.key)}
-                          className="min-w-0 cursor-pointer truncate font-normal text-text-body transition-opacity duration-fast ease-standard active:opacity-60"
-                        >
-                          · {link.note}
-                        </button>
-                      ) : null}
-                      {!link.note && editingNote !== link.key ? (
-                        <button
-                          type="button"
-                          onClick={() => setEditingNote(link.key)}
-                          className="cursor-pointer font-ui text-small-strong text-text-muted underline underline-offset-3 transition-opacity duration-fast ease-standard active:opacity-60"
-                        >
-                          Add a note
-                        </button>
-                      ) : null}
+                <div className="flex min-h-14 items-stretch gap-1 pr-1">
+                  <button
+                    type="button"
+                    aria-label={link.note ? `Edit note for the ${shop} link` : `Add a note to the ${shop} link`}
+                    aria-expanded={editingNote === link.key}
+                    onClick={() => setEditingNote(link.key)}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-l-sm py-2 pl-3 text-left outline-none transition-colors duration-fast ease-standard hover:bg-surface-hover active:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-ui text-body-strong text-text-strong">
+                        {shop}
+                        {link.note ? <span className="font-normal text-text-body"> · {link.note}</span> : null}
+                      </span>
+                      <span className="truncate font-ui text-small text-text-faint">{shortUrl(link.url)}</span>
                     </span>
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="truncate font-ui text-small text-text-faint no-underline hover:text-text-muted"
-                    >
-                      {shortUrl(link.url)}
-                    </a>
-                  </div>
-                  <IconButton icon="x" label={`Remove ${shop} link`} size="icon" onClick={() => onChange(links.filter((l) => l.key !== link.key))} />
+                    {editingNote !== link.key ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 font-ui text-small-strong text-text-muted">
+                        <Icon name="pencil" size={13} />
+                        {link.note ? "Edit" : "Add note"}
+                      </span>
+                    ) : null}
+                  </button>
+                  <IconButton icon="x" label={`Remove ${shop} link`} size="icon" className="self-center" onClick={() => onChange(links.filter((l) => l.key !== link.key))} />
                 </div>
                 {editingNote === link.key ? (
                   <div className="px-3 pb-3">

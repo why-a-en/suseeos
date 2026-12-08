@@ -4,6 +4,7 @@ import { withCurrentOrganization } from "@/lib/tenancy";
 import { products, productImages } from "@/db/schema";
 import { formatPriceRange, priceRange } from "@/lib/combinations";
 import { loadCombinationOverrides, loadModifierGroups, loadSourceLinks } from "@/services/products";
+import { ToastFromQuery } from "@/components/toast-from-query";
 import { ProductsView, type ProductRowData } from "../products-view";
 
 export default async function ProductsPage() {
@@ -50,5 +51,11 @@ export default async function ProductsPage() {
     });
   });
 
-  return <ProductsView products={catalog} canCreate={user.role !== "supplier"} />;
+  return (
+    <>
+      {/* saveProductAction lands a new product back here, not on its page. */}
+      <ToastFromQuery param="created" message="Product created." />
+      <ProductsView products={catalog} canCreate={user.role !== "supplier"} />
+    </>
+  );
 }
