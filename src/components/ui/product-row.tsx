@@ -10,6 +10,7 @@ export function ProductRow({
   meta,
   image,
   modifiers = [],
+  tags = [],
   archived,
   sourceUrl,
   href,
@@ -21,6 +22,9 @@ export function ProductRow({
   meta?: string;
   image?: string | null;
   modifiers?: string[];
+  /** The Product's Tags — shown in place of Modifier names when given,
+   *  since on the catalog they're what tells products apart. */
+  tags?: string[];
   archived?: boolean;
   sourceUrl?: string | null;
   href?: string;
@@ -45,9 +49,9 @@ export function ProductRow({
           {meta ? (
             <span className="font-ui text-small text-text-muted">{meta}</span>
           ) : null}
-          {modifiers.length ? (
+          {tags.length || modifiers.length ? (
             <span className="truncate font-ui text-small text-text-faint">
-              {modifiers.join(" · ")}
+              {(tags.length ? tags : modifiers).join(" · ")}
             </span>
           ) : null}
           {sourceUrl ? (

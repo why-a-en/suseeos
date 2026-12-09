@@ -49,11 +49,6 @@
       "count": 1
     }
   },
-  "src/services/products.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    }
-  },
   "src/services/purchasing.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2

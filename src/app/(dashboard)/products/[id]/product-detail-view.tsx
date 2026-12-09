@@ -35,6 +35,7 @@ export interface PriceException {
 export function ProductDetailView({
   product,
   images,
+  tags,
   modifiers,
   combinationCount,
   exceptions,
@@ -50,6 +51,7 @@ export function ProductDetailView({
     basePrice: string | null;
   };
   images: string[];
+  tags: string[];
   modifiers: { id: string; name: string; options: string[] }[];
   combinationCount: number;
   exceptions: PriceException[];
@@ -93,6 +95,21 @@ export function ProductDetailView({
           )}
           <h1 className="font-display text-display-sm tracking-display text-text-strong [overflow-wrap:anywhere]">{product.name}</h1>
           <p className="font-ui text-title font-semibold text-text-strong [font-variant-numeric:tabular-nums]">{product.priceLabel}</p>
+          {tags.length > 0 ? (
+            <ul className="flex flex-wrap gap-1.5 pt-1" aria-label="Tags">
+              {tags.map((t) => (
+                <li key={t}>
+                  <Link
+                    href={`/products?tag=${encodeURIComponent(t)}`}
+                    className="inline-flex h-7 items-center gap-1 rounded-full border border-line-hairline bg-surface-card px-2.5 font-ui text-small text-text-body no-underline outline-none transition-[background-color,scale] duration-fast ease-standard hover:bg-surface-hover active:scale-95 active:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]"
+                  >
+                    <Icon name="tag" size={12} />
+                    {t}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
 
         <p

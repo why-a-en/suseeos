@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { modifierOptions, modifiers, productImages, productModifierOptions, products } from "@/db/schema";
-import { loadCombinationOverrides, loadModifierGroups, loadSourceLinks } from "@/services/products";
+import { loadCombinationOverrides, loadModifierGroups, loadProductTags, loadSourceLinks } from "@/services/products";
 import type { ProductFormInitial, StoreModifier } from "./model";
 
 /** Every Modifier in the store with its Options, for the picker — most-used
@@ -49,7 +49,7 @@ export async function loadProductForForm(
     .limit(1);
   if (!product) return null;
 
-  const [images, groups, links, overrides] = await Promise.all([
+  const [images, groups, links, overrides, productTags] = await Promise.all([
     tx
       .select({ id: productImages.id, url: productImages.url })
       .from(productImages)
@@ -58,6 +58,7 @@ export async function loadProductForForm(
     loadModifierGroups(tx, [productId]).then((m) => m.get(productId) ?? []),
     loadSourceLinks(tx, [productId]).then((m) => m.get(productId) ?? []),
     loadCombinationOverrides(tx, [productId]).then((m) => m.get(productId)),
+    loadProductTags(tx, [productId]).then((m) => m.get(productId) ?? []),
   ]);
 
   // Option id → [modifier index, value], to turn each stored optionKey back
@@ -87,6 +88,7 @@ export async function loadProductForForm(
       price: product.price ? String(Number(product.price)) : "",
       images,
       sourceLinks: links,
+      tags: productTags,
       modifiers: groups.map((g) => {
         const store = storeModifiers.find((s) => s.id === g.id);
         const selected = g.options.map((o) => o.value);

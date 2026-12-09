@@ -43,6 +43,7 @@ export interface ProductFormInitial {
   price: string;
   images: { id: string; url: string }[];
   sourceLinks: { url: string; note: string | null }[];
+  tags: string[];
   modifiers: Omit<FormModifier, "key">[];
   /** `values` line up with `modifiers`. */
   combinations: { values: string[]; price: string | null; isSold: boolean }[];

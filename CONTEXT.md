@@ -86,6 +86,13 @@ _Avoid_: Variant, attribute, option set.
 apply to it — not every Product using "Color" comes in every color.
 _Avoid_: Variant, value.
 
+**Tag**: A Store-wide label for grouping the catalog (e.g. "Skincare",
+"Korean"). A Product carries any number of them; the Products list filters
+by one at a time. Matched by name ignoring case, so typing "skincare" on a
+product reuses "Skincare" rather than starting a second Tag. Tags only
+group — unlike a Modifier, nothing is picked from them on an Order.
+_Avoid_: Category (a Product isn't limited to one), label, collection.
+
 **Order**: A Customer's request, logged by a Support Agent — a header
 (who, when) holding one or more Order Items. Its **Order Status** is
 derived from its items, never stored (see below). Identified by its Order Number (e.g. "#u2cj3c") — random,
