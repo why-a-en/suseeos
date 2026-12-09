@@ -131,6 +131,7 @@ describe("saveOrder", () => {
   it("writes the order, its items and their modifier selections together", async () => {
     const { orderId, placed } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         notes: "  trimmed  ",
         place: true,
@@ -169,8 +170,8 @@ describe("saveOrder", () => {
   });
 
   it("gives two orders in the same Organization different order numbers", async () => {
-    const first = await asOrg(orgId, (ctx) => saveOrder(ctx, { customerId, place: false, items: [] }));
-    const second = await asOrg(orgId, (ctx) => saveOrder(ctx, { customerId, place: false, items: [] }));
+    const first = await asOrg(orgId, (ctx) => saveOrder(ctx, { source: "facebook", customerId, place: false, items: [] }));
+    const second = await asOrg(orgId, (ctx) => saveOrder(ctx, { source: "facebook", customerId, place: false, items: [] }));
 
     try {
       const rows = await asOrg(orgId, ({ tx }) =>
@@ -192,7 +193,7 @@ describe("saveOrder", () => {
 
   it("leaves placed_at null for a draft", async () => {
     const { orderId, placed } = await asOrg(orgId, (ctx) =>
-      saveOrder(ctx, { customerId, place: false, items: [] }),
+      saveOrder(ctx, { source: "facebook", customerId, place: false, items: [] }),
     );
     expect(placed).toBe(false);
 
@@ -202,13 +203,59 @@ describe("saveOrder", () => {
     expect(order.placedAt).toBeNull();
   });
 
+  it("records where the order came from", async () => {
+    const { orderId } = await asOrg(orgId, (ctx) =>
+      saveOrder(ctx, {
+        source: "tiktok",
+        customerId,
+        place: true,
+        items: [{ productId, modifierOptionIds: [], quantity: 1 }],
+      }),
+    );
+    const [order] = await asOrg(orgId, ({ tx }) =>
+      tx.select().from(orders).where(eq(orders.id, orderId)),
+    );
+    expect(order.source).toBe("tiktok");
+  });
+
+  it("refuses to place an order without a source", async () => {
+    await expect(
+      asOrg(orgId, (ctx) =>
+        saveOrder(ctx, { customerId, place: true, items: [{ productId, modifierOptionIds: [], quantity: 1 }] }),
+      ),
+    ).rejects.toThrow(/came from/);
+  });
+
+  it("refuses a source outside the known list", async () => {
+    await expect(
+      asOrg(orgId, (ctx) =>
+        saveOrder(ctx, {
+          // A tampered payload, which the type system can't stop at runtime.
+          source: "instagram" as never,
+          customerId,
+          place: true,
+          items: [{ productId, modifierOptionIds: [], quantity: 1 }],
+        }),
+      ),
+    ).rejects.toThrow(/Unknown order source/);
+  });
+
+  it("lets a draft be saved before the source is known", async () => {
+    const user = await freshUser("no-source-draft");
+    const { orderId } = await asUser(user, (ctx) => saveOrder(ctx, { customerId, place: false, items: [] }));
+    const [order] = await asOrg(orgId, ({ tx }) =>
+      tx.select().from(orders).where(eq(orders.id, orderId)),
+    );
+    expect(order.source).toBeNull();
+  });
+
   // Fresh users, like the draft-cap tests below: an empty place-attempt now
   // lands as a draft, so it counts against the cap and would otherwise leak
   // into the shared user's tally.
   it("keeps a place with an empty cart as a draft rather than placing it", async () => {
     const user = await freshUser("empty-place");
     const { orderId, placed } = await asUser(user, (ctx) =>
-      saveOrder(ctx, { customerId, place: true, items: [] }),
+      saveOrder(ctx, { source: "facebook", customerId, place: true, items: [] }),
     );
     expect(placed).toBe(false);
 
@@ -222,6 +269,7 @@ describe("saveOrder", () => {
     const user = await freshUser("empty-resume");
     const { orderId } = await asUser(user, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: false,
         items: [{ productId, modifierOptionIds: [], quantity: 1 }],
@@ -229,7 +277,7 @@ describe("saveOrder", () => {
     );
 
     const { placed } = await asUser(user, (ctx) =>
-      saveOrder(ctx, { orderId, customerId, place: true, items: [] }),
+      saveOrder(ctx, { source: "facebook", orderId, customerId, place: true, items: [] }),
     );
     expect(placed).toBe(false);
 
@@ -247,6 +295,7 @@ describe("saveOrder", () => {
   it("reconciles a resumed draft's pending items against the set it's given", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: false,
         items: [{ productId, modifierOptionIds: [optionId], quantity: 1 }],
@@ -256,6 +305,7 @@ describe("saveOrder", () => {
     // Resume: same product, new quantity, no modifier — one line, replaced.
     await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         orderId,
         customerId,
         place: false,
@@ -278,6 +328,7 @@ describe("saveOrder", () => {
   it("does not touch a non-pending item when reconciling", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: false,
         items: [{ productId, modifierOptionIds: [], quantity: 2 }],
@@ -292,7 +343,7 @@ describe("saveOrder", () => {
 
     // Resume with an empty set — the purchased line must survive.
     await asOrg(orgId, (ctx) =>
-      saveOrder(ctx, { orderId, customerId, place: false, items: [] }),
+      saveOrder(ctx, { source: "facebook", orderId, customerId, place: false, items: [] }),
     );
 
     const after = await asOrg(orgId, ({ tx }) =>
@@ -305,7 +356,7 @@ describe("saveOrder", () => {
 
   it("refuses a customer-less order", async () => {
     await expect(
-      asOrg(orgId, (ctx) => saveOrder(ctx, { customerId: "", place: false, items: [] })),
+      asOrg(orgId, (ctx) => saveOrder(ctx, { source: "facebook", customerId: "", place: false, items: [] })),
     ).rejects.toBeInstanceOf(ServiceError);
   });
 
@@ -315,11 +366,11 @@ describe("saveOrder", () => {
     const capUser = await freshUser("cap");
 
     for (let i = 0; i < MAX_OPEN_DRAFTS_PER_USER; i++) {
-      await asUser(capUser, (ctx) => saveOrder(ctx, { customerId, place: false, items: [] }));
+      await asUser(capUser, (ctx) => saveOrder(ctx, { source: "facebook", customerId, place: false, items: [] }));
     }
 
     await expect(
-      asUser(capUser, (ctx) => saveOrder(ctx, { customerId, place: false, items: [] })),
+      asUser(capUser, (ctx) => saveOrder(ctx, { source: "facebook", customerId, place: false, items: [] })),
     ).rejects.toThrow(/draft orders/);
   });
 
@@ -327,13 +378,14 @@ describe("saveOrder", () => {
     const capUser = await freshUser("placed");
 
     for (let i = 0; i < MAX_OPEN_DRAFTS_PER_USER; i++) {
-      await asUser(capUser, (ctx) => saveOrder(ctx, { customerId, place: false, items: [] }));
+      await asUser(capUser, (ctx) => saveOrder(ctx, { source: "facebook", customerId, place: false, items: [] }));
     }
 
     // At the cap, yet placing outright must still work — it never creates a
     // draft in the first place.
     const { orderId } = await asUser(capUser, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: true,
         items: [{ productId, modifierOptionIds: [], quantity: 1 }],
@@ -347,6 +399,7 @@ describe("cancelOrderItem", () => {
   it("soft-deletes with a reason, leaving the row in place", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: true,
         items: [{ productId, modifierOptionIds: [], quantity: 1 }],
@@ -372,6 +425,7 @@ describe("cancelOrderItem", () => {
   it("cannot cancel an Order Item belonging to another Organization", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: true,
         items: [{ productId, modifierOptionIds: [], quantity: 1 }],
@@ -396,6 +450,7 @@ describe("deleteDraft", () => {
   it("hard-deletes a draft and cascades its items", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: false,
         items: [{ productId, modifierOptionIds: [optionId], quantity: 1 }],
@@ -417,6 +472,7 @@ describe("deleteDraft", () => {
   it("refuses a placed order", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: true,
         items: [{ productId, modifierOptionIds: [], quantity: 1 }],
@@ -428,6 +484,7 @@ describe("deleteDraft", () => {
   it("refuses a draft whose item the Supplier has started on", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: false,
         items: [{ productId, modifierOptionIds: [], quantity: 1 }],
@@ -445,7 +502,7 @@ describe("deleteDraft", () => {
 
   it("cannot delete another Organization's draft", async () => {
     const { orderId } = await asOrg(orgId, (ctx) =>
-      saveOrder(ctx, { customerId, place: false, items: [] }),
+      saveOrder(ctx, { source: "facebook", customerId, place: false, items: [] }),
     );
     await expect(asOrg(otherOrgId, (ctx) => deleteDraft(ctx, { orderId }))).rejects.toBeInstanceOf(ServiceError);
     const rows = await asOrg(orgId, ({ tx }) => tx.select().from(orders).where(eq(orders.id, orderId)));

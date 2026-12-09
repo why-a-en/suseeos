@@ -15,6 +15,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { ORDER_SOURCES } from "@/lib/order-source";
 import { UNSOURCED_REASONS } from "@/lib/unsourced";
 
 // --- Enums ---------------------------------------------------------------
@@ -515,6 +516,14 @@ export const productModifierOptions = pgTable(
 // A customer's request, logged by a Support Agent — a header only. No
 // status of its own; see orderItems and
 // docs/adr/0001-order-item-lifecycle-and-packing.md for why.
+// Where the Customer's request came in — the chat app the Support Agent
+// took the order on. Closed set on purpose: free text would split one
+// channel across "FB", "facebook", "Facebook page" and make counting by
+// source useless. "other" catches walk-ins, phone calls and anything new
+// until it earns its own value (adding an enum value is a one-line
+// migration).
+export const orderSourceEnum = pgEnum("order_source", ORDER_SOURCES);
+
 export const orders = pgTable(
   "orders",
   {
@@ -536,6 +545,9 @@ export const orders = pgTable(
     orderNumber: text("order_number").notNull(),
     screenshotUrl: text("screenshot_url"),
     notes: text("notes"),
+    // Null only on orders saved before this was recorded, and on drafts not
+    // yet given one — placing an order requires it (services/orders.ts).
+    source: orderSourceEnum("source"),
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id),

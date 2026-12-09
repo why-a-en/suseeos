@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { orderItemModifiers, orderItems, orders, products } from "@/db/schema";
+import { isOrderSource, type OrderSource } from "@/lib/order-source";
 import { resolveCombination } from "@/lib/combinations";
 import { loadCombinationOverrides } from "./products";
 import { READABLE_ALPHABET } from "./password";
@@ -63,11 +64,14 @@ async function pickOrderNumber(ctx: ServiceContext): Promise<string> {
   throw new ServiceError("Couldn't find a free order number — try again.");
 }
 
+
 export type SaveOrderInput = {
   /** Set when resuming a saved draft; omitted for a brand-new order. */
   orderId?: string;
   customerId: string;
   notes?: string;
+  /** Where the request came in. Optional on a draft, required to place. */
+  source?: OrderSource | null;
   items: { productId: string; modifierOptionIds: string[]; quantity: number }[];
   /** false leaves it as a draft; true stamps placed_at and releases it. */
   place: boolean;
@@ -104,6 +108,14 @@ export async function saveOrder(
 
   let id = input.orderId;
   const notes = input.notes?.trim() || null;
+  // Validated here, not just typed: the action is reachable with any
+  // payload, and Postgres would otherwise reject a bad value with an
+  // opaque enum error mid-transaction.
+  const source = input.source ?? null;
+  if (source !== null && !isOrderSource(source)) throw new ServiceError("Unknown order source.");
+  // A placed order is what gets counted by channel later, so it must say
+  // where it came from. A draft may not know yet.
+  if (place && source === null) throw new ServiceError("Pick where this order came from.");
 
   if (id) {
     // customerId is included here (not just on the insert branch below) so
@@ -111,7 +123,7 @@ export async function saveOrder(
     // Customer step — reachable via Items' "Previous" — actually sticks.
     await ctx.tx
       .update(orders)
-      .set({ customerId: input.customerId, notes, ...(place ? { placedAt: new Date() } : {}) })
+      .set({ customerId: input.customerId, notes, source, ...(place ? { placedAt: new Date() } : {}) })
       .where(and(eq(orders.id, id), eq(orders.organizationId, ctx.organizationId)));
 
     // The wizard hands back the full pending set every save; reconcile by
@@ -161,6 +173,7 @@ export async function saveOrder(
         customerId: input.customerId,
         orderNumber,
         notes,
+        source,
         createdBy: ctx.userId,
         placedAt: place ? new Date() : null,
       })

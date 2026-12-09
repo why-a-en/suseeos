@@ -36,6 +36,7 @@ import {
 import { Icon } from "@/components/icon";
 import { armNavigationGuard, disarmNavigationGuard } from "@/lib/navigation-guard";
 import { cn } from "@/lib/utils";
+import { ORDER_SOURCES, ORDER_SOURCE_LABELS, type OrderSource } from "@/lib/order-source";
 import { formatPriceRange, priceRange, resolveCombination, selectedOptionIds, type CombinationOverride } from "@/lib/combinations";
 import { createProductInlineAction } from "@/app/(dashboard)/products/actions";
 import { createCustomerAction, deleteDraftAction, findSameCustomersAction, saveOrderAction, searchCustomersAction } from "./actions";
@@ -91,6 +92,7 @@ function productPriceLabel(product: WizardProduct): string | undefined {
 export interface DraftResume {
   orderId: string;
   customer: WizardCustomer;
+  source: OrderSource | null;
   items: { productId: string; productName: string; price: string | null; selection: string[]; modifierOptionIds: string[]; quantity: number }[];
 }
 
@@ -310,6 +312,8 @@ export function NewOrderWizard({
   const [newCustomerAddress, setNewCustomerAddress] = useState("");
   const [sameCustomers, setSameCustomers] = useState<SameCustomer[]>([]);
   const [customer, setCustomer] = useState<WizardCustomer | null>(resume?.customer ?? null);
+  // Where the request came in — picked on Review, required to place.
+  const [source, setSource] = useState<OrderSource | null>(resume?.source ?? null);
 
   const [addingProduct, setAddingProduct] = useState(false);
   const [newProductName, setNewProductName] = useState("");
@@ -436,7 +440,7 @@ export function NewOrderWizard({
   const dirty =
     !isPending &&
     (resume
-      ? cartSignature(cart) !== initialCartSig || customer?.id !== resume.customer.id
+      ? cartSignature(cart) !== initialCartSig || customer?.id !== resume.customer.id || source !== resume.source
       : cart.length > 0 || customer !== null);
   // A draft still needs a customer to save against.
   const canSaveDraft = customer !== null;
@@ -693,13 +697,14 @@ export function NewOrderWizard({
 
   function handleSave(place: boolean) {
     if (!customer) return;
-    if (place && totalItemCount === 0) return;
+    if (place && (totalItemCount === 0 || !source)) return;
     setError(null);
     startTransition(async () => {
       try {
         const result = await saveOrderAction({
           orderId: resume?.orderId,
           customerId: customer.id,
+          source,
           items: cart.map((line) => ({ productId: line.productId, modifierOptionIds: line.modifierOptionIds, quantity: line.quantity })),
           place,
         });
@@ -1114,6 +1119,19 @@ export function NewOrderWizard({
         </div>
 
         <div className="min-w-0">
+          <SectionHeader>Came from</SectionHeader>
+          {/* Required to place: the channel is what orders get counted by
+              later, and nobody remembers it after the chat is closed. */}
+          <OptionChips
+            className="px-5"
+            options={ORDER_SOURCES.map((s) => ORDER_SOURCE_LABELS[s])}
+            value={source ? ORDER_SOURCE_LABELS[source] : null}
+            onChange={(label) => setSource(ORDER_SOURCES.find((s) => ORDER_SOURCE_LABELS[s] === label) ?? null)}
+          />
+          {!source ? <p className="mt-2 px-5 font-ui text-small text-text-muted">Pick one to place the order.</p> : null}
+        </div>
+
+        <div className="min-w-0">
           <SectionHeader right={`${totalItemCount} item${totalItemCount === 1 ? "" : "s"}`}>Order</SectionHeader>
           {cart.map((line) => (
             <div key={line.key} className="border-b border-line-hairline px-5 py-3 last:border-b-0">
@@ -1144,7 +1162,7 @@ export function NewOrderWizard({
         <Button variant="secondary" icon="arrow-left" onClick={() => setStep("items")}>
           Previous
         </Button>
-        <Button full icon="check" disabled={!totalItemCount || isPending} onClick={() => handleSave(true)} className="flex-1 rounded-full shadow-raised">
+        <Button full icon="check" disabled={!totalItemCount || !source || isPending} onClick={() => handleSave(true)} className="flex-1 rounded-full shadow-raised">
           {isPending ? "Saving…" : "Place order"}
         </Button>
       </div>

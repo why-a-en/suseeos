@@ -72,6 +72,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
       .select({
         id: orders.id,
         customerId: orders.customerId,
+        source: orders.source,
         customerName: customers.name,
         customerPhone: customers.phone,
         customerAddress: customers.address,
@@ -129,6 +130,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
     const resume: DraftResume = {
       orderId: order.id,
       customer: { id: order.customerId, name: order.customerName, phone: order.customerPhone, address: order.customerAddress },
+      source: order.source,
       items: itemRows.map((r) => ({
         productId: r.productId,
         productName: r.productName,
