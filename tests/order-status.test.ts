@@ -24,6 +24,7 @@ function asOrg<T>(org: string, fn: (ctx: ServiceContext) => Promise<T>) {
 async function orderWith(statuses: ItemStatus[], place = true): Promise<string> {
   const { orderId } = await asOrg(orgId, (ctx) =>
     saveOrder(ctx, {
+        source: "facebook",
       customerId,
       place,
       items: statuses.map((_, i) => ({ productId, modifierOptionIds: [], quantity: i + 1 })),

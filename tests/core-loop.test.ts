@@ -104,6 +104,7 @@ describe("core loop: order → buy → unsourced → receive → pack → send",
     );
     const { orderId } = await as(supportId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId: customer.id,
         place: true,
         items: [

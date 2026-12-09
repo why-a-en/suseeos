@@ -144,6 +144,7 @@ describe("saveProduct — Combination prices", () => {
 
     const { orderId } = await asOrg(orgId, (ctx) =>
       saveOrder(ctx, {
+        source: "facebook",
         customerId,
         place: true,
         items: [
@@ -169,7 +170,7 @@ describe("saveProduct — Combination prices", () => {
 
     await expect(
       asOrg(orgId, (ctx) =>
-        saveOrder(ctx, { customerId, place: true, items: [{ productId: saved.productId, modifierOptionIds: [m.id], quantity: 1 }] }),
+        saveOrder(ctx, { source: "facebook", customerId, place: true, items: [{ productId: saved.productId, modifierOptionIds: [m.id], quantity: 1 }] }),
       ),
     ).rejects.toThrow(ServiceError);
   });

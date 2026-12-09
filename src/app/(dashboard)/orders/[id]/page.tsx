@@ -4,6 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { isUuid } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
+import { ORDER_SOURCE_LABELS } from "@/lib/order-source";
 import {
   orders,
   orderItems,
@@ -42,6 +43,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         id: orders.id,
         orderNumber: orders.orderNumber,
         notes: orders.notes,
+        source: orders.source,
         createdAt: orders.createdAt,
         placedAt: orders.placedAt,
         customerName: customers.name,
@@ -147,6 +149,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               <div className="flex justify-between gap-3 border-b border-line-hairline pb-2">
                 <span className="font-mono text-label tracking-label uppercase text-text-faint">Address</span>
                 <span className="text-right font-ui text-small text-text-body">{order.customerAddress}</span>
+              </div>
+            )}
+            {/* Absent on orders placed before the source was recorded. */}
+            {order.source && (
+              <div className="flex justify-between gap-3 border-b border-line-hairline pb-2">
+                <span className="font-mono text-label tracking-label uppercase text-text-faint">Came from</span>
+                <span className="text-right font-ui text-small text-text-body">{ORDER_SOURCE_LABELS[order.source]}</span>
               </div>
             )}
           </div>

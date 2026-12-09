@@ -39,6 +39,7 @@ function asOrg<T>(org: string, fn: (ctx: ServiceContext) => Promise<T>) {
 async function placeLine(quantity: number, product: string = productId): Promise<string> {
   const { orderId } = await asOrg(orgId, (ctx) =>
     saveOrder(ctx, {
+        source: "facebook",
       customerId,
       place: true,
       items: [{ productId: product, modifierOptionIds: product === productId ? [optionId] : [], quantity }],

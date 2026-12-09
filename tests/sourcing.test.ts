@@ -26,7 +26,7 @@ function asOrg<T>(org: string, fn: (ctx: ServiceContext) => Promise<T>, userId: 
 
 async function placeLine(quantity: number): Promise<string> {
   const { orderId } = await asOrg(orgId, (ctx) =>
-    saveOrder(ctx, { customerId, place: true, items: [{ productId, modifierOptionIds: [], quantity }] }),
+    saveOrder(ctx, { source: "facebook", customerId, place: true, items: [{ productId, modifierOptionIds: [], quantity }] }),
   );
   const [item] = await asOrg(orgId, ({ tx }) => tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId)));
   return item.id;
