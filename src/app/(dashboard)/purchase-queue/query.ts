@@ -25,18 +25,17 @@ export interface PurchaseGroup {
   images: string[];
   totalQuantity: number;
   orderCount: number;
-  /** Oldest first — the order the confirm step allocates stock in. */
+  /** Oldest first — the order the cart allocates stock in. */
   breakdown: PurchaseLine[];
 }
 
 /**
- * Pending Order Items grouped by Product — the Purchase Queue's cards, and
- * (with `productIds`) the cards picked into the record step. One query for
- * both so the record step can never show different lines, or a different
- * total, from the cards that were picked.
+ * To buy Order Items grouped by Product: the Purchase Queue's rows, and the
+ * lines the cart is read against. One query for both, so the cart can never
+ * disagree with the queue about what's wanted.
  *
  * Fetches individual rows (not a SQL GROUP BY) and groups them in JS: the
- * card has a per-customer breakdown, and the confirm step needs each line
+ * card has a per-customer breakdown, and the cart needs each line
  * to allocate against.
  *
  * The date window filters on when the Item was ordered, not the Order
@@ -48,7 +47,6 @@ export async function loadPurchaseGroups(
   tx: Db,
   organizationId: string,
   dateWindow: DateWindow,
-  productIds?: string[],
 ): Promise<PurchaseGroup[]> {
   const rows = await tx
     .select({
@@ -69,7 +67,6 @@ export async function loadPurchaseGroups(
       and(
         eq(orderItems.organizationId, organizationId),
         eq(orderItems.status, "to_buy"),
-        ...(productIds ? [inArray(orderItems.productId, productIds)] : []),
         ...(dateWindow.from ? [gte(orderItems.createdAt, dateWindow.from)] : []),
         ...(dateWindow.to ? [lte(orderItems.createdAt, dateWindow.to)] : []),
       ),
@@ -93,7 +90,10 @@ export async function loadPurchaseGroups(
           .select({ orderItemId: orderItemModifiers.orderItemId, value: modifierOptions.value })
           .from(orderItemModifiers)
           .innerJoin(modifierOptions, eq(modifierOptions.id, orderItemModifiers.modifierOptionId))
-          .where(inArray(orderItemModifiers.orderItemId, orderItemIds)),
+          .where(inArray(orderItemModifiers.orderItemId, orderItemIds))
+          // Always in the same order, so "Black / M" and "M / Black" can't
+          // count as two things to buy.
+          .orderBy(asc(modifierOptions.modifierId)),
     loadSourceLinks(tx, foundProductIds),
   ]);
 
@@ -143,8 +143,8 @@ export async function loadPurchaseGroups(
   return Array.from(byProduct.values()).map(({ orderIdSet, ...g }) => ({ ...g, orderCount: orderIdSet.size }));
 }
 
-/** The date-window part of the queue's URL, carried to the confirm step and
- *  back so both show the same lines. */
+/** The date-window part of the queue's URL, carried to the cart and
+ *  back so the list returns as it was. */
 export function windowQuery(params: { range?: string; from?: string; to?: string }): string {
   const q = new URLSearchParams();
   if (params.from) q.set("from", params.from);

@@ -5,10 +5,12 @@ import { toast } from "sonner";
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { QtyDial } from "@/components/ui/qty-dial";
 import { ImageViewer } from "@/components/ui/image-viewer";
 import { PhotoGallery } from "@/components/ui/photo-gallery";
 import { Textarea } from "@/components/ui/textarea";
 import { Icon, type IconName } from "@/components/icon";
+import { byCombination, setBought, unitsInCart, type Cart, type CombinationDemand } from "@/lib/purchase-cart";
 import { savePhoto } from "@/lib/save-photo";
 import { shortUrl } from "@/lib/source-links";
 import { cn } from "@/lib/utils";
@@ -19,23 +21,13 @@ type Step = "product" | "links" | "reason";
 
 const PRESS = "transition-[scale,background-color] duration-fast ease-standard";
 
-/** "Black ×3 · Cream ×1": the checked-out quantity per Combination, which is
- *  what the Supplier has to pick in the shop — who ordered it comes second. */
-export function variantTally(group: PurchaseGroup): { label: string; qty: number }[] {
-  const byLabel = new Map<string, number>();
-  for (const line of group.breakdown) {
-    const label = line.selection || "Any";
-    byLabel.set(label, (byLabel.get(label) ?? 0) + line.qty);
-  }
-  return [...byLabel].map(([label, qty]) => ({ label, qty }));
-}
-
 /**
  * The Purchase Queue's buy sheet (docs/adr/0013-unsourced-and-buy-sheet.md):
  * one Product, with everything needed to find and buy it — every photo
  * (save one for a shopping app's image search), every Source Link, its
- * name to copy, and what to pick. "Add to purchase" puts it in the basket
- * and moves on to the next product; "Can't source" hands it to Support.
+ * name to copy, and a counter per Combination for how many were bought.
+ * "Add to cart" keeps those counts (docs/adr/0014-purchase-cart.md) and
+ * closes; "Can't source" hands the Product to Support.
  *
  * The sheet's step is local: switching product always starts back on the
  * product step (the parent keys this on the product id).
@@ -44,12 +36,11 @@ export function BuySheet({
   group,
   position,
   count,
-  picked,
+  cart,
   hasNext,
   openedLinks,
   onLinkOpened,
-  onAdd,
-  onRemove,
+  onCartChange,
   onNext,
   onClose,
   onSendToSupport,
@@ -59,14 +50,14 @@ export function BuySheet({
   /** 1-based place in the list as it was shown, for "3 of 12". */
   position: number;
   count: number;
-  picked: boolean;
+  cart: Cart;
   hasNext: boolean;
   /** Links opened this visit, so the Supplier can see which sellers they
    *  already checked. */
   openedLinks: ReadonlySet<string>;
   onLinkOpened: (url: string) => void;
-  onAdd: () => void;
-  onRemove: () => void;
+  /** Saves the new cart and closes the sheet. */
+  onCartChange: (cart: Cart) => void;
   onNext: () => void;
   onClose: () => void;
   /** Resolves true when handed over (the parent then moves on), false when it
@@ -84,6 +75,20 @@ export function BuySheet({
   const [sending, setSending] = useState(false);
 
   const units = group.totalQuantity;
+  const inCartNow = unitsInCart(cart, group.breakdown);
+  // What's been dialled, by Combination. Untouched ones show what's in the
+  // cart, or else everything: getting it all is the usual outcome.
+  const [dialled, setDialled] = useState<Record<string, number>>({});
+  const combinations = byCombination(group.breakdown).map((c) => ({
+    ...c,
+    bought: Math.min(dialled[c.label] ?? (inCartNow > 0 ? unitsInCart(cart, c.lines) : c.needed), c.needed),
+  }));
+  const bought = combinations.reduce((n, c) => n + c.bought, 0);
+
+  function saveToCart() {
+    onCartChange(combinations.reduce((next, c) => setBought(next, c.lines, c.bought), cart));
+  }
+
   const title = step === "links" ? "Where to buy" : step === "reason" ? "Can't source it?" : group.productName;
   const eyebrow = step === "product" ? `${position} of ${count} · ${group.orderCount} ${group.orderCount === 1 ? "order" : "orders"}` : group.productName;
 
@@ -115,7 +120,13 @@ export function BuySheet({
             </div>
           ) : null}
           {step === "product" ? (
-            <ProductStep group={group} onShowLinks={() => setStep("links")} onLinkOpened={onLinkOpened} />
+            <ProductStep
+              group={group}
+              combinations={combinations}
+              onBought={(label, n) => setDialled((prev) => ({ ...prev, [label]: n }))}
+              onShowLinks={() => setStep("links")}
+              onLinkOpened={onLinkOpened}
+            />
           ) : step === "links" ? (
             <LinksStep group={group} openedLinks={openedLinks} onLinkOpened={onLinkOpened} />
           ) : (
@@ -135,28 +146,24 @@ export function BuySheet({
             </>
           ) : (
             <>
-              {picked ? (
-                <Button full icon={hasNext ? "chevron-right" : "check"} onClick={hasNext ? onNext : onClose}>
-                  {hasNext ? "Next product" : "Done"}
-                </Button>
-              ) : (
-                <Button full icon="plus" onClick={onAdd}>
-                  {hasNext ? "Add to purchase, next" : "Add to purchase"}
-                </Button>
-              )}
+              <Button full icon="shopping-cart" onClick={saveToCart} disabled={bought === 0}>
+                {inCartNow > 0 ? `Update cart · ${bought}` : `Add ${bought} to cart`}
+              </Button>
               <div className="grid grid-cols-2 gap-2">
-                {picked ? (
-                  <Button full variant="secondary" icon="minus" onClick={onRemove}>
+                <Button full variant="secondary" onClick={hasNext ? onNext : onClose}>
+                  {hasNext ? "Skip" : "Close"}
+                </Button>
+                {/* Handing over takes the whole Product, so not while some of
+                    it is bought: record that first, then hand over the rest. */}
+                {inCartNow > 0 ? (
+                  <Button full variant="secondary" icon="minus" onClick={() => onCartChange(setBought(cart, group.breakdown, 0))}>
                     Remove
                   </Button>
                 ) : (
-                  <Button full variant="secondary" onClick={hasNext ? onNext : onClose}>
-                    {hasNext ? "Skip" : "Close"}
+                  <Button full variant="danger" onClick={() => setStep("reason")}>
+                    Can&apos;t source
                   </Button>
                 )}
-                <Button full variant="danger" onClick={() => setStep("reason")}>
-                  Can&apos;t source
-                </Button>
               </div>
             </>
           )}
@@ -168,10 +175,14 @@ export function BuySheet({
 
 function ProductStep({
   group,
+  combinations,
+  onBought,
   onShowLinks,
   onLinkOpened,
 }: {
   group: PurchaseGroup;
+  combinations: (CombinationDemand & { bought: number })[];
+  onBought: (label: string, bought: number) => void;
   onShowLinks: () => void;
   onLinkOpened: (url: string) => void;
 }) {
@@ -211,11 +222,19 @@ function ProductStep({
   }
 
   const links = group.sourceLinks;
-  const tally = variantTally(group);
+  const short = combinations.reduce((n, c) => n + c.needed - c.bought, 0);
 
   return (
     <div className="grid gap-4">
-      <PhotoGallery images={group.images} name={group.productName} current={current} onCurrent={setCurrent} onOpen={setViewing} />
+      {/* Short, so the counters below are on screen without scrolling. */}
+      <PhotoGallery
+        images={group.images}
+        name={group.productName}
+        current={current}
+        onCurrent={setCurrent}
+        onOpen={setViewing}
+        aspect="aspect-[5/2]"
+      />
 
       <div className="grid grid-cols-3 gap-2">
         {links.length === 1 ? (
@@ -240,18 +259,23 @@ function ProductStep({
       </div>
 
       <section>
-        <h3 className="mb-1.5 font-mono text-label tracking-label uppercase text-text-faint">Pick these</h3>
-        <div className="flex flex-wrap gap-1.5">
-          {tally.map((t) => (
-            <span
-              key={t.label}
-              className="inline-flex items-center gap-1.5 rounded-xs border border-line-strong bg-surface-card px-2 py-1 font-mono text-code text-text-strong"
-            >
-              {t.label}
-              <b className="font-ui font-bold [font-variant-numeric:tabular-nums]">×{t.qty}</b>
-            </span>
+        <h3 className="mb-1.5 font-mono text-label tracking-label uppercase text-text-faint">How many did you buy?</h3>
+        <ul className="list-none rounded-sm border border-line-hairline bg-surface-card px-3">
+          {combinations.map((c, i) => (
+            <li key={c.label} className={cn("flex items-center gap-3 py-2.5", i > 0 && "border-t border-line-hairline")}>
+              <div className="min-w-0 flex-1">
+                <div className="font-ui text-body-strong break-words text-text-strong">{c.label}</div>
+                <div className="font-ui text-small text-text-muted [font-variant-numeric:tabular-nums]">{c.needed} needed</div>
+              </div>
+              <QtyDial value={c.bought} onChange={(n) => onBought(c.label, n)} min={0} max={c.needed} label={`${c.label} bought`} />
+            </li>
           ))}
-        </div>
+        </ul>
+        {short > 0 ? (
+          <p className="mt-1.5 font-ui text-small text-text-muted">
+            {short} short: {short === 1 ? "it stays" : "they stay"} on the list.
+          </p>
+        ) : null}
       </section>
 
       <section>

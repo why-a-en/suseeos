@@ -1,14 +1,15 @@
 import { requireUser, roleLabel } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { resolveDateWindow } from "@/lib/date-range";
+import { purchaseCartKey } from "@/lib/purchase-cart";
 import { PurchaseQueueView } from "../purchase-queue-view";
 import { loadPurchaseGroups, windowQuery } from "../query";
 
 // The Supplier's dedicated home screen (docs/PRD.md §6.3) — the core
 // feature: pending Order Items grouped by Product, across every order and
-// customer, so today's demand is visible at a glance. Each card's "Mark
-// purchased" opens a confirm step (../[productId]) where the Supplier says
-// how many they actually bought. Search is client-side over the
+// customer, so today's demand is visible at a glance. Tapping a Product
+// opens its buy sheet; what's bought goes into the cart (../cart), which is
+// recorded as one Purchase. Search is client-side over the
 // already-fetched groups; pending-queue size for one shop doesn't warrant a
 // server round-trip per keystroke.
 export default async function PurchaseQueuePage({
@@ -26,9 +27,21 @@ export default async function PurchaseQueuePage({
   const params = await searchParams;
   const dateWindow = resolveDateWindow(params);
 
-  const groups = await withCurrentOrganization(({ organizationId, tx }) =>
-    loadPurchaseGroups(tx, organizationId, dateWindow),
-  );
+  const { groups, all } = await withCurrentOrganization(async ({ organizationId, tx }) => {
+    const groups = await loadPurchaseGroups(tx, organizationId, dateWindow);
+    const filtered = dateWindow.from !== null || dateWindow.to !== null;
+    return { groups, all: filtered ? await loadPurchaseGroups(tx, organizationId, resolveDateWindow({})) : groups };
+  });
 
-  return <PurchaseQueueView groups={groups} window={dateWindow} isTab={isTab} roleLabel={roleLabel(user.role)} windowQuery={windowQuery(params)} />;
+  return (
+    <PurchaseQueueView
+      groups={groups}
+      allLines={all.map((g) => g.breakdown)}
+      cartKey={purchaseCartKey(user)}
+      window={dateWindow}
+      isTab={isTab}
+      roleLabel={roleLabel(user.role)}
+      windowQuery={windowQuery(params)}
+    />
+  );
 }

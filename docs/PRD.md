@@ -248,12 +248,11 @@ and a launch splash, so it opens like an installed app rather than a page.
 1. Open the Purchase Queue: every product with something to buy, grouped,
    with the total needed.
 2. Tap a Source Link to go straight to the listing.
-3. Buy, then add each product bought in that checkout to the purchase.
-4. On the record step, adjust how many of each were actually bought, say
-   whether any shortfall stays in the queue or can't be sourced, and enter
-   the total paid, day, platform and invoice.
-5. Save. Bought lines move to Parcels; anything short stays or goes to
-   Unsourced.
+3. Buy, enter how many you got, and add them to the cart.
+4. When done buying, open the cart and enter the total paid, day and
+   invoice photos.
+5. Record the purchase. Bought lines move to Parcels; anything short stays
+   on the queue.
 
 ### 7.3 A Support Agent packs and sends
 1. When a parcel arrives from the marketplace, mark its items Received on

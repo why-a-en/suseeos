@@ -36,6 +36,10 @@ or **can't source** (cancelled with `CANT_SOURCE_REASON`, lands on
 > The shortfall is no longer cancelled: it goes to Support as Unsourced
 > (reason "Couldn't get enough"), and Support tries again or cancels it.
 
+> **Confirm step superseded by [ADR-0014](./0014-purchase-cart.md).** How
+> many were bought is entered per Combination in the buy sheet, and the
+> shortfall always stays in the queue.
+
 **B. Whether an Order can be sent is derived, not stored.** An Order is
 **ready to send** when every one of its Order Items that isn't Cancelled or
 Completed is Packed; otherwise it is **waiting**. Parcels' Packed stage
