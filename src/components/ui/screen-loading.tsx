@@ -99,12 +99,26 @@ export function LoadingSegmentedToolbar({ segments = 3 }: { segments?: number })
   );
 }
 
-/** Matches `StatTile`'s own grid placement (Home, Purchase-queue) — same
- *  `gap-3`/`gap-2` row of equal tiles, tall enough to read as a metric card
- *  rather than a text line. */
-export function LoadingStatTiles({ count = 2, gap = "gap-3" }: { count?: number; gap?: "gap-2" | "gap-3" }) {
+/** Matches `StatStrip` (Home, Platform, Purchase-queue, Purchases): two bare
+ *  figures between rules, not cards. */
+export function LoadingStatStrip() {
   return (
-    <div className={cn("flex px-5 pt-3", gap)}>
+    <div className="mx-5 mt-4 grid grid-cols-2 border-y border-line-strong">
+      {[0, 1].map((i) => (
+        <div key={i} className="grid gap-1.5 py-3.5 even:border-l even:border-line-strong even:pl-3.5">
+          <Bar className="h-[30px] w-14 rounded-sm" />
+          <Bar className="h-3 w-24 rounded-sm" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Matches `StatTile`'s grid placement on Insights: a row of equal tiles,
+ *  tall enough to read as a metric card rather than a text line. */
+export function LoadingStatTiles({ count = 2 }: { count?: number }) {
+  return (
+    <div className="flex gap-3 px-5 pt-3">
       {Array.from({ length: count }).map((_, i) => (
         <Bar key={i} className="h-20 flex-1 rounded-md" />
       ))}

@@ -4,7 +4,7 @@ import { listStores, platformMetrics, type StoreSummary } from "@/services/platf
 import { Screen, ScrollBody } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
-import { StatTile } from "@/components/ui/stat-tile";
+import { Stat, StatStrip } from "@/components/ui/stat-strip";
 import { Badge } from "@/components/ui/badge";
 import { Row } from "@/components/ui/row";
 import { Icon, type IconName } from "@/components/icon";
@@ -19,7 +19,7 @@ import {
 } from "./_components/store-bits";
 
 // The operator home. Built like the tenant Home on purpose — greeting, stat
-// tiles, a shortcut grid, then modules — so the two surfaces feel like one
+// strip, a shortcut grid, then modules — so the two surfaces feel like one
 // product. Its one job beyond the numbers is "Needs attention": the Stores an
 // operator would otherwise only find by scrolling the list. Theme and
 // sign-out are in the TopBar's avatar menu.
@@ -91,16 +91,16 @@ export default async function PlatformHome() {
           </p>
         </div>
 
-        <div className="flex gap-3 px-5 pt-4">
-          <StatTile
+        <StatStrip className="mt-4">
+          <Stat
             value={m.stores.total}
             label={m.newLast7Days.stores > 0 ? `Stores · +${m.newLast7Days.stores} this wk` : "Stores"}
           />
-          <StatTile
+          <Stat
             value={m.users}
             label={m.newLast7Days.users > 0 ? `Users · +${m.newLast7Days.users} this wk` : "Users"}
           />
-        </div>
+        </StatStrip>
         <div className="flex flex-wrap gap-1.5 px-5 pt-2.5">
           <Badge size="md">{plural(m.members.byRole.admin, "Admin")}</Badge>
           <Badge size="md">{m.members.byRole.support_agent} Support</Badge>

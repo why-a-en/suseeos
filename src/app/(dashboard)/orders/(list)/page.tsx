@@ -32,14 +32,18 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const params = await searchParams;
   // Today, not All — most visits are "what came in today", and the busier
   // this list gets the more that an unfiltered load lags behind it.
-  const dateWindow = resolveDateWindow(params, undefined, "today");
+  //
+  // Drafts are the exception: one can sit unfinished for days, and hiding it
+  // behind today's date reads as "No draft orders". A picked date still wins.
+  const status = parseOrderStatus(params.status);
+  const dateWindow = resolveDateWindow(params, undefined, status === "draft" ? "all" : "today");
 
   const filters: OrdersFilters = {
     from: dateWindow.from?.toISOString() ?? null,
     to: dateWindow.to?.toISOString() ?? null,
     q: params.q ?? "",
     // Placed is the default — see DEFAULT_STATUS in orders-view.tsx.
-    status: parseOrderStatus(params.status),
+    status,
   };
 
   const page = await fetchOrdersPage(filters, null);

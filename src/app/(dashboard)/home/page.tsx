@@ -2,10 +2,11 @@ import Link from "next/link";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { requireUser, roleLabel, type AppRole } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
+import { startOfDay } from "@/lib/date-range";
 import { orders, orderItems, customers, products } from "@/db/schema";
 import { Screen, ScrollBody } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
-import { StatTile } from "@/components/ui/stat-tile";
+import { Stat, StatStrip } from "@/components/ui/stat-strip";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/icon";
@@ -67,10 +68,13 @@ function greeting(hour: number): string {
 }
 
 interface HomeData {
-  ordersToday: number;
+  /** Over the last 7 days for an Admin, today for everyone else. */
+  orderCount: number;
   draftTotal: number;
   draftPreview: { id: string; customerName: string; itemCount: number }[];
   purchaseTotal: number;
+  /** Products to buy from the last 7 days' orders — the Admin figure. */
+  purchaseThisWeek: number;
   purchasePreview: { productId: string; productName: string; totalQuantity: number; orderCount: number }[];
   /** Items a Supplier handed to Support that nobody has decided on yet
    *  (docs/adr/0013-unsourced-and-buy-sheet.md). */
@@ -82,10 +86,12 @@ interface HomeData {
 export default async function HomePage() {
   const user = await requireUser();
   const shortcuts = SHORTCUTS_BY_ROLE[user.role];
-  // Capabilities, not role equality: admin gets both panels because its
-  // access is a superset of the other two roles.
-  const seesDrafts = user.role === "support_agent" || user.role === "admin";
-  const seesPurchaseQueue = user.role === "supplier" || user.role === "admin";
+  // Admin's Home is an overview — this week's figures and the shortcuts —
+  // so it carries neither work list. Drafts are under Orders > Draft, and
+  // what's to buy is in the Purchase Queue.
+  const isAdmin = user.role === "admin";
+  const seesDrafts = user.role === "support_agent";
+  const seesPurchaseQueue = user.role === "supplier";
   // Support decides what happens to Unsourced items (they talk to the
   // customer); Admin can too.
   const decidesUnsourced = user.role === "support_agent" || user.role === "admin";
@@ -98,15 +104,18 @@ export default async function HomePage() {
   const now = new Date();
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
+  // "This week" is the last 7 days, the same window Insights opens on.
+  const weekStart = startOfDay(now);
+  weekStart.setDate(weekStart.getDate() - 6);
 
   // Preview cap for the bottom-of-page list — the full count still comes
   // through untouched (draftTotal / purchaseTotal), this only bounds how
   // many rows render before "See all".
   const PREVIEW_CAP = 5;
 
-  const wantsSetup = user.role === "admin" && !(await isSetupDismissed(user.organizationId));
+  const wantsSetup = isAdmin && !(await isSetupDismissed(user.organizationId));
 
-  const { ordersToday, draftTotal, draftPreview, purchaseTotal, purchasePreview, unsourcedCount, setup } = await withCurrentOrganization(
+  const { orderCount, draftTotal, draftPreview, purchaseTotal, purchaseThisWeek, purchasePreview, unsourcedCount, setup } = await withCurrentOrganization(
     async (ctx): Promise<HomeData> => {
       const { organizationId, tx } = ctx;
       const progress = wantsSetup ? await getStoreSetup(ctx) : null;
@@ -115,8 +124,8 @@ export default async function HomePage() {
       const rows = await tx
         .select({ id: orders.id })
         .from(orders)
-        .where(and(eq(orders.organizationId, organizationId), gte(orders.placedAt, startOfToday)));
-      const ordersToday = rows.length;
+        .where(and(eq(orders.organizationId, organizationId), gte(orders.placedAt, isAdmin ? weekStart : startOfToday)));
+      const orderCount = rows.length;
 
       // Pending Order Items grouped by product (same shape as
       // purchase-queue/page.tsx, just without the per-customer breakdown or
@@ -125,7 +134,7 @@ export default async function HomePage() {
       // Purchasing, Supplier sees the same count as their own to-do total
       // and, only for them, the actual ranked list below.
       const pendingRows = await tx
-        .select({ productId: orderItems.productId, productName: products.name, orderId: orderItems.orderId, quantity: orderItems.quantity })
+        .select({ productId: orderItems.productId, productName: products.name, orderId: orderItems.orderId, quantity: orderItems.quantity, orderedAt: orderItems.createdAt })
         .from(orderItems)
         .innerJoin(products, eq(products.id, orderItems.productId))
         .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "to_buy")));
@@ -144,6 +153,8 @@ export default async function HomePage() {
         .map((g) => ({ productId: g.productId, productName: g.productName, totalQuantity: g.totalQuantity, orderCount: g.orderIds.size }))
         .sort((a, b) => b.totalQuantity - a.totalQuantity);
       const purchaseTotal = groups.length;
+      // By when the item was ordered, as the Purchase Queue's date filter does.
+      const purchaseThisWeek = new Set(pendingRows.filter((r) => r.orderedAt >= weekStart).map((r) => r.productId)).size;
       const purchasePreview = seesPurchaseQueue ? groups.slice(0, PREVIEW_CAP) : [];
 
       const [{ unsourcedCount }] = await tx
@@ -156,7 +167,7 @@ export default async function HomePage() {
       // the wizard that makes one, see (dashboard)/layout.tsx's canCreate
       // gate), so only they get the list below (and the count is 0, not
       // fetched, for anyone else).
-      if (!seesDrafts) return { ordersToday, draftTotal: 0, draftPreview: [], purchaseTotal, purchasePreview, unsourcedCount, setup };
+      if (!seesDrafts) return { orderCount, draftTotal: 0, draftPreview: [], purchaseTotal, purchaseThisWeek, purchasePreview, unsourcedCount, setup };
 
       const draftRows = await tx
         .select({ id: orders.id, customerName: customers.name })
@@ -172,10 +183,11 @@ export default async function HomePage() {
       for (const r of itemRows) itemCountById.set(r.orderId, (itemCountById.get(r.orderId) ?? 0) + 1);
 
       return {
-        ordersToday,
+        orderCount,
         draftTotal: draftRows.length,
         draftPreview: draftRows.slice(0, PREVIEW_CAP).map((d) => ({ id: d.id, customerName: d.customerName, itemCount: itemCountById.get(d.id) ?? 0 })),
         purchaseTotal,
+        purchaseThisWeek,
         purchasePreview,
         unsourcedCount,
         setup,
@@ -214,10 +226,15 @@ export default async function HomePage() {
           </Link>
         ) : null}
 
-        <div className="flex gap-3 px-5 pt-3">
-          <StatTile value={ordersToday} label="Orders today" />
-          <StatTile value={purchaseTotal} label="To purchase" />
-        </div>
+        {isAdmin ? (
+          <SectionHeader sticky={false} className="mt-2">
+            This week
+          </SectionHeader>
+        ) : null}
+        <StatStrip className={isAdmin ? "mb-2" : "mt-4 mb-2"}>
+          <Stat value={orderCount} label={isAdmin ? "Orders" : "Orders today"} />
+          <Stat value={isAdmin ? purchaseThisWeek : purchaseTotal} label="To purchase" />
+        </StatStrip>
 
         <SectionHeader>Shortcuts</SectionHeader>
         <div className="grid grid-cols-2 gap-3 px-5 pb-6">
