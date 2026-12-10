@@ -39,6 +39,17 @@ Rules:
   Vercel integration), so schema migrations in a PR run against an isolated
   DB branch, never against production data.
 
+## Design approval
+
+For any change to how a screen looks, is laid out, or what it shows:
+
+1. **Mock it up in an artifact first**, covering every role that sees it.
+2. **After each round of feedback, update the artifact** and show it again.
+   Feedback is not approval: "only for admin" or "remove that section"
+   means revise the mockup, not start building.
+3. **Wait for the user to explicitly approve the updated mockup.** Until
+   then, no app code and no PR.
+
 ## UI conventions
 
 This is a **phone app first** (375px design width, `--content-max` 520px).
