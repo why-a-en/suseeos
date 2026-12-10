@@ -7,7 +7,9 @@ import {
   productImages,
   productModifierOptions,
   productSourceLinks,
+  productTags,
   products,
+  tags,
 } from "@/db/schema";
 import { MAX_COMBINATIONS, cartesian, combinationKey, type CombinationOverride } from "@/lib/combinations";
 import { ServiceError, type ServiceContext } from "./types";
@@ -47,6 +49,10 @@ export interface SaveProductInput {
   sourceLinks: { url: string; note?: string | null }[];
   imageUrls: string[];
   removedImageIds?: string[];
+  /** Tag names. Existing Tags are matched case-insensitively; anything new
+   *  is added to the store's list. Omitted = leave the Product's Tags alone
+   *  (the order wizard's quick-create doesn't ask for them). */
+  tags?: string[];
 }
 
 export interface SavedModifierGroup {
@@ -149,6 +155,31 @@ async function resolveModifiers(ctx: ServiceContext, input: ModifierInput[]): Pr
   return groups;
 }
 
+const MAX_TAG_LENGTH = 40;
+
+/** Finds or creates each Tag by name, returning ids in input order with
+ *  case-insensitive duplicates dropped. */
+async function resolveTags(ctx: ServiceContext, names: string[]): Promise<string[]> {
+  const { tx, organizationId } = ctx;
+  const wanted = [...new Map(names.map((n) => n.trim()).filter(Boolean).map((n) => [norm(n), n])).values()];
+  if (wanted.length === 0) return [];
+  const tooLong = wanted.find((n) => n.length > MAX_TAG_LENGTH);
+  if (tooLong) throw new ServiceError(`"${tooLong}" is too long for a tag — keep it under ${MAX_TAG_LENGTH} characters.`);
+
+  // Insert any that are new; the lower(name) unique index makes a tag typed
+  // concurrently by someone else a no-op rather than an error.
+  await tx
+    .insert(tags)
+    .values(wanted.map((name) => ({ organizationId, name })))
+    .onConflictDoNothing();
+  const rows = await tx
+    .select({ id: tags.id, name: tags.name })
+    .from(tags)
+    .where(and(eq(tags.organizationId, organizationId), inArray(sql`lower(${tags.name})`, wanted.map(norm))));
+  const byName = new Map(rows.map((r) => [norm(r.name), r.id]));
+  return wanted.map((n) => byName.get(norm(n))).filter((id): id is string => Boolean(id));
+}
+
 /**
  * Creates or edits a Product with everything the product form holds: base
  * price, Modifiers and the Options it uses, Combination price exceptions,
@@ -181,6 +212,7 @@ export async function saveProduct(
   }
 
   const groups = await resolveModifiers(ctx, input.modifiers);
+  const tagIds = input.tags ? await resolveTags(ctx, input.tags) : null;
   const comboCount = groups.reduce((n, g) => n * g.options.length, groups.length ? 1 : 0);
   if (comboCount > MAX_COMBINATIONS) {
     throw new ServiceError(`That's ${comboCount} combinations — split it into separate products (up to ${MAX_COMBINATIONS}).`);
@@ -225,26 +257,34 @@ export async function saveProduct(
       .returning({ id: products.id });
     productId = created.id;
   }
+  // A const, so the narrowing survives into the callbacks below.
+  const savedId = productId;
 
   const optionIds = groups.flatMap((g) => g.options.map((o) => o.id));
   if (optionIds.length > 0) {
     await tx
       .insert(productModifierOptions)
-      .values(optionIds.map((modifierOptionId) => ({ organizationId, productId: productId!, modifierOptionId })));
+      .values(optionIds.map((modifierOptionId) => ({ organizationId, productId: savedId, modifierOptionId })));
   }
   if (exceptions.size > 0) {
     await tx.insert(productCombinations).values(
       [...exceptions].map(([optionKey, o]) => ({
         organizationId,
-        productId: productId!,
+        productId: savedId,
         optionKey,
         price: o.price,
         isSold: o.isSold,
       })),
     );
   }
+  if (tagIds) {
+    if (input.productId) await tx.delete(productTags).where(eq(productTags.productId, productId));
+    if (tagIds.length > 0) {
+      await tx.insert(productTags).values(tagIds.map((tagId) => ({ organizationId, productId: savedId, tagId })));
+    }
+  }
   if (links.length > 0) {
-    await tx.insert(productSourceLinks).values(links.map((l) => ({ organizationId, productId: productId!, ...l })));
+    await tx.insert(productSourceLinks).values(links.map((l) => ({ organizationId, productId: savedId, ...l })));
   }
 
   const removed = input.removedImageIds?.filter(Boolean) ?? [];
@@ -260,7 +300,7 @@ export async function saveProduct(
       .from(productImages)
       .where(eq(productImages.productId, productId));
     await tx.insert(productImages).values(
-      newImages.map((url, i) => ({ organizationId, productId: productId!, url, sortOrder: Number(maxSort) + 1 + i })),
+      newImages.map((url, i) => ({ organizationId, productId: savedId, url, sortOrder: Number(maxSort) + 1 + i })),
     );
   }
 
@@ -341,4 +381,36 @@ export async function loadModifierGroups(tx: Db, productIds: string[]): Promise<
     out.set(r.productId, groups);
   }
   return out;
+}
+
+/** Each Product's Tag names, alphabetical. Products with none are absent. */
+export async function loadProductTags(tx: Db, productIds: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (productIds.length === 0) return out;
+  const rows = await tx
+    .select({ productId: productTags.productId, name: tags.name })
+    .from(productTags)
+    .innerJoin(tags, eq(tags.id, productTags.tagId))
+    .where(inArray(productTags.productId, productIds))
+    .orderBy(asc(sql`lower(${tags.name})`));
+  for (const r of rows) {
+    const list = out.get(r.productId) ?? [];
+    list.push(r.name);
+    out.set(r.productId, list);
+  }
+  return out;
+}
+
+/** Every Tag in the store, most-used first — the form's suggestions. Tags no
+ *  Product carries any more are left out, so a typo removed from its last
+ *  Product stops being offered. */
+export async function loadStoreTags(tx: Db, organizationId: string): Promise<string[]> {
+  const rows = await tx
+    .select({ name: tags.name, count: sql<number>`count(*)::int` })
+    .from(tags)
+    .innerJoin(productTags, eq(productTags.tagId, tags.id))
+    .where(eq(tags.organizationId, organizationId))
+    .groupBy(tags.id, tags.name)
+    .orderBy(sql`count(*) desc`, asc(sql`lower(${tags.name})`));
+  return rows.map((r) => r.name);
 }

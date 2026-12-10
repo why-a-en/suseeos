@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { products, productImages } from "@/db/schema";
 import { formatPriceRange, priceRange } from "@/lib/combinations";
-import { loadCombinationOverrides, loadModifierGroups, loadSourceLinks } from "@/services/products";
+import { loadCombinationOverrides, loadModifierGroups, loadProductTags, loadSourceLinks } from "@/services/products";
 import { ToastFromQuery } from "@/components/toast-from-query";
 import { ProductsView, type ProductRowData } from "../products-view";
 
@@ -18,7 +18,7 @@ export default async function ProductsPage() {
       .orderBy(asc(products.name));
 
     const productIds = rows.map((r) => r.id);
-    const [images, groups, links, overrides] = await Promise.all([
+    const [images, groups, links, overrides, tags] = await Promise.all([
       productIds.length === 0
         ? []
         : tx
@@ -29,6 +29,7 @@ export default async function ProductsPage() {
       loadModifierGroups(tx, productIds),
       loadSourceLinks(tx, productIds),
       loadCombinationOverrides(tx, productIds),
+      loadProductTags(tx, productIds),
     ]);
 
     const imageByProduct = new Map<string, string>();
@@ -47,6 +48,7 @@ export default async function ProductsPage() {
         archived: r.status === "archived",
         image: imageByProduct.get(r.id),
         modifiers: productGroups.map((g) => g.name),
+        tags: tags.get(r.id) ?? [],
       };
     });
   });

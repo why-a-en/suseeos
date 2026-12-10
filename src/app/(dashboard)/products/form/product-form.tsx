@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { OptionChips } from "@/components/ui/option-chips";
+import { TagInput } from "@/components/ui/tag-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ImageUploadField } from "@/components/image-upload-field";
 import { Icon } from "@/components/icon";
@@ -38,6 +39,7 @@ const EMPTY: ProductFormInitial = {
   price: "",
   images: [],
   sourceLinks: [],
+  tags: [],
   modifiers: [],
   combinations: [],
 };
@@ -65,6 +67,7 @@ export function ProductForm({
   productId,
   initial = EMPTY,
   storeModifiers,
+  storeTags = [],
   title,
   backHref = "/products",
   banner,
@@ -73,6 +76,8 @@ export function ProductForm({
   productId?: string;
   initial?: ProductFormInitial;
   storeModifiers: StoreModifier[];
+  /** The store's Tags, most-used first — offered as one-tap suggestions. */
+  storeTags?: string[];
   title: string;
   /** Where Back goes: the list when creating, the product when editing. */
   backHref?: string;
@@ -89,6 +94,11 @@ export function ProductForm({
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
   const [price, setPrice] = useState(initial.price);
+  const [tags, setTags] = useState<string[]>(initial.tags);
+  const tagSuggestions = useMemo(() => {
+    const on = new Set(tags.map((t) => t.toLocaleLowerCase()));
+    return storeTags.filter((t) => !on.has(t.toLocaleLowerCase())).slice(0, 12);
+  }, [tags, storeTags]);
   const [modifiers, setModifiers] = useState<FormModifier[]>(() =>
     initial.modifiers.map((m) => ({ ...m, key: crypto.randomUUID() })),
   );
@@ -175,6 +185,7 @@ export function ProductForm({
               })
             : [],
           sourceLinks: allLinks.map((l) => ({ url: l.url, note: l.note || null })),
+          tags,
           imageUrls: formData.getAll("imageUrls").map(String),
           removedImageIds: formData.getAll("removedImageIds").map(String),
         });
@@ -214,6 +225,25 @@ export function ProductForm({
             <Field label="Name" required>
               <Input value={name} onChange={(e) => setName(e.target.value)} icon="package" autoComplete="off" placeholder="Denim jacket" />
             </Field>
+
+            <Field label="Tags" hint={tags.length || tagSuggestions.length ? undefined : "Group the catalog — e.g. Skincare, Korean. Enter adds one."}>
+              <TagInput value={tags} onChange={setTags} icon="tag" placeholder={tags.length ? "Add another" : "Add a tag"} />
+            </Field>
+            {tagSuggestions.length > 0 ? (
+              <div className="-mt-3 flex flex-wrap gap-1.5" aria-label="Suggested tags">
+                {tagSuggestions.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTags((prev) => [...prev, t])}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-dashed border-line-strong px-3 font-ui text-small text-text-muted transition-[background-color,scale] duration-fast ease-standard hover:bg-surface-hover active:scale-95 active:bg-surface-hover"
+                  >
+                    <Icon name="plus" size={13} />
+                    {t}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             <div className="grid gap-1.5">
               <span className="font-mono text-label tracking-label uppercase text-text-muted">Type</span>

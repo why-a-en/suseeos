@@ -12,6 +12,7 @@ import {
   timestamp,
   index,
   uniqueIndex,
+  primaryKey,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -509,6 +510,46 @@ export const productModifierOptions = pgTable(
   (table) => [
     uniqueIndex("product_modifier_options_unique").on(table.productId, table.modifierOptionId),
     index("product_modifier_options_product_idx").on(table.productId),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+// A Store-wide label for grouping the catalog ("Skincare", "Korean") — a
+// Product carries any number of them. Store-wide rather than free text per
+// product so "skincare" and "Skincare" are one Tag the list can filter by;
+// the unique index is on lower(name) for the same reason. See CONTEXT.md.
+export const tags = pgTable(
+  "tags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("tags_organization_name_unique").on(table.organizationId, sql`lower(${table.name})`),
+    tenantIsolationPolicy(),
+  ],
+).enableRLS();
+
+export const productTags = pgTable(
+  "product_tags",
+  {
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.productId, table.tagId] }),
+    index("product_tags_tag_idx").on(table.tagId),
     tenantIsolationPolicy(),
   ],
 ).enableRLS();

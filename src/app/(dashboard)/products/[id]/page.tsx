@@ -5,7 +5,7 @@ import { withCurrentOrganization } from "@/lib/tenancy";
 import { isUuid } from "@/lib/uuid";
 import { productImages, products } from "@/db/schema";
 import { cartesian, combinationKey, formatPriceRange, priceRange, resolveCombination } from "@/lib/combinations";
-import { loadCombinationOverrides, loadModifierGroups, loadSourceLinks } from "@/services/products";
+import { loadCombinationOverrides, loadModifierGroups, loadProductTags, loadSourceLinks } from "@/services/products";
 import { ProductDetailView, type PriceException } from "./product-detail-view";
 
 /** A product's own page is a read-only readout — what it looks like, what it
@@ -31,7 +31,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       .limit(1);
     if (!product) return null;
 
-    const [images, groups, links, overrides] = await Promise.all([
+    const [images, groups, links, overrides, tags] = await Promise.all([
       tx
         .select({ url: productImages.url })
         .from(productImages)
@@ -40,11 +40,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       loadModifierGroups(tx, [id]).then((m) => m.get(id) ?? []),
       loadSourceLinks(tx, [id]).then((m) => m.get(id) ?? []),
       loadCombinationOverrides(tx, [id]).then((m) => m.get(id)),
+      loadProductTags(tx, [id]).then((m) => m.get(id) ?? []),
     ]);
-    return { product, images: images.map((i) => i.url), groups, links, overrides };
+    return { product, images: images.map((i) => i.url), groups, links, overrides, tags };
   });
   if (!data) notFound();
-  const { product, images, groups, links, overrides } = data;
+  const { product, images, groups, links, overrides, tags } = data;
 
   // Only the Combinations that depart from the base price are worth listing
   // — the rest are summed up in the count.
@@ -69,6 +70,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         basePrice: product.price,
       }}
       images={images}
+      tags={tags}
       modifiers={groups.map((g) => ({ id: g.id, name: g.name, options: g.options.map((o) => o.value) }))}
       combinationCount={combos.length}
       exceptions={exceptions}

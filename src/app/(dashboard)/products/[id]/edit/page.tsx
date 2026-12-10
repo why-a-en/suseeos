@@ -5,6 +5,7 @@ import { isUuid } from "@/lib/uuid";
 import { Badge } from "@/components/ui/badge";
 import { ProductForm } from "../../form/product-form";
 import { loadProductForForm, loadStoreModifiers } from "../../form/load";
+import { loadStoreTags } from "@/services/products";
 import { ArchiveSection } from "./archive-section";
 
 /** Editing a product — the same ProductForm as /products/new, so the two
@@ -22,10 +23,11 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
   const data = await withCurrentOrganization(async ({ organizationId, tx }) => {
     const storeModifiers = await loadStoreModifiers(tx, organizationId);
     const product = await loadProductForForm(tx, organizationId, id, storeModifiers);
-    return product ? { storeModifiers, product } : null;
+    const storeTags = await loadStoreTags(tx, organizationId);
+    return product ? { storeModifiers, storeTags, product } : null;
   });
   if (!data) notFound();
-  const { storeModifiers, product } = data;
+  const { storeModifiers, storeTags, product } = data;
   const archived = product.status === "archived";
 
   return (
@@ -36,6 +38,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
       backHref={`/products/${id}`}
       initial={product.initial}
       storeModifiers={storeModifiers}
+      storeTags={storeTags}
       banner={
         archived ? (
           <div className="px-5 pt-4">

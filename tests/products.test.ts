@@ -11,10 +11,20 @@ import {
   organizations,
   productCombinations,
   productSourceLinks,
+  productTags,
   products,
+  tags,
   users,
 } from "@/db/schema";
-import { loadCombinationOverrides, loadModifierGroups, loadSourceLinks, saveProduct, type SaveProductInput } from "@/services/products";
+import {
+  loadCombinationOverrides,
+  loadModifierGroups,
+  loadProductTags,
+  loadSourceLinks,
+  loadStoreTags,
+  saveProduct,
+  type SaveProductInput,
+} from "@/services/products";
 import { saveOrder } from "@/services/orders";
 import { ServiceError, type ServiceContext } from "@/services/types";
 
@@ -73,6 +83,7 @@ afterAll(async () => {
       await tx.delete(products).where(eq(products.organizationId, org));
       await tx.delete(modifierOptions).where(eq(modifierOptions.organizationId, org));
       await tx.delete(modifiers).where(eq(modifiers.organizationId, org));
+      await tx.delete(tags).where(eq(tags.organizationId, org));
       await tx.delete(customers).where(eq(customers.organizationId, org));
     });
   }
@@ -239,7 +250,62 @@ describe("saveProduct — Source Links", () => {
   });
 });
 
+describe("saveProduct — Tags", () => {
+  it("reuses a store Tag whatever its case, and drops a repeat on one product", async () => {
+    const first = await asOrg(orgId, (ctx) => saveProduct(ctx, base({ name: `${TAG} serum`, tags: ["Skincare", "Korean"] })));
+    const second = await asOrg(orgId, (ctx) =>
+      saveProduct(ctx, base({ name: `${TAG} toner`, tags: [" skincare ", "SKINCARE", "Gift"] })),
+    );
+    const [byProduct, store] = await asOrg(orgId, ({ tx }) =>
+      Promise.all([loadProductTags(tx, [first.productId, second.productId]), loadStoreTags(tx, orgId)]),
+    );
+    expect(byProduct.get(first.productId)).toEqual(["Korean", "Skincare"]);
+    expect(byProduct.get(second.productId)).toEqual(["Gift", "Skincare"]);
+    // One "Skincare", on both products, so it leads the suggestions.
+    expect(store[0]).toBe("Skincare");
+    expect(store.filter((t) => t.toLowerCase() === "skincare")).toHaveLength(1);
+  });
+
+  it("replaces the Tags on edit, and leaves them alone when none are sent", async () => {
+    const saved = await asOrg(orgId, (ctx) => saveProduct(ctx, base({ name: `${TAG} mask`, tags: ["Skincare", "Gift"] })));
+    await asOrg(orgId, (ctx) => saveProduct(ctx, base({ productId: saved.productId, name: `${TAG} mask`, tags: ["Haircare"] })));
+    const afterEdit = await asOrg(orgId, ({ tx }) => loadProductTags(tx, [saved.productId]));
+    expect(afterEdit.get(saved.productId)).toEqual(["Haircare"]);
+
+    // The order wizard's quick path sends no `tags` at all.
+    await asOrg(orgId, (ctx) => saveProduct(ctx, base({ productId: saved.productId, name: `${TAG} mask 2` })));
+    const untouched = await asOrg(orgId, ({ tx }) => loadProductTags(tx, [saved.productId]));
+    expect(untouched.get(saved.productId)).toEqual(["Haircare"]);
+
+    await asOrg(orgId, (ctx) => saveProduct(ctx, base({ productId: saved.productId, name: `${TAG} mask`, tags: [] })));
+    const cleared = await asOrg(orgId, ({ tx }) => loadProductTags(tx, [saved.productId]));
+    expect(cleared.has(saved.productId)).toBe(false);
+  });
+
+  it("refuses an overlong tag", async () => {
+    await expect(
+      asOrg(orgId, (ctx) => saveProduct(ctx, base({ name: `${TAG} long`, tags: ["x".repeat(41)] }))),
+    ).rejects.toBeInstanceOf(ServiceError);
+  });
+});
+
 describe("tenant isolation", () => {
+  it("keeps each Store's Tags to itself, even with the same name", async () => {
+    const mine = await asOrg(orgId, (ctx) => saveProduct(ctx, base({ name: `${TAG} tagged`, tags: ["Shared name"] })));
+    const theirs = await asOrg(otherOrgId, (ctx) => saveProduct(ctx, base({ name: `${TAG} tagged`, tags: ["Shared name"] })));
+    const [seenTags, seenLinks, theirStore] = await asOrg(otherOrgId, ({ tx }) =>
+      Promise.all([
+        tx.select().from(tags).where(eq(tags.organizationId, orgId)),
+        tx.select().from(productTags).where(eq(productTags.productId, mine.productId)),
+        loadStoreTags(tx, otherOrgId),
+      ]),
+    );
+    expect(seenTags).toEqual([]);
+    expect(seenLinks).toEqual([]);
+    expect(theirStore).toEqual(["Shared name"]);
+    expect(theirs.productId).not.toBe(mine.productId);
+  });
+
   it("hides one Store's Combinations and Source Links from another", async () => {
     const saved = await asOrg(orgId, (ctx) =>
       saveProduct(
