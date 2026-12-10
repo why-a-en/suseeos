@@ -5,10 +5,6 @@ supersedes: ADR-0011's platform field; ADR-0009's "can't source cancels the shor
 
 # Buying one product at a time, and handing what can't be bought to Support
 
-> **Amended by [ADR-0014](./0014-suppliers-decide-unsourced.md).** Suppliers
-> can decide on Unsourced items too, and Home asks Suppliers and Admins
-> rather than Support.
-
 The Purchase Queue was a list of cards to tick into a basket. But a
 Supplier buys **one product at a time**: they open the seller's listing, or
 save the product photo and image-search for it in their shopping app. The
@@ -39,6 +35,9 @@ needed to buy that one product:
 **Add to purchase, next** puts it in the basket and moves to the next
 product. The basket and the Record purchase step (ADR-0011) are unchanged.
 
+> **Superseded by [ADR-0014](./0014-draft-purchase.md).** The buy sheet now
+> asks how many were bought.
+
 **Source Links are kept, as many as the product has; platform guessing is
 not.** A link is shown by its note, or else its host (`linkHost`). We no
 longer map hosts to a "Lazada"/"TikTok" brand.
@@ -68,8 +67,8 @@ the order, then two choices:
   place on the order and in history.
 
 Support and Admins decide; a Supplier can read the inbox but not decide.
-Home shows Support and Admins "N items need a decision", and the Unsourced
-shortcut shows a count for everyone.
+Home shows Support and Admins a **Need to follow up** list (the three
+oldest items) and a count on the Unsourced button. A Supplier sees neither.
 
 **Unsourced keeps the Order open.** It counts as an open status for the
 Order (Pending), for Parcels (the order is waiting on it) and for Insights'

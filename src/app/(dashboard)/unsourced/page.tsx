@@ -14,15 +14,15 @@ import { loadUnsourcedList, parseUnsourcedTab, type UnsourcedItem, type Unsource
 import { timeAgo } from "./time-ago";
 
 /**
- * The inbox for items a Supplier couldn't buy
+ * Support's inbox for items a Supplier couldn't buy
  * (docs/adr/0013-unsourced-and-buy-sheet.md). "Needs decision" is the to-do
  * list, oldest first: each row already says the Supplier's reason and note,
  * so most calls to the customer can start from here. "Closed" is what was
  * decided — sent back to buy, or cancelled — including can't-source cancels
  * from before Unsourced existed.
  *
- * Every role can read and decide
- * (docs/adr/0014-suppliers-decide-unsourced.md).
+ * Every role can read it: Support decides, a Supplier sees what happened to
+ * what they handed over, an Admin does either.
  */
 export default async function UnsourcedPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await requireUser();

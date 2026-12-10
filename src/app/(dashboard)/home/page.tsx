@@ -30,8 +30,7 @@ interface MenuItem {
 //
 // One order for every role: the life of an order first (ordered, bought,
 // couldn't be bought, packed), then the records people look up, then what's
-// rarely opened. Support's Unsourced is last because it isn't their job to
-// decide it.
+// rarely opened.
 //
 // Admin's set is the union of the other two: the role is a superset, so an
 // admin who also logs orders needs one account, not two.
@@ -82,10 +81,10 @@ interface HomeData {
   draftPreview: { id: string; customerName: string; itemCount: number }[];
   purchaseTotal: number;
   purchasePreview: { productId: string; productName: string; totalQuantity: number; orderCount: number }[];
-  /** Unsourced items nobody has decided on yet, oldest first
-   *  (docs/adr/0014-suppliers-decide-unsourced.md). */
-  decisionTotal: number;
-  decisions: { id: string; productName: string; quantity: number; customerName: string; reason: UnsourcedReason | null }[];
+  /** Support and Admin: Unsourced items to talk to the customer about,
+   *  oldest first (docs/adr/0013-unsourced-and-buy-sheet.md). */
+  followUpTotal: number;
+  followUps: { id: string; productName: string; quantity: number; customerName: string; reason: UnsourcedReason | null }[];
   /** Admin only, and only while the card is still wanted — null hides it. */
   setup: StoreSetup | null;
 }
@@ -99,9 +98,11 @@ export default async function HomePage() {
   // Purchase Queue.
   const seesDrafts = user.role === "support_agent";
   const seesPurchaseQueue = user.role === "supplier";
-  // Suppliers and Admins are asked to decide Unsourced items, and they're
-  // the ones whose dial is about buying.
-  const decidesUnsourced = user.role !== "support_agent";
+  // Support and Admins follow up on Unsourced items with the customer; a
+  // Supplier already handed them over, so their Home doesn't ask
+  // (docs/adr/0013-unsourced-and-buy-sheet.md).
+  const followsUp = user.role !== "supplier";
+  const seesBuying = user.role !== "support_agent";
 
   // "Today" (and the greeting below) is server-local time — there's no
   // per-org timezone on the schema yet (see db/schema.ts's orders table), so
@@ -120,11 +121,11 @@ export default async function HomePage() {
   // many rows render before "See all".
   const PREVIEW_CAP = 5;
   // Fewer here: this list sits above the menu, so it can't push it away.
-  const DECISION_CAP = 3;
+  const FOLLOW_UP_CAP = 3;
 
   const wantsSetup = isAdmin && !(await isSetupDismissed(user.organizationId));
 
-  const { buying, orderCount, progress, draftTotal, draftPreview, purchaseTotal, purchasePreview, decisionTotal, decisions, setup } =
+  const { buying, orderCount, progress, draftTotal, draftPreview, purchaseTotal, purchasePreview, followUpTotal, followUps, setup } =
     await withCurrentOrganization(async (ctx): Promise<HomeData> => {
       const { organizationId, tx } = ctx;
       const storeSetup = wantsSetup ? await getStoreSetup(ctx) : null;
@@ -136,12 +137,12 @@ export default async function HomePage() {
         draftPreview: [],
         purchaseTotal: 0,
         purchasePreview: [],
-        decisionTotal: 0,
-        decisions: [],
+        followUpTotal: 0,
+        followUps: [],
         setup: storeSetup && !(storeSetup.hasStaff && storeSetup.hasProducts) ? storeSetup : null,
       };
 
-      if (decidesUnsourced) {
+      if (seesBuying) {
         const [{ placed }] = await tx
           .select({ placed: sql<number>`count(*)::int` })
           .from(orders)
@@ -165,9 +166,11 @@ export default async function HomePage() {
         const all = new Set(weekItems.map((r) => r.productId));
         const waiting = new Set(weekItems.filter((r) => r.status === "to_buy").map((r) => r.productId));
         data.buying = { toPurchase: waiting.size, bought: all.size - waiting.size, total: all.size };
+      }
 
+      if (followsUp) {
         const unsourced = and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "unsourced"));
-        data.decisions = await tx
+        data.followUps = await tx
           .select({
             id: orderItems.id,
             productName: products.name,
@@ -181,9 +184,9 @@ export default async function HomePage() {
           .innerJoin(customers, eq(customers.id, orders.customerId))
           .where(unsourced)
           .orderBy(asc(orderItems.unsourcedAt), asc(orderItems.id))
-          .limit(DECISION_CAP);
+          .limit(FOLLOW_UP_CAP);
         const [{ open }] = await tx.select({ open: sql<number>`count(*)::int` }).from(orderItems).where(unsourced);
-        data.decisionTotal = open;
+        data.followUpTotal = open;
       }
 
       // Pending Order Items grouped by product — the Supplier's to-do list.
@@ -253,9 +256,11 @@ export default async function HomePage() {
 
   const subline = progress
     ? agentEncouragement(progress)
-    : decisionTotal > 0
-      ? `${decisionTotal} ${decisionTotal === 1 ? "item needs" : "items need"} a decision.`
-      : null;
+    : followUpTotal > 0
+      ? `${followUpTotal} ${followUpTotal === 1 ? "item" : "items"} to follow up.`
+      : seesPurchaseQueue && buying && buying.toPurchase > 0
+        ? `${buying.toPurchase} ${buying.toPurchase === 1 ? "product" : "products"} to buy.`
+        : null;
 
   return (
     <Screen>
@@ -313,20 +318,20 @@ export default async function HomePage() {
 
         {/* Same module as the Platform Home's "Needs attention": someone is
             waiting on these, so they go above the menu. */}
-        {decisionTotal > 0 ? (
+        {followUpTotal > 0 ? (
           <>
-            <SectionHeader className="mt-3" right={decisionTotal}>
-              Needs a decision
+            <SectionHeader className="mt-3" right={followUpTotal}>
+              Need to follow up
             </SectionHeader>
             <div className="mx-5 mb-3 overflow-hidden rounded-md border border-line-hairline bg-surface-card">
-              {decisions.map((d, i) => (
+              {followUps.map((d, i) => (
                 <Link
                   key={d.id}
                   href={`/unsourced/${d.id}`}
                   className={cn(
                     "ds-nav-link flex items-center gap-3 px-4 py-3 text-text-strong",
                     "transition-colors duration-fast ease-standard hover:bg-surface-hover active:bg-surface-hover",
-                    (i < decisions.length - 1 || decisionTotal > decisions.length) && "border-b border-line-hairline",
+                    (i < followUps.length - 1 || followUpTotal > followUps.length) && "border-b border-line-hairline",
                   )}
                 >
                   <div className="min-w-0 flex-1">
@@ -341,19 +346,19 @@ export default async function HomePage() {
                   <Badge status="Unsourced" />
                 </Link>
               ))}
-              {decisionTotal > decisions.length ? (
+              {followUpTotal > followUps.length ? (
                 <Link
                   href="/unsourced"
                   className="ds-nav-link block px-4 py-2.5 text-center font-ui text-small-strong text-accent-text transition-colors duration-fast ease-standard active:bg-surface-hover"
                 >
-                  See all {decisionTotal} items
+                  See all {followUpTotal} items
                 </Link>
               ) : null}
             </div>
           </>
         ) : null}
 
-        <SectionHeader className={decisionTotal > 0 ? undefined : "mt-3"}>Menu</SectionHeader>
+        <SectionHeader className={followUpTotal > 0 ? undefined : "mt-3"}>Menu</SectionHeader>
         <div className="grid grid-cols-2 gap-3 px-5 pb-6">
           {menu.map((s) => (
             <Link
@@ -363,9 +368,9 @@ export default async function HomePage() {
             >
               <span className="relative flex size-10 items-center justify-center rounded-full bg-surface-raised">
                 <Icon name={s.icon} size={20} />
-                {s.href === "/unsourced" && decisionTotal > 0 ? (
+                {s.href === "/unsourced" && followUpTotal > 0 ? (
                   <span className="absolute -top-1 -right-2 min-w-5 rounded-full bg-accent px-1.5 text-center font-ui text-[11px] leading-5 font-bold text-accent-ink [font-variant-numeric:tabular-nums]">
-                    {decisionTotal}
+                    {followUpTotal}
                   </span>
                 ) : null}
               </span>

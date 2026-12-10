@@ -135,10 +135,10 @@ than forcing it through irrelevant stages first. Drawn in the
 
 **To buy**: Logged, not yet purchased. Was "Pending" — renamed so it can't
 be mistaken for the Order's Pending (ADR-0010).
-**Unsourced**: The Supplier couldn't buy it, and gave a reason. The
-Supplier or an Admin decides (Support can too): back To buy (Try again,
-with a note marked *retry*) or Cancelled, once the customer knows. Still
-open: the Order stays Pending (ADR-0013, ADR-0014).
+**Unsourced**: The Supplier couldn't buy it and handed it to Support, with
+a reason. Support talks to the customer, then sends it back To buy (Try
+again, with a note marked *retry*) or Cancels it. Still open: the Order
+stays Pending (ADR-0013).
 **Purchased**: Supplier bought it on Lazada/TikTok Shop.
 **Received**: Physically arrived with the Support Agent — the signal that
 unlocks packing. Purchased alone isn't enough. Deliberately no separate
@@ -153,13 +153,16 @@ capability, so it's not worth the extra manual step.
 The Supplier's dedicated view: To buy Order Items grouped by Product,
 across every Order and Customer, so the Supplier can batch-purchase
 everyone's request for the same Product in one pass. Each Product opens in
-a **buy sheet** (photos, every Source Link, Save photo, Copy name), and is
-added to one Purchase ("Add to purchase, next"); recording it asks how many of
-each were actually bought. A line bought in part is split, and its
-**Shortfall** (the unbought rest) either stays in the queue marked
-"short" or goes to Support as Unsourced (ADR-0009, ADR-0013).
-**Can't source**: the Supplier handing a Product to Support as Unsourced,
-with a reason. It no longer cancels anything by itself.
+a **buy sheet** (photos, every Source Link, Save photo, Copy name), where
+the Supplier marks how many of each Combination they bought. A line bought
+in part is split when the Purchase is recorded, and its **Shortfall** (the
+unbought rest) stays in the queue marked "short" (ADR-0009, ADR-0013).
+**Draft purchase**: what one Supplier has marked bought but not recorded
+yet, kept on their device. Recording it creates one Purchase (ADR-0014). On
+screen it has no name, only "bought".
+_Avoid_: Cart, basket.
+**Can't source**: the Supplier handing the Order Items they pick to
+Support as Unsourced, with a reason. It no longer cancels anything by itself.
 _Avoid_: Pending orders, buyer view.
 
 ### Purchase
