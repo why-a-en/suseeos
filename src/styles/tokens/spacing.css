@@ -15,6 +15,9 @@
   --gutter: var(--space-5);
   --content-max: 520px;
 
+  /* A sheet shown as a right-hand panel on a wide screen (SideSheet). */
+  --side-panel-w: 340px;
+
   /* Every tappable target clears 44px. */
   --tap-min: 44px;
   --control-h-sm: 34px;

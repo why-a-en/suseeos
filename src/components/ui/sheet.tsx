@@ -45,8 +45,14 @@ function SheetContent({
    *  is the honest default — pass a string to point at real describing text
    *  instead of inventing a hidden paragraph nobody maintains. */
   describedBy,
+  panel = false,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & { describedBy?: string }) {
+}: React.ComponentProps<typeof SheetPrimitive.Content> & {
+  describedBy?: string;
+  /** On a wide screen, a full-height panel at the right edge instead of a
+   *  bottom sheet. Use SideSheet, which also makes it non-modal there. */
+  panel?: boolean;
+}) {
   return (
     <SheetPrimitive.Portal data-slot="sheet-portal">
       <SheetOverlay />
@@ -61,6 +67,12 @@ function SheetContent({
           "fixed inset-x-0 bottom-0 z-60 mx-auto flex max-h-[88%] w-full max-w-(--content-max) flex-col",
           "rounded-t-lg border-t border-line-hairline bg-surface-card shadow-sheet outline-none",
           "data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
+          panel && [
+            "md:inset-y-0 md:right-0 md:left-auto md:mx-0 md:max-h-none md:w-(--side-panel-w) md:max-w-none",
+            "md:rounded-none md:border-t-0 md:border-l md:pt-3 md:shadow-none",
+            "md:data-[state=open]:animate-panel-in md:data-[state=closed]:animate-panel-out",
+            "md:[&_[data-slot=sheet-handle]]:hidden md:[&_[data-slot=sheet-body]]:content-start",
+          ],
           className,
         )}
         {...props}
@@ -96,7 +108,7 @@ function SheetHeader({
   return (
     <div data-slot="sheet-header" className={cn("shrink-0", className)}>
       {dismissible ? (
-        <div className="flex justify-center pt-2" aria-hidden="true">
+        <div data-slot="sheet-handle" className="flex justify-center pt-2" aria-hidden="true">
           <span className="h-1 w-9 rounded-full bg-line-strong" />
         </div>
       ) : null}

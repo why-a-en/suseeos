@@ -1,5 +1,6 @@
 import {
   ScreenLoading,
+  WebLoading,
   LoadingHeadline,
   LoadingStatTiles,
   LoadingSectionHeader,
@@ -11,11 +12,14 @@ import {
 // Home the instant it appears.
 export default function Loading() {
   return (
-    <ScreenLoading title="Platform" brand>
+    <>
+    <WebLoading />
+    <ScreenLoading className="md:hidden" title="Platform" brand>
       <LoadingHeadline />
       <LoadingStatTiles count={2} />
       <LoadingSectionHeader />
       <LoadingCards count={2} />
     </ScreenLoading>
+    </>
   );
 }

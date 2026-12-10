@@ -1,4 +1,5 @@
-import { and, count, desc, eq, gt, gte, min, ne } from "drizzle-orm";
+import { cache } from "react";
+import { and, count, desc, eq, gte, ne } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import {
   accounts,
@@ -51,9 +52,17 @@ export type StoreSummary = {
   pendingInvitations: number;
   /** When the soonest of those lapses; null with none pending. */
   nextInviteExpiresAt: Date | null;
+  /** The Store's longest-standing active Admin — who to contact about it.
+   *  Null until someone has accepted. */
+  admin: { name: string; email: string } | null;
+  /** The newest pending Admin invitation, expired ones included (they can
+   *  be resent). Null when none was sent or it was cancelled. */
+  adminInvite: { id: string; email: string; expiresAt: Date } | null;
 };
 
-export async function listStores(): Promise<StoreSummary[]> {
+/** Cached per request: the platform layout (the sidebar's attention count)
+ *  and the page inside it both need it. */
+export const listStores = cache(async (): Promise<StoreSummary[]> => {
   const rows = await db
     .select({
       id: organizations.id,
@@ -68,29 +77,45 @@ export async function listStores(): Promise<StoreSummary[]> {
     .groupBy(organizations.id)
     .orderBy(desc(organizations.createdAt));
 
-  // A second grouped query rather than another join: joining invitations
-  // onto the members join above would multiply the member count by the
-  // invite count.
-  const inviteRows = await db
-    .select({
-      organizationId: invitations.organizationId,
-      n: count(),
-      nextExpiresAt: min(invitations.expiresAt),
-    })
-    .from(invitations)
-    .where(and(eq(invitations.status, "pending"), gt(invitations.expiresAt, new Date())))
-    .groupBy(invitations.organizationId);
-  const invitesByStore = new Map(inviteRows.map((r) => [r.organizationId, r]));
+  // Separate queries rather than more joins: joining either onto the members
+  // join above would multiply the member count.
+  const [inviteRows, adminRows] = await Promise.all([
+    db
+      .select({
+        id: invitations.id,
+        organizationId: invitations.organizationId,
+        email: invitations.email,
+        role: invitations.role,
+        expiresAt: invitations.expiresAt,
+      })
+      .from(invitations)
+      .where(eq(invitations.status, "pending"))
+      .orderBy(desc(invitations.createdAt)),
+    db
+      .select({ organizationId: members.organizationId, name: users.name, email: users.email })
+      .from(members)
+      .innerJoin(users, eq(users.id, members.userId))
+      .where(and(eq(members.role, "admin"), eq(members.status, "active")))
+      .orderBy(members.createdAt),
+  ]);
 
+  const now = new Date();
   return rows.map((r) => {
-    const invites = invitesByStore.get(r.id);
+    const invites = inviteRows.filter((i) => i.organizationId === r.id);
+    const live = invites.map((i) => i.expiresAt).filter((expiresAt) => expiresAt > now);
+    const admin = adminRows.find((a) => a.organizationId === r.id);
+    const adminInvite = invites.find((i) => (i.role ?? "admin") === "admin");
     return {
       ...r,
-      pendingInvitations: invites?.n ?? 0,
-      nextInviteExpiresAt: invites?.nextExpiresAt ? new Date(invites.nextExpiresAt) : null,
+      pendingInvitations: live.length,
+      nextInviteExpiresAt: live.length ? new Date(Math.min(...live.map((d) => d.getTime()))) : null,
+      admin: admin ? { name: admin.name, email: admin.email } : null,
+      adminInvite: adminInvite
+        ? { id: adminInvite.id, email: adminInvite.email, expiresAt: adminInvite.expiresAt }
+        : null,
     };
   });
-}
+});
 
 export type StoreDetail = {
   id: string;
@@ -247,6 +272,7 @@ export type PlatformUserRow = {
   /** True for a platform operator — they have no memberships and never touch the tenant app. */
   isOperator: boolean;
   memberships: {
+    storeId: string;
     storeName: string;
     storeSlug: string;
     storeStatus: "active" | "suspended";
@@ -270,6 +296,7 @@ export async function listUsers(): Promise<PlatformUserRow[]> {
       // Aliased — members.role below is the tenant AppRole, a completely
       // different axis from this one (docs/adr/0007-platform-admin-role.md).
       platformRole: users.role,
+      storeId: organizations.id,
       storeName: organizations.name,
       storeSlug: organizations.slug,
       storeStatus: organizations.status,
@@ -295,8 +322,9 @@ export async function listUsers(): Promise<PlatformUserRow[]> {
       };
       byUser.set(r.id, u);
     }
-    if (r.storeName && r.storeSlug && r.storeStatus && r.role && r.memberStatus) {
+    if (r.storeId && r.storeName && r.storeSlug && r.storeStatus && r.role && r.memberStatus) {
       u.memberships.push({
+        storeId: r.storeId,
         storeName: r.storeName,
         storeSlug: r.storeSlug,
         storeStatus: r.storeStatus,

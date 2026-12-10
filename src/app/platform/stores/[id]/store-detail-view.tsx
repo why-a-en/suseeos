@@ -9,13 +9,8 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { Row } from "@/components/ui/row";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetBody,
-  SheetFooter,
-} from "@/components/ui/sheet";
+import { SheetHeader, SheetBody, SheetFooter } from "@/components/ui/sheet";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -42,6 +37,18 @@ import {
   inviteExpiry,
   plural,
 } from "../../_components/store-bits";
+import {
+  Identity,
+  ROW_HIT,
+  ROW_LINK,
+  Td,
+  Th,
+  WEB_DIALOG,
+  WebHeader,
+  WebPage,
+  WebSection,
+  WebTable,
+} from "../../_components/web";
 import {
   cancelStoreInvitationAction,
   checkStoreAdminEmailAction,
@@ -100,8 +107,210 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
     });
   }
 
+  // Shared by both layouts: stacked on a phone, one strip on a wide screen.
+  const dangerZone = (
+    <div className="overflow-hidden rounded-md border border-line-strong lg:grid lg:grid-cols-2">
+      {/* Suspension is the only lever over a client account (ADR-0002
+          §8) — a suspended Store resolves to no session for every one
+          of its members on their next request. So it asks first;
+          restoring doesn't need to. */}
+      <div className="flex items-center gap-3 border-b border-line-hairline px-4 py-3.5 lg:border-b-0">
+        <div className="min-w-0 flex-1">
+          <div className="font-ui text-body-strong text-text-strong">
+            {suspended ? "Restore Store" : "Suspend Store"}
+          </div>
+          <p className="font-ui text-small text-text-faint">
+            {suspended
+              ? "Members can sign in again straight away."
+              : `${plural(store.members.length, "member")} ${store.members.length === 1 ? "is" : "are"} signed out until you restore it.`}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant={suspended ? "primary" : "secondary"}
+          disabled={pending}
+          onClick={() => (suspended ? setStatus("active") : setConfirmSuspend(true))}
+        >
+          {suspended ? "Restore" : "Suspend"}
+        </Button>
+      </div>
+
+      {/* The one exception to "suspension is the only lever" — safe only
+          while nothing of record exists yet to lose. When it isn't, say
+          why in prose rather than on a disabled button. */}
+      <div className="flex items-center gap-3 px-4 py-3.5">
+        <div className="min-w-0 flex-1">
+          <div className={cn("font-ui text-body-strong", store.canDelete ? "text-text-strong" : "text-text-muted")}>
+            Delete Store
+          </div>
+          <p className="font-ui text-small text-text-faint">
+            {store.canDelete
+              ? "Removes the Store, its members and invitations. Can't be undone."
+              : (store.deleteBlockedReason ?? "Not available — this Store has data on record. Suspend it instead.")}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="danger"
+          disabled={pending || !store.canDelete}
+          onClick={() => setConfirmDelete(true)}
+        >
+          Delete
+        </Button>
+      </div>
+    </div>
+  );
+
+  // One panel at a time: on a wide screen the list behind stays clickable.
+  function openPanel(next: { member?: Member; invite?: PendingInvitation; inviteAdmin?: boolean }) {
+    setSelectedMember(next.member ?? null);
+    setSelectedInvite(next.invite ?? null);
+    setInvitingAdmin(next.inviteAdmin ?? false);
+  }
+
+  function resend(invite: PendingInvitation) {
+    startTransition(async () => {
+      const result = await resendStoreInvitationAction(store.id, invite.id);
+      if (result.error) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`Invitation resent to ${invite.email}.`);
+      // The resend replaced the row this panel was showing.
+      setSelectedInvite(null);
+    });
+  }
+
   return (
-    <Screen>
+    <>
+    <WebPage panelOpen={selectedMember !== null || selectedInvite !== null || invitingAdmin}>
+      <WebHeader
+        title={store.name}
+        sub={`${store.slug}, created ${formatDate(store.createdAt)}`}
+        badge={suspended ? <SuspendedBadge /> : <Badge>Active</Badge>}
+        back={{ href: "/platform/stores", label: "Back to Stores" }}
+        action={
+          <Button variant="secondary" icon="plus" onClick={() => openPanel({ inviteAdmin: true })}>
+            Invite Admin
+          </Button>
+        }
+      />
+
+      <WebSection
+        title="People"
+        right={[
+          plural(store.members.length, "member"),
+          store.pendingInvitations.length > 0 && `${store.pendingInvitations.length} invited`,
+        ]
+          .filter(Boolean)
+          .join(", ")}
+      >
+        {store.members.length + store.pendingInvitations.length === 0 ? (
+          <p className="rounded-md border border-line-hairline bg-surface-card px-4 py-4 font-ui text-small text-text-faint">
+            Nobody yet. Invite an Admin to get this Store started.
+          </p>
+        ) : (
+          <WebTable>
+            <thead>
+              <tr>
+                <Th className="w-[46%]">Person</Th>
+                <Th className="w-[16%]">Role</Th>
+                <Th className="w-[22%]">Status</Th>
+                <Th className="w-[16%]">
+                  <span className="sr-only">Actions</span>
+                </Th>
+              </tr>
+            </thead>
+            <tbody>
+              {store.members.map((member) => (
+                <tr key={member.userId} className={cn(selectedMember?.userId === member.userId && "bg-surface-hover")}>
+                  <Td>
+                    <Identity
+                      mark={
+                        <span
+                          aria-hidden="true"
+                          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-raised font-ui text-small-strong text-text-body"
+                        >
+                          {initials(member.name)}
+                        </span>
+                      }
+                      name={member.name}
+                      sub={member.email}
+                    />
+                  </Td>
+                  <Td>
+                    <Badge tone="quiet">{ROLE_LABELS[member.role]}</Badge>
+                  </Td>
+                  <Td>
+                    {member.status === "suspended" ? <SuspendedBadge /> : `Joined ${formatShortDate(member.joinedAt)}`}
+                  </Td>
+                  <Td className="text-right">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={`Manage ${member.name}`}
+                      onClick={() => openPanel({ member })}
+                    >
+                      Manage
+                    </Button>
+                  </Td>
+                </tr>
+              ))}
+              {store.pendingInvitations.map((invite) => (
+                <tr
+                  key={invite.id}
+                  className={cn(ROW_LINK, selectedInvite?.id === invite.id && "bg-surface-hover")}
+                >
+                  <Td>
+                    <Identity
+                      mark={
+                        <span
+                          aria-hidden="true"
+                          className="size-9 shrink-0 rounded-full border border-dashed border-line-strong"
+                        />
+                      }
+                      name={
+                        <button
+                          type="button"
+                          onClick={() => openPanel({ invite })}
+                          className={cn(ROW_HIT, "cursor-pointer [overflow-wrap:anywhere]")}
+                        >
+                          {invite.email}
+                        </button>
+                      }
+                      sub="Hasn't accepted yet"
+                    />
+                  </Td>
+                  <Td>
+                    <Badge tone="quiet">{ROLE_LABELS[invite.role]}</Badge>
+                  </Td>
+                  <Td>
+                    {invite.expired
+                      ? `Invite lapsed ${formatShortDate(invite.expiresAt)}`
+                      : `Invite ${inviteExpiry(invite.expiresAt)}`}
+                  </Td>
+                  <Td className="text-right">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="relative z-[1]"
+                      aria-label={`Resend the invitation to ${invite.email}`}
+                      disabled={pending}
+                      onClick={() => resend(invite)}
+                    >
+                      Resend
+                    </Button>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </WebTable>
+        )}
+      </WebSection>
+
+      <WebSection title="Danger zone">{dangerZone}</WebSection>
+    </WebPage>
+    <Screen className="md:hidden">
       <TopBar backHref="/platform/stores" title={store.name} eyebrow="Store" />
       <ScrollBody>
         {/* Identity first — what this Store is and how big — with the
@@ -133,7 +342,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         ) : (
           <div className="border-t border-line-hairline">
             {store.members.map((member) => (
-              <Row key={member.userId} onClick={() => setSelectedMember(member)}>
+              <Row key={member.userId} onClick={() => openPanel({ member })}>
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-raised font-ui text-small-strong text-text-body">
                   {initials(member.name)}
                 </span>
@@ -154,7 +363,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         )}
 
         <div className="px-5 pt-3">
-          <Button full variant="secondary" icon="plus" onClick={() => setInvitingAdmin(true)}>
+          <Button full variant="secondary" icon="plus" onClick={() => openPanel({ inviteAdmin: true })}>
             Invite Admin
           </Button>
         </div>
@@ -168,7 +377,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
             </SectionHeader>
             <div className="border-t border-line-hairline">
               {store.pendingInvitations.map((invite) => (
-                <Row key={invite.id} onClick={() => setSelectedInvite(invite)}>
+                <Row key={invite.id} onClick={() => openPanel({ invite })}>
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed border-line-strong text-text-faint">
                     <Icon name="at-sign" size={16} />
                   </span>
@@ -191,57 +400,9 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         )}
 
         <SectionHeader className="mt-5">Danger zone</SectionHeader>
-        <div className="mx-5 mb-8 overflow-hidden rounded-md border border-line-strong">
-          {/* Suspension is the only lever over a client account (ADR-0002
-              §8) — a suspended Store resolves to no session for every one
-              of its members on their next request. So it asks first;
-              restoring doesn't need to. */}
-          <div className="flex items-center gap-3 border-b border-line-hairline px-4 py-3.5">
-            <div className="min-w-0 flex-1">
-              <div className="font-ui text-body-strong text-text-strong">
-                {suspended ? "Restore Store" : "Suspend Store"}
-              </div>
-              <p className="font-ui text-small text-text-faint">
-                {suspended
-                  ? "Members can sign in again straight away."
-                  : `${plural(store.members.length, "member")} ${store.members.length === 1 ? "is" : "are"} signed out until you restore it.`}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant={suspended ? "primary" : "secondary"}
-              disabled={pending}
-              onClick={() => (suspended ? setStatus("active") : setConfirmSuspend(true))}
-            >
-              {suspended ? "Restore" : "Suspend"}
-            </Button>
-          </div>
-
-          {/* The one exception to "suspension is the only lever" — safe only
-              while nothing of record exists yet to lose. When it isn't, say
-              why in prose rather than on a disabled button. */}
-          <div className="flex items-center gap-3 px-4 py-3.5">
-            <div className="min-w-0 flex-1">
-              <div className={cn("font-ui text-body-strong", store.canDelete ? "text-text-strong" : "text-text-muted")}>
-                Delete Store
-              </div>
-              <p className="font-ui text-small text-text-faint">
-                {store.canDelete
-                  ? "Removes the Store, its members and invitations. Can't be undone."
-                  : (store.deleteBlockedReason ?? "Not available — this Store has data on record. Suspend it instead.")}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={pending || !store.canDelete}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete
-            </Button>
-          </div>
-        </div>
+        <div className="mx-5 mb-8">{dangerZone}</div>
       </ScrollBody>
+    </Screen>
 
       <InviteSheet
         storeId={store.id}
@@ -254,18 +415,16 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
         member={selectedMember}
         onClose={() => setSelectedMember(null)}
       />
-      <Sheet open={invitingAdmin} onOpenChange={setInvitingAdmin}>
+      <SideSheet open={invitingAdmin} onOpenChange={setInvitingAdmin}>
         {/* Fresh form (and fresh useActionState) on every open, so the last
             send's confirmation never greets the next one. */}
-        <SheetContent>
           {invitingAdmin && (
             <InviteAdminForm storeId={store.id} storeName={store.name} onDone={() => setInvitingAdmin(false)} />
           )}
-        </SheetContent>
-      </Sheet>
+      </SideSheet>
 
       <AlertDialog open={confirmSuspend} onOpenChange={setConfirmSuspend}>
-        <AlertDialogContent>
+        <AlertDialogContent className={WEB_DIALOG}>
           <AlertDialogHeader>
             <AlertDialogTitle>Suspend {store.name}?</AlertDialogTitle>
           </AlertDialogHeader>
@@ -285,7 +444,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
       </AlertDialog>
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
+        <AlertDialogContent className={WEB_DIALOG}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {store.name}?</AlertDialogTitle>
           </AlertDialogHeader>
@@ -302,7 +461,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Screen>
+    </>
   );
 }
 
@@ -353,8 +512,7 @@ function InviteSheet({
   }
 
   return (
-    <Sheet open={invite !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent>
+    <SideSheet open={invite !== null} onOpenChange={(open) => !open && onClose()}>
         {invite && (
           <>
             <SheetHeader title={invite.email} eyebrow={`Invited as ${ROLE_LABELS[invite.role]}`} />
@@ -384,8 +542,7 @@ function InviteSheet({
             </SheetBody>
           </>
         )}
-      </SheetContent>
-    </Sheet>
+    </SideSheet>
   );
 }
 
@@ -426,8 +583,7 @@ function MemberSheet({
 
   return (
     <>
-      <Sheet open={member !== null} onOpenChange={(open) => !open && onClose()}>
-        <SheetContent>
+      <SideSheet open={member !== null} onOpenChange={(open) => !open && onClose()}>
           {member && (
             <>
               <SheetHeader title={member.name} eyebrow={ROLE_LABELS[member.role]} />
@@ -462,11 +618,10 @@ function MemberSheet({
               </SheetBody>
             </>
           )}
-        </SheetContent>
-      </Sheet>
+      </SideSheet>
 
       <AlertDialog open={confirm === "revoke"} onOpenChange={(open) => !open && setConfirm(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className={WEB_DIALOG}>
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke {member?.name}&rsquo;s access?</AlertDialogTitle>
           </AlertDialogHeader>
@@ -497,7 +652,7 @@ function MemberSheet({
       </AlertDialog>
 
       <AlertDialog open={confirm === "delete"} onOpenChange={(open) => !open && setConfirm(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className={WEB_DIALOG}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {member?.name}?</AlertDialogTitle>
           </AlertDialogHeader>
@@ -572,7 +727,7 @@ function InviteAdminForm({
   return (
     <>
       <SheetHeader title="Invite Admin" eyebrow={storeName} />
-      <form action={formAction}>
+      <form action={formAction} className="md:flex md:min-h-0 md:flex-1 md:flex-col">
         <SheetBody className="grid gap-4">
           <Field
             label="Email"

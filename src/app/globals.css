@@ -207,6 +207,8 @@
      in motion.css. */
   --animate-sheet-in: ds-sheet-in var(--dur-sheet) var(--ease-standard);
   --animate-sheet-out: ds-sheet-out var(--dur-fast) var(--ease-exit);
+  --animate-panel-in: ds-panel-in var(--dur-base) var(--ease-standard);
+  --animate-panel-out: ds-panel-out var(--dur-fast) var(--ease-exit);
   --animate-scrim-in: ds-scrim-in var(--dur-base) var(--ease-standard);
   --animate-scrim-out: ds-scrim-out var(--dur-fast) var(--ease-exit);
 

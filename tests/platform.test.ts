@@ -9,6 +9,7 @@ import {
   deleteStore,
   getStoreDetail,
   inviteStoreAdmin,
+  listStores,
   makeStoreAdmin,
   resendPlatformInvitation,
   resetOperatorPassword,
@@ -56,6 +57,47 @@ async function freshStore(label: string) {
   storeIds.push(created.storeId);
   return created;
 }
+
+describe("listStores", () => {
+  it("names the invited Admin until someone has joined", async () => {
+    const created = await freshStore("list-invited");
+    const store = (await listStores()).find((s) => s.id === created.storeId);
+    expect(store).toMatchObject({
+      memberCount: 0,
+      pendingInvitations: 1,
+      admin: null,
+      adminInvite: { id: created.invitationId, email: created.adminEmail },
+    });
+    expect(store!.nextInviteExpiresAt).toBeInstanceOf(Date);
+  });
+
+  it("still offers an expired invitation to resend, without counting it", async () => {
+    const created = await freshStore("list-expired");
+    await db
+      .update(invitations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(invitations.id, created.invitationId));
+    const store = (await listStores()).find((s) => s.id === created.storeId);
+    expect(store).toMatchObject({
+      pendingInvitations: 0,
+      nextInviteExpiresAt: null,
+      adminInvite: { id: created.invitationId },
+    });
+  });
+
+  it("names the Admin once they've joined", async () => {
+    const created = await freshStore("list-joined");
+    const email = `${TAG}-list-joined@platform.test`;
+    const [user] = await db.insert(users).values({ name: "Joined Admin", email }).returning({ id: users.id });
+    try {
+      await db.insert(members).values({ organizationId: created.storeId, userId: user.id, role: "admin" });
+      const store = (await listStores()).find((s) => s.id === created.storeId);
+      expect(store).toMatchObject({ memberCount: 1, admin: { name: "Joined Admin", email } });
+    } finally {
+      await db.delete(users).where(eq(users.id, user.id));
+    }
+  });
+});
 
 describe("getStoreDetail", () => {
   it("lists the invitation createStore just issued as pending", async () => {
