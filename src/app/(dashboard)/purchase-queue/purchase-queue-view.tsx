@@ -18,9 +18,8 @@ import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
 import { byCombination, unitsBought, type DraftPurchase } from "@/lib/draft-purchase";
 import { useDraftPurchase } from "@/lib/use-draft-purchase";
 import { cn } from "@/lib/utils";
-import type { UnsourcedReason } from "@/lib/unsourced";
 import { markUnsourcedAction, undoUnsourcedAction } from "./actions";
-import { BuySheet } from "./buy-sheet";
+import { BuySheet, type HandOver } from "./buy-sheet";
 import type { PurchaseGroup, PurchaseLine } from "./query";
 
 /**
@@ -125,15 +124,16 @@ export function PurchaseQueueView({
     close();
   }
 
-  async function sendToSupport(group: PurchaseGroup, reason: UnsourcedReason, note: string): Promise<boolean> {
-    const ids = group.breakdown.map((l) => l.orderItemId);
-    const res = await markUnsourcedAction(ids, reason, note);
+  async function sendToSupport(group: PurchaseGroup, handOver: HandOver): Promise<boolean> {
+    const res = await markUnsourcedAction(handOver.lines, handOver.reason, handOver.note);
     if ("error" in res) {
       setError(res.error);
       return false;
     }
+    if (handOver.draft) setDraft(handOver.draft);
+    const ids = res.orderItemIds;
     const text = `${res.units} × ${group.productName} sent to Support`;
-    if (nextAfter(group.productId)) {
+    if (!handOver.all || nextAfter(group.productId)) {
       setHandover({ ids, text, undoing: false });
     } else {
       // The sheet closes, so the toast is reachable; give it time for Undo.
@@ -143,7 +143,8 @@ export function PurchaseQueueView({
         action: { label: "Undo", onClick: () => void undo(ids) },
       });
     }
-    goNext(group.productId);
+    // Some of this Product is still to be dealt with: stay on it.
+    if (handOver.all) goNext(group.productId);
     return true;
   }
 
@@ -225,7 +226,7 @@ export function PurchaseQueueView({
             goNext(current.productId);
           }}
           onClose={close}
-          onSendToSupport={(reason, note) => sendToSupport(current, reason, note)}
+          onSendToSupport={(handOver) => sendToSupport(current, handOver)}
           notice={
             handover
               ? { text: handover.text, undoing: handover.undoing, onUndo: () => void undo(handover.ids), onDismiss: () => setHandover(null) }

@@ -161,8 +161,8 @@ unbought rest) stays in the queue marked "short" (ADR-0009, ADR-0013).
 yet, kept on their device. Recording it creates one Purchase (ADR-0014). On
 screen it has no name, only "bought".
 _Avoid_: Cart, basket.
-**Can't source**: the Supplier handing a Product to Support as Unsourced,
-with a reason. It no longer cancels anything by itself.
+**Can't source**: the Supplier handing the Order Items they pick to
+Support as Unsourced, with a reason. It no longer cancels anything by itself.
 _Avoid_: Pending orders, buyer view.
 
 ### Purchase

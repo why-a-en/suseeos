@@ -11,7 +11,7 @@ import {
   type PurchaseResult,
   type Shortfall,
 } from "@/services/purchasing";
-import { markUnsourced, undoUnsourced, type UnsourcedReason } from "@/services/sourcing";
+import { markUnsourced, undoUnsourced, type UnsourcedLine, type UnsourcedReason } from "@/services/sourcing";
 
 function revalidateSourcing() {
   revalidatePath("/purchase-queue");
@@ -22,22 +22,22 @@ function revalidateSourcing() {
 }
 
 /**
- * The buy sheet's "Can't source": hands a Product's lines to Support as
+ * The buy sheet's "Can't source": hands the chosen lines to Support as
  * Unsourced, with the Supplier's reason and note
  * (docs/adr/0013-unsourced-and-buy-sheet.md). Nothing is cancelled —
  * Support decides that with the customer.
  */
 export async function markUnsourcedAction(
-  orderItemIds: string[],
+  lines: UnsourcedLine[],
   reason: UnsourcedReason,
   note: string,
-): Promise<{ units: number } | { error: string }> {
+): Promise<{ units: number; orderItemIds: string[] } | { error: string }> {
   const user = await requireUser();
   if (user.role === "support_agent") return { error: "Only a Supplier or an Admin can hand items over." };
   try {
-    const units = await withCurrentOrganization((ctx) => markUnsourced(ctx, { orderItemIds, reason, note }));
+    const handed = await withCurrentOrganization((ctx) => markUnsourced(ctx, { lines, reason, note }));
     revalidateSourcing();
-    return { units };
+    return handed;
   } catch (error) {
     if (error instanceof ServiceError) return { error: error.message };
     throw error;

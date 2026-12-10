@@ -87,9 +87,10 @@ describe("markUnsourced", () => {
   it("hands To buy lines to Support with the reason, note and who", async () => {
     const a = await placeLine(2);
     const b = await placeLine(3);
-    const units = await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [a, b], reason: "sold_out", note: "  only Black left " }));
+    const { units, orderItemIds } = await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: a }, { orderItemId: b }], reason: "sold_out", note: "  only Black left " }));
 
     expect(units).toBe(5);
+    expect(orderItemIds.sort()).toEqual([a, b].sort());
     const r = await row(a);
     expect(r.status).toBe("unsourced");
     expect(r.unsourcedReason).toBe("sold_out");
@@ -101,15 +102,15 @@ describe("markUnsourced", () => {
 
   it("only takes the reasons a Supplier can pick", async () => {
     const id = await placeLine(1);
-    await expect(asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "short" }))).rejects.toThrow("Pick a reason.");
+    await expect(asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "short" }))).rejects.toThrow("Pick a reason.");
     expect((await row(id)).status).toBe("to_buy");
   });
 
   it("writes nothing if any line has already moved on", async () => {
     const fresh = await placeLine(1);
     const gone = await placeLine(1);
-    await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [gone], reason: "not_found" }));
-    await expect(asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [fresh, gone], reason: "not_found" }))).rejects.toThrow(
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: gone }], reason: "not_found" }));
+    await expect(asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: fresh }, { orderItemId: gone }], reason: "not_found" }))).rejects.toThrow(
       ServiceError,
     );
     expect((await row(fresh)).status).toBe("to_buy");
@@ -117,8 +118,39 @@ describe("markUnsourced", () => {
 
   it("can't touch another Store's lines", async () => {
     const id = await placeLine(1);
-    await expect(asOrg(otherOrgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "other" }))).rejects.toThrow(ServiceError);
+    await expect(asOrg(otherOrgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "other" }))).rejects.toThrow(ServiceError);
     expect((await row(id)).status).toBe("to_buy");
+  });
+
+  it("leaves the lines that weren't picked in the queue", async () => {
+    const picked = await placeLine(1);
+    const left = await placeLine(1);
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: picked }], reason: "sold_out" }));
+    expect((await row(picked)).status).toBe("unsourced");
+    expect((await row(left)).status).toBe("to_buy");
+  });
+
+  it("splits a part-bought line: the bought units stay, the rest goes", async () => {
+    const id = await placeLine(5);
+    const handed = await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id, keep: 3 }], reason: "sold_out" }));
+
+    expect(handed.units).toBe(2);
+    expect(handed.orderItemIds).toHaveLength(1);
+    const kept = await row(id);
+    expect(kept).toMatchObject({ status: "to_buy", quantity: 3, unsourcedReason: null });
+    const rest = await row(handed.orderItemIds[0]);
+    expect(rest).toMatchObject({ status: "unsourced", quantity: 2, unsourcedReason: "sold_out", splitFromId: id, orderId: kept.orderId });
+
+    await asOrg(orgId, (ctx) => undoUnsourced(ctx, { orderItemIds: handed.orderItemIds }));
+    expect((await row(rest.id)).status).toBe("to_buy");
+  });
+
+  it("won't keep as much as the line asks for, or nonsense", async () => {
+    const id = await placeLine(2);
+    for (const keep of [2, 3, -1, 0.5]) {
+      await expect(asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id, keep }], reason: "other" }))).rejects.toThrow(ServiceError);
+    }
+    expect(await row(id)).toMatchObject({ status: "to_buy", quantity: 2 });
   });
 
   it("keeps the Order open and waiting while Support decides", async () => {
@@ -135,7 +167,7 @@ describe("markUnsourced", () => {
 describe("Support's decision", () => {
   it("Try again sends it back to the queue with a note, keeping why it was handed over", async () => {
     const id = await placeLine(1);
-    await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "sold_out", note: "no Cream" }));
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "sold_out", note: "no Cream" }));
     await asOrg(orgId, (ctx) => retryUnsourced(ctx, { orderItemId: id, note: "Customer is OK with Black" }), supportId);
 
     const r = await row(id);
@@ -148,7 +180,7 @@ describe("Support's decision", () => {
 
   it("Cancel item is final, with the can't-source reason", async () => {
     const id = await placeLine(1);
-    await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "too_expensive" }));
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "too_expensive" }));
     await asOrg(orgId, (ctx) => cancelUnsourced(ctx, { orderItemId: id }), supportId);
 
     const r = await row(id);
@@ -160,7 +192,7 @@ describe("Support's decision", () => {
   it("can only decide once, and only on an Unsourced item", async () => {
     const id = await placeLine(1);
     await expect(asOrg(orgId, (ctx) => cancelUnsourced(ctx, { orderItemId: id }), supportId)).rejects.toThrow(ServiceError);
-    await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "other" }));
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "other" }));
     await asOrg(orgId, (ctx) => retryUnsourced(ctx, { orderItemId: id }), supportId);
     await expect(asOrg(orgId, (ctx) => cancelUnsourced(ctx, { orderItemId: id }), supportId)).rejects.toThrow(ServiceError);
     expect((await row(id)).status).toBe("to_buy");
@@ -168,7 +200,7 @@ describe("Support's decision", () => {
 
   it("can't decide on another Store's item", async () => {
     const id = await placeLine(1);
-    await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "other" }));
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "other" }));
     await expect(asOrg(otherOrgId, (ctx) => cancelUnsourced(ctx, { orderItemId: id }), supportId)).rejects.toThrow(ServiceError);
     expect((await row(id)).status).toBe("unsourced");
   });
@@ -177,7 +209,7 @@ describe("Support's decision", () => {
 describe("undoUnsourced", () => {
   it("puts a mis-tapped hand-over back, but only for whoever made it", async () => {
     const id = await placeLine(2);
-    await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "sold_out", note: "oops" }));
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "sold_out", note: "oops" }));
 
     await expect(asOrg(orgId, (ctx) => undoUnsourced(ctx, { orderItemIds: [id] }), supportId)).rejects.toThrow(ServiceError);
     expect((await row(id)).status).toBe("unsourced");
@@ -191,7 +223,7 @@ describe("undoUnsourced", () => {
 
   it("is too late once the window has passed", async () => {
     const id = await placeLine(1);
-    await asOrg(orgId, (ctx) => markUnsourced(ctx, { orderItemIds: [id], reason: "sold_out" }));
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "sold_out" }));
     await asOrg(orgId, ({ tx }) => tx.update(orderItems).set({ unsourcedAt: new Date(Date.now() - 10 * 60 * 1000) }).where(eq(orderItems.id, id)));
     await expect(asOrg(orgId, (ctx) => undoUnsourced(ctx, { orderItemIds: [id] }))).rejects.toThrow("Too late to undo");
   });

@@ -23,8 +23,10 @@ was bought, then takes the total, invoice photos, order number and day, and
 saves one Purchase (ADR-0011, unchanged).
 
 **Coming up short needs no decision.** The oldest orders are filled first
-and the rest stays To buy. Giving up on it is a separate act: Can't source,
-on the product, once the purchase is recorded.
+and the rest stays To buy. Giving up on it is a separate act: **Can't
+source**, where the Supplier ticks which customers' lines go to Support. It
+offers only what isn't marked bought, and splits a part-bought line, so it
+works before or after the purchase is recorded.
 
 **The draft is kept on the device** (`localStorage`, one per person per
 Store), as Order Item id → units. It is read against the live queue every

@@ -8,9 +8,10 @@ import { IconButton } from "@/components/ui/icon-button";
 import { QtyDial } from "@/components/ui/qty-dial";
 import { ImageViewer } from "@/components/ui/image-viewer";
 import { PhotoGallery } from "@/components/ui/photo-gallery";
+import { CheckboxField } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Icon, type IconName } from "@/components/icon";
-import { byCombination, setBought, unitsBought, type DraftPurchase, type CombinationDemand } from "@/lib/draft-purchase";
+import { boughtOf, byCombination, setBought, unitsBought, type DraftPurchase, type CombinationDemand } from "@/lib/draft-purchase";
 import { savePhoto } from "@/lib/save-photo";
 import { shortUrl } from "@/lib/source-links";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,21 @@ import { PICKABLE_REASONS, UNSOURCED_REASON_LABEL, type UnsourcedReason } from "
 import type { PurchaseGroup } from "./query";
 
 type Step = "product" | "links" | "reason";
+
+/** What "Can't source" hands to Support. */
+export interface HandOver {
+  /** The chosen lines, with how many of each were bought and so stay. */
+  lines: { orderItemId: string; keep: number }[];
+  reason: UnsourcedReason;
+  note: string;
+  /** The bought counts on screen, to keep; null when none were set. */
+  draft: DraftPurchase | null;
+  /** True when nothing of this Product is left to deal with. */
+  all: boolean;
+}
+
+/** One customer's line, and how many of it haven't been bought. */
+type UnboughtLine = PurchaseGroup["breakdown"][number] & { left: number };
 
 const PRESS = "transition-[scale,background-color] duration-fast ease-standard";
 
@@ -27,7 +43,7 @@ const PRESS = "transition-[scale,background-color] duration-fast ease-standard";
  * (save one for a shopping app's image search), every Source Link, its
  * name to copy, and a counter per Combination for how many were bought.
  * "Mark bought" keeps those counts (docs/adr/0014-draft-purchase.md) and
- * closes; "Can't source" hands the Product to Support.
+ * closes; "Can't source" hands the lines they pick to Support.
  *
  * The sheet's step is local: switching product always starts back on the
  * product step (the parent keys this on the product id).
@@ -60,9 +76,9 @@ export function BuySheet({
   onDraftChange: (draft: DraftPurchase) => void;
   onNext: () => void;
   onClose: () => void;
-  /** Resolves true when handed over (the parent then moves on), false when it
-   *  failed and the sheet should stay put. */
-  onSendToSupport: (reason: UnsourcedReason, note: string) => Promise<boolean>;
+  /** Resolves true when handed over (the parent moves on if that was all of
+   *  it), false when it failed. */
+  onSendToSupport: (handOver: HandOver) => Promise<boolean>;
   /** What was just handed to Support, with its Undo. It lives inside the
    *  sheet rather than in a toast: the sheet is modal, so a toast behind it
    *  can't be tapped — and a tap aimed at its Undo lands on the button
@@ -74,7 +90,6 @@ export function BuySheet({
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
 
-  const units = group.totalQuantity;
   const boughtBefore = unitsBought(draft, group.breakdown);
   // What's been dialled, by Combination. Untouched ones show what's in the
   // draft, or else everything: getting it all is the usual outcome.
@@ -85,18 +100,38 @@ export function BuySheet({
   }));
   const bought = combinations.reduce((n, c) => n + c.bought, 0);
 
-  function saveDraft() {
-    onDraftChange(combinations.reduce((next, c) => setBought(next, c.lines, c.bought), draft));
-  }
+  const nextDraft = combinations.reduce((next, c) => setBought(next, c.lines, c.bought), draft);
+
+  // What Can't source offers: whatever isn't bought. The counters only count
+  // once set; untouched, they're a suggestion and nothing is bought yet.
+  const counted = boughtBefore > 0 || Object.keys(dialled).length > 0;
+  const unbought: UnboughtLine[] = byCombination(group.breakdown)
+    .flatMap((c) => c.lines)
+    .map((l) => ({ ...l, left: l.qty - (counted ? boughtOf(nextDraft, l) : 0) }))
+    .filter((l) => l.left > 0);
+  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
+  const chosen = unbought.filter((l) => !leftOut.has(l.orderItemId));
+  const units = chosen.reduce((n, l) => n + l.left, 0);
 
   const title = step === "links" ? "Where to buy" : step === "reason" ? "Can't source it?" : group.productName;
   const eyebrow = step === "product" ? `${position} of ${count} · ${group.orderCount} ${group.orderCount === 1 ? "order" : "orders"}` : group.productName;
 
   async function send() {
     setSending(true);
-    const ok = await onSendToSupport(reason, note);
+    const all = chosen.length === unbought.length;
+    const ok = await onSendToSupport({
+      lines: chosen.map((l) => ({ orderItemId: l.orderItemId, keep: l.qty - l.left })),
+      reason,
+      note,
+      draft: counted ? nextDraft : null,
+      all,
+    });
     setSending(false);
-    if (!ok) return;
+    if (!ok || all) return;
+    setStep("product");
+    setDialled({});
+    setLeftOut(new Set());
+    setNote("");
   }
 
   return (
@@ -130,15 +165,15 @@ export function BuySheet({
           ) : step === "links" ? (
             <LinksStep group={group} openedLinks={openedLinks} onLinkOpened={onLinkOpened} />
           ) : (
-            <ReasonStep units={units} customers={group.orderCount} reason={reason} onReason={setReason} note={note} onNote={setNote} disabled={sending} />
+            <ReasonStep lines={unbought} leftOut={leftOut} onLeftOut={setLeftOut} reason={reason} onReason={setReason} note={note} onNote={setNote} disabled={sending} />
           )}
         </SheetBody>
 
         <SheetFooter className="grid gap-2">
           {step === "reason" ? (
             <>
-              <Button full icon="send" onClick={send} disabled={sending}>
-                {sending ? "Sending…" : `Send ${units} to Support`}
+              <Button full icon="send" onClick={send} disabled={sending || units === 0}>
+                {sending ? "Sending…" : units === 0 ? "Pick at least one" : `Send ${units} to Support`}
               </Button>
               <Button full variant="secondary" onClick={() => setStep("product")} disabled={sending}>
                 Back
@@ -146,24 +181,22 @@ export function BuySheet({
             </>
           ) : (
             <>
-              <Button full icon="check" onClick={saveDraft} disabled={bought === 0}>
+              <Button full icon="check" onClick={() => onDraftChange(nextDraft)} disabled={bought === 0}>
                 {boughtBefore > 0 ? `Update to ${bought} bought` : `Mark ${bought} bought`}
               </Button>
               <div className="grid grid-cols-2 gap-2">
-                <Button full variant="secondary" onClick={hasNext ? onNext : onClose}>
-                  {hasNext ? "Skip" : "Close"}
-                </Button>
-                {/* Handing over takes the whole Product, so not while some of
-                    it is bought: record that first, then hand over the rest. */}
                 {boughtBefore > 0 ? (
                   <Button full variant="secondary" icon="minus" onClick={() => onDraftChange(setBought(draft, group.breakdown, 0))}>
                     Remove
                   </Button>
                 ) : (
-                  <Button full variant="danger" onClick={() => setStep("reason")}>
-                    Can&apos;t source
+                  <Button full variant="secondary" onClick={hasNext ? onNext : onClose}>
+                    {hasNext ? "Skip" : "Close"}
                   </Button>
                 )}
+                <Button full variant="danger" disabled={unbought.length === 0} onClick={() => setStep("reason")}>
+                  Can&apos;t source
+                </Button>
               </div>
             </>
           )}
@@ -393,27 +426,70 @@ const REASON_ICON: Record<(typeof PICKABLE_REASONS)[number], IconName> = {
 };
 
 function ReasonStep({
-  units,
-  customers,
+  lines,
+  leftOut,
+  onLeftOut,
   reason,
   onReason,
   note,
   onNote,
   disabled,
 }: {
-  units: number;
-  customers: number;
+  /** Everything not bought; each can be ticked on or off. */
+  lines: UnboughtLine[];
+  leftOut: ReadonlySet<string>;
+  onLeftOut: (ids: ReadonlySet<string>) => void;
   reason: UnsourcedReason;
   onReason: (r: UnsourcedReason) => void;
   note: string;
   onNote: (n: string) => void;
   disabled: boolean;
 }) {
+  const none = lines.every((l) => leftOut.has(l.orderItemId));
+
+  function toggle(id: string) {
+    const next = new Set(leftOut);
+    if (!next.delete(id)) next.add(id);
+    onLeftOut(next);
+  }
+
   return (
     <div className="grid gap-3">
+      {lines.length > 1 ? (
+        <section>
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="font-mono text-label tracking-label uppercase text-text-faint">Which ones?</h3>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => onLeftOut(none ? new Set() : new Set(lines.map((l) => l.orderItemId)))}
+            >
+              {none ? "Pick all" : "Pick none"}
+            </Button>
+          </div>
+          <ul className="list-none rounded-sm border border-line-hairline bg-surface-card px-3">
+            {lines.map((l, i) => (
+              <li key={l.orderItemId} className={cn(i > 0 && "border-t border-line-hairline")}>
+                <CheckboxField
+                  className="flex min-h-12 w-full gap-3"
+                  checked={!leftOut.has(l.orderItemId)}
+                  disabled={disabled}
+                  onCheckedChange={() => toggle(l.orderItemId)}
+                >
+                  <span className="min-w-0 flex-1 truncate">{l.customer}</span>
+                  {l.selection ? <span className="font-mono text-code text-text-muted">{l.selection}</span> : null}
+                  <span className="min-w-[26px] text-right font-ui text-small-strong text-text-strong [font-variant-numeric:tabular-nums]">
+                    ×{l.left}
+                  </span>
+                </CheckboxField>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <p className="font-ui text-small text-text-muted">
-        {units === 1 ? "It goes" : customers === 1 ? `All ${units} go` : `All ${units} units for ${customers} orders go`} to Support. Nothing is
-        cancelled: Support talks to the customer, then sends it back to buy or cancels it.
+        Nothing is cancelled: Support talks to the customer, then sends it back to buy or cancels it.
       </p>
       <div role="radiogroup" aria-label="Why can't you source it?" className="grid gap-1.5">
         {PICKABLE_REASONS.map((r) => {

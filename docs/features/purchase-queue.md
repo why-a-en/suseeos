@@ -64,11 +64,13 @@ Everything to buy that one product:
 
 Its buttons: **Mark N bought** (closes the sheet), **Skip** (the next
 product not marked yet) / **Close**, and **Can't source**. A product
-already marked gets **Update to N bought** and **Remove** instead. Can't
-source asks why (Sold out everywhere, Can't find it anywhere, Price went up
+already marked gets **Update to N bought** and **Remove** instead of Skip.
+Can't source asks **which ones** (every customer's unbought units, ticked to
+start with) and why (Sold out everywhere, Can't find it anywhere, Price went up
 too much, Something else) plus an optional note, then **Send N to
-Support**. The next product opens with the hand-over and an **Undo** at the
-top.
+Support**. Anything left unticked stays on the list and the sheet stays on
+this product; otherwise the next one opens. Either way the hand-over and an
+**Undo** show at the top.
 
 **Record purchase** (`/purchase-queue/record`). What was bought, by product; tap one to
 change it, or remove it. Then the checkout: total paid, invoice photos, the
@@ -96,7 +98,7 @@ a link to the new Purchase.
 | Record purchase, all of a line bought | Supplier, Admin | Every line marked bought moves to Purchased and shows up in Parcels. One Purchase is created for the checkout, with its invoice photos, and the lines are linked to it. | `purchases`, `purchase_photos`, `order_items` | `recordPurchase` |
 | Record purchase, some of a line bought | Supplier, Admin | The line splits in two. The original keeps the bought quantity and moves to Purchased. A new line with the rest keeps the same Order, Product, Combination, price and place in the queue. | `order_items` (one updated, one added), `order_item_modifiers` | `recordPurchase` |
 | …the part not bought | Supplier, Admin | Stays To buy, back on the list, labelled short. | `order_items` | `recordPurchase` |
-| Can't source (buy sheet) | Supplier, Admin | Every To buy line of the product moves to Unsourced with the reason, note, who and when. All or nothing. | `order_items` | `markUnsourced` |
+| Can't source (buy sheet) | Supplier, Admin | Every ticked line moves to Unsourced with the reason, note, who and when. A part-bought line splits: the bought units stay. All or nothing. | `order_items` | `markUnsourced` |
 | Undo a hand-over | Whoever handed it over, within 2 minutes | Back to To buy; the reason and note are cleared. | `order_items` | `undoUnsourced` |
 | Try again | Support, Admin | Unsourced → To buy, with an optional note shown on the line as *retry*. The original reason is kept. | `order_items` | `retryUnsourced` |
 | Cancel item | Support, Admin | Unsourced → Cancelled, with the can't-source reason. Final. | `order_items` | `cancelUnsourced` |
@@ -152,8 +154,6 @@ belongs to the Purchases feature.
   item cost. Profit can only be worked out per period, not per Order.
 - **Lines bought before purchase records existed** (ADR-0011) are
   Purchased with no Purchase linked to them.
-- **Can't source covers the whole product.** To hand over only what
-  couldn't be bought, record the purchase first, then hand over what's left.
 - **The draft is per device.** Started on one phone, it isn't on another.
 
 ## Not part of this feature
