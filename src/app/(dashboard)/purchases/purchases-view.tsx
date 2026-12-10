@@ -5,7 +5,7 @@ import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SearchField } from "@/components/ui/search-field";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
-import { StatTile } from "@/components/ui/stat-tile";
+import { Stat, StatStrip } from "@/components/ui/stat-strip";
 import { SectionHeader } from "@/components/ui/section-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Row } from "@/components/ui/row";
@@ -53,10 +53,10 @@ export function PurchasesView({ purchases, window: dateWindow }: { purchases: Pu
     <Screen>
       <TopBar backHref="/home" title="Purchases" eyebrow={missingInvoice ? `${missingInvoice} without invoice` : "checkouts"} />
       <ScrollBody>
-        <div className="grid grid-cols-2 gap-2 px-5 pt-2 pb-3">
-          <StatTile value={compact.format(spent)} label="spent · THB" />
-          <StatTile value={filtered.length} label={filtered.length === 1 ? "purchase" : "purchases"} />
-        </div>
+        <StatStrip className="mt-4 mb-1">
+          <Stat value={compact.format(spent)} label="spent · THB" />
+          <Stat value={filtered.length} label={filtered.length === 1 ? "purchase" : "purchases"} />
+        </StatStrip>
         <Toolbar>
           <SearchField
             value={q}

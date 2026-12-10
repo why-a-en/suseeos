@@ -83,12 +83,14 @@ Replace the chat-group-as-database with a phone-first tool where:
 |---|---|---|---|
 | **Admin** | The Store's own administrator, usually the owner, who also works day to day | Insights | Everything the other two roles can, plus: invite and manage staff, read Insights. A **superset**, so one person never needs two accounts. |
 | **Support Agent** | Staff handling customer chats, the catalog and packing | Orders | Create and edit Products, Customers and Orders; work Parcels (Received → Packed → Sent); cancel items. |
-| **Supplier** | Staff who buys from the marketplaces | Purchase Queue ("To Purchase") | Record purchases from the Purchase Queue; see and correct past Purchases; view products and order history. |
+| **Supplier** | Staff who buys from the marketplaces | Purchase Queue ("To Purchase") | Record purchases from the Purchase Queue; see and correct past Purchases; view products and customers. |
 | **Platform Admin** | Us, operating the service | `/platform` | Create Stores, invite their first Admin, manage invitations and members across Stores. Granted only by a script with direct database access. |
 
 Each role's bottom bar has its own work tab, **Home** and **Settings**.
-Home holds shortcuts to the screens that aren't tabs (Customers, Products,
-Parcels, Purchases, Unsourced…).
+Home's menu is the way to the screens that aren't tabs (Customers,
+Products, Parcels, Purchases, Unsourced…), under a dial of that role's own
+numbers: the week's buying for Admins and Suppliers, their own orders
+against their best day for Support Agents.
 
 Hiding a button is not access control. Admin-only and Supplier-only
 actions check the role on the server, not just in the navigation.

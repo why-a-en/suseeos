@@ -86,7 +86,7 @@ note; **Closed** lists what was decided. The item page
 and when, the customer with a tap-to-call phone, the order, and the rest of
 the order. Support and Admins get **Try again** (an optional note for the
 Supplier) and **Cancel item · customer told** (confirmed first). Home shows
-Support and Admins "N items need a decision".
+Support and Admins a **Need to follow up** list of the three oldest items.
 
 After saving, the Supplier goes back to the queue, and a message offers
 a link to the new Purchase.

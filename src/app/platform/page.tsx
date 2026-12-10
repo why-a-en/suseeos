@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { requirePlatformUser } from "@/lib/auth";
-import { listStores, platformMetrics, type StoreSummary } from "@/services/platform";
+import { listStores, type StoreSummary } from "@/services/platform";
 import { Screen, ScrollBody } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
-import { StatTile } from "@/components/ui/stat-tile";
-import { Badge } from "@/components/ui/badge";
 import { Row } from "@/components/ui/row";
 import { Icon, type IconName } from "@/components/icon";
 import { cn } from "@/lib/utils";
@@ -20,9 +18,9 @@ import {
 import { needsAttention, type Attention } from "./_components/attention";
 import { HomeWeb } from "./home-web";
 
-// The operator home. Built like the tenant Home on purpose — greeting, stat
-// tiles, a shortcut grid, then modules — so the two surfaces feel like one
-// product. Its one job beyond the numbers is "Needs attention": the Stores an
+// The operator home. Built like the tenant Home on purpose — greeting, modules,
+// a button grid — so the two surfaces feel like one
+// product. Its one job is "Needs attention": the Stores an
 // operator would otherwise only find by scrolling the list. Theme and
 // sign-out are in the TopBar's avatar menu.
 
@@ -55,7 +53,7 @@ const NEWEST_CAP = 3;
 
 export default async function PlatformHome() {
   const user = await requirePlatformUser();
-  const [m, stores] = await Promise.all([platformMetrics(), listStores()]);
+  const stores = await listStores();
 
   // Server-local time, same caveat as the tenant Home's greeting.
   const now = new Date();
@@ -84,25 +82,9 @@ export default async function PlatformHome() {
           </p>
         </div>
 
-        <div className="flex gap-3 px-5 pt-4">
-          <StatTile
-            value={m.stores.total}
-            label={m.newLast7Days.stores > 0 ? `Stores · +${m.newLast7Days.stores} this wk` : "Stores"}
-          />
-          <StatTile
-            value={m.users}
-            label={m.newLast7Days.users > 0 ? `Users · +${m.newLast7Days.users} this wk` : "Users"}
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5 px-5 pt-2.5">
-          <Badge size="md">{plural(m.members.byRole.admin, "Admin")}</Badge>
-          <Badge size="md">{m.members.byRole.support_agent} Support</Badge>
-          <Badge size="md">{plural(m.members.byRole.supplier, "Supplier")}</Badge>
-        </div>
-
         {attention.length > 0 && (
           <>
-            <SectionHeader right={`${attention.length}`}>Needs attention</SectionHeader>
+            <SectionHeader className="mt-2" right={`${attention.length}`}>Needs attention</SectionHeader>
             <div className="mx-5 overflow-hidden rounded-md border border-line-hairline bg-surface-card">
               {attention.map(({ store, detail, badge }, i) => (
                 <Link
@@ -129,7 +111,7 @@ export default async function PlatformHome() {
           </>
         )}
 
-        <SectionHeader>Manage</SectionHeader>
+        <SectionHeader className="mt-2">Manage</SectionHeader>
         <div className="grid grid-cols-3 gap-3 px-5">
           {SHORTCUTS.map((s) => (
             <Link

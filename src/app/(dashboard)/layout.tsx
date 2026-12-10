@@ -11,15 +11,13 @@ import { Toaster } from "@/components/ui/sonner";
 // to their job, and both roles now share the exact same shape — one
 // highest-value direct tab, Settings, Home in the middle. Small phones (the
 // real target per docs/TECH_STACK.md §6) can't comfortably fit 5 tap
-// targets in one bar, so everything else (for supplier: History, Products,
-// Customers — for support_agent: Parcels, Products, Customers) moved to
-// shortcuts on Home instead.
+// targets in one bar, so everything else lives in Home's menu instead.
 // Keyed on AppRole, not string: a role without an entry here would have
 // been an undefined lookup and a runtime crash on the destructure below.
 const NAV_BY_ROLE: Record<AppRole, { left: TabItem; right: TabItem }> = {
   // Admin leads with Insights — how the Store is doing is the one view only
-  // they have. The Order log is a Home shortcut for them, like every other
-  // record list (see home/page.tsx's SHORTCUTS_BY_ROLE).
+  // they have. The Order log is in Home's menu for them, like every other
+  // record list (see home/page.tsx's MENU_BY_ROLE).
   admin: {
     left: { href: "/insights", label: "Insights", icon: "chart-column" },
     right: { href: "/settings", label: "Settings", icon: "settings" },
