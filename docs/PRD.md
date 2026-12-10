@@ -248,10 +248,10 @@ and a launch splash, so it opens like an installed app rather than a page.
 1. Open the Purchase Queue: every product with something to buy, grouped,
    with the total needed.
 2. Tap a Source Link to go straight to the listing.
-3. Buy, enter how many you got, and add them to the cart.
-4. When done buying, open the cart and enter the total paid, day and
+3. Buy, then mark how many you bought.
+4. When done buying, open Record purchase and enter the total paid, day and
    invoice photos.
-5. Record the purchase. Bought lines move to Parcels; anything short stays
+5. Save. Bought lines move to Parcels; anything short stays
    on the queue.
 
 ### 7.3 A Support Agent packs and sends

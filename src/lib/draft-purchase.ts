@@ -1,11 +1,11 @@
 import { allocateOldestFirst } from "./allocate";
 
-// The Supplier's cart (docs/adr/0014-purchase-cart.md): how many of each
+// The Supplier's draft purchase (docs/adr/0014-draft-purchase.md): how many of each
 // Order Item they've bought but not yet recorded as a Purchase. Pure logic
-// here; where it's kept is use-purchase-cart.ts.
+// here; where it's kept is use-draft-purchase.ts.
 
 /** Order Item id → how many of it were bought. */
-export type Cart = Record<string, number>;
+export type DraftPurchase = Record<string, number>;
 
 interface Line {
   orderItemId: string;
@@ -21,10 +21,10 @@ export interface CombinationDemand<L extends Line = Line> {
   lines: L[];
 }
 
-/** Where one person's cart for one Store is kept, so a shared phone never
+/** Where one person's draft for one Store is kept, so a shared phone never
  *  mixes two people's. */
-export function purchaseCartKey(user: { id: string; organizationId: string }): string {
-  return `purchase-cart:${user.organizationId}:${user.id}`;
+export function draftPurchaseKey(user: { id: string; organizationId: string }): string {
+  return `draft-purchase:${user.organizationId}:${user.id}`;
 }
 
 /** A Product's lines by Combination, because that is what the Supplier
@@ -42,20 +42,20 @@ export function byCombination<L extends Line>(lines: L[]): CombinationDemand<L>[
   return [...byLabel.values()];
 }
 
-/** How many of one line are in the cart, never more than is still wanted:
+/** How many of one line are in the draft, never more than is still wanted:
  *  an order can shrink after its item was added. */
-export function inCart(cart: Cart, line: Line): number {
-  return Math.min(cart[line.orderItemId] ?? 0, line.qty);
+export function boughtOf(draft: DraftPurchase, line: Line): number {
+  return Math.min(draft[line.orderItemId] ?? 0, line.qty);
 }
 
-export function unitsInCart(cart: Cart, lines: Line[]): number {
-  return lines.reduce((n, line) => n + inCart(cart, line), 0);
+export function unitsBought(draft: DraftPurchase, lines: Line[]): number {
+  return lines.reduce((n, line) => n + boughtOf(draft, line), 0);
 }
 
-/** The cart with `bought` of one Combination, oldest orders filled first.
+/** The draft with `bought` of one Combination, oldest orders filled first.
  *  Zero takes it out. */
-export function setBought(cart: Cart, lines: Line[], bought: number): Cart {
-  const next = { ...cart };
+export function setBought(draft: DraftPurchase, lines: Line[], bought: number): DraftPurchase {
+  const next = { ...draft };
   const shares = allocateOldestFirst(lines.map((l) => l.qty), bought);
   lines.forEach((line, i) => {
     if (shares[i] > 0) next[line.orderItemId] = shares[i];
@@ -64,9 +64,9 @@ export function setBought(cart: Cart, lines: Line[], bought: number): Cart {
   return next;
 }
 
-/** Reads a stored cart, dropping anything that isn't a whole, positive
+/** Reads a stored draft, dropping anything that isn't a whole, positive
  *  count. It comes from the device, so it can be anything. */
-export function parseCart(raw: string | null | undefined): Cart {
+export function parseDraft(raw: string | null | undefined): DraftPurchase {
   if (!raw) return {};
   try {
     const value: unknown = JSON.parse(raw);

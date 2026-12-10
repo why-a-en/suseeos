@@ -25,17 +25,17 @@ export interface PurchaseGroup {
   images: string[];
   totalQuantity: number;
   orderCount: number;
-  /** Oldest first — the order the cart allocates stock in. */
+  /** Oldest first — the order the draft allocates stock in. */
   breakdown: PurchaseLine[];
 }
 
 /**
  * To buy Order Items grouped by Product: the Purchase Queue's rows, and the
- * lines the cart is read against. One query for both, so the cart can never
+ * lines the draft is read against. One query for both, so the draft can never
  * disagree with the queue about what's wanted.
  *
  * Fetches individual rows (not a SQL GROUP BY) and groups them in JS: the
- * card has a per-customer breakdown, and the cart needs each line
+ * card has a per-customer breakdown, and the draft needs each line
  * to allocate against.
  *
  * The date window filters on when the Item was ordered, not the Order
@@ -143,7 +143,7 @@ export async function loadPurchaseGroups(
   return Array.from(byProduct.values()).map(({ orderIdSet, ...g }) => ({ ...g, orderCount: orderIdSet.size }));
 }
 
-/** The date-window part of the queue's URL, carried to the cart and
+/** The date-window part of the queue's URL, carried to the record step and
  *  back so the list returns as it was. */
 export function windowQuery(params: { range?: string; from?: string; to?: string }): string {
   const q = new URLSearchParams();

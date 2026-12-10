@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { parseCart, type Cart } from "./purchase-cart";
+import { parseDraft, type DraftPurchase } from "./draft-purchase";
 
 // Kept on the device, not in React state: buying means leaving for a
 // shopping app, and a phone is free to kill this one meanwhile.
 
 const listeners = new Set<() => void>();
-// What the cart falls back to where storage is blocked or full.
+// What the draft falls back to where storage is blocked or full.
 const memory = new Map<string, string>();
 
 function read(key: string): string {
@@ -20,8 +20,8 @@ function read(key: string): string {
   }
 }
 
-function write(key: string, cart: Cart) {
-  const raw = JSON.stringify(cart);
+function write(key: string, draft: DraftPurchase) {
+  const raw = JSON.stringify(draft);
   try {
     localStorage.setItem(key, raw);
     memory.delete(key);
@@ -40,10 +40,10 @@ function subscribe(notify: () => void) {
   };
 }
 
-export function usePurchaseCart(key: string) {
+export function useDraftPurchase(key: string) {
   // null only while rendering on the server and hydrating.
   const raw = useSyncExternalStore<string | null>(subscribe, () => read(key), () => null);
-  const cart = useMemo(() => parseCart(raw), [raw]);
-  const setCart = useCallback((next: Cart) => write(key, next), [key]);
-  return { cart, setCart, ready: raw !== null };
+  const draft = useMemo(() => parseDraft(raw), [raw]);
+  const setDraft = useCallback((next: DraftPurchase) => write(key, next), [key]);
+  return { draft, setDraft, ready: raw !== null };
 }

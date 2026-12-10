@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byCombination, inCart, parseCart, setBought, unitsInCart } from "./purchase-cart";
+import { byCombination, boughtOf, parseDraft, setBought, unitsBought } from "./draft-purchase";
 
 const A = { orderItemId: "a", selection: "Black", qty: 2 };
 const B = { orderItemId: "b", selection: "White", qty: 1 };
@@ -15,7 +15,7 @@ describe("byCombination", () => {
 });
 
 describe("setBought", () => {
-  it("fills the oldest order first and leaves the rest out of the cart", () => {
+  it("fills the oldest order first and leaves the rest out of the draft", () => {
     expect(setBought({}, [A, C], 3)).toEqual({ a: 2, c: 1 });
     expect(setBought({}, [A, C], 1)).toEqual({ a: 1 });
   });
@@ -29,16 +29,16 @@ describe("setBought", () => {
   });
 });
 
-describe("reading the cart against live lines", () => {
+describe("reading the draft against live lines", () => {
   it("clamps to what's still wanted and ignores lines that are gone", () => {
-    expect(inCart({ a: 5 }, A)).toBe(2);
-    expect(unitsInCart({ a: 1, gone: 4 }, [A, C])).toBe(1);
+    expect(boughtOf({ a: 5 }, A)).toBe(2);
+    expect(unitsBought({ a: 1, gone: 4 }, [A, C])).toBe(1);
   });
 });
 
-describe("parseCart", () => {
+describe("parseDraft", () => {
   it("survives anything the device hands back", () => {
-    for (const bad of [null, "", "{", "[1]", "3", "null"]) expect(parseCart(bad)).toEqual({});
-    expect(parseCart('{"a":2,"b":0,"c":-1,"d":1.5,"e":"2"}')).toEqual({ a: 2 });
+    for (const bad of [null, "", "{", "[1]", "3", "null"]) expect(parseDraft(bad)).toEqual({});
+    expect(parseDraft('{"a":2,"b":0,"c":-1,"d":1.5,"e":"2"}')).toEqual({ a: 2 });
   });
 });

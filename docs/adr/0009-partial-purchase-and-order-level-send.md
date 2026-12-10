@@ -36,7 +36,7 @@ or **can't source** (cancelled with `CANT_SOURCE_REASON`, lands on
 > The shortfall is no longer cancelled: it goes to Support as Unsourced
 > (reason "Couldn't get enough"), and Support tries again or cancels it.
 
-> **Confirm step superseded by [ADR-0014](./0014-purchase-cart.md).** How
+> **Confirm step superseded by [ADR-0014](./0014-draft-purchase.md).** How
 > many were bought is entered per Combination in the buy sheet, and the
 > shortfall always stays in the queue.
 

@@ -10,7 +10,7 @@ import { ImageViewer } from "@/components/ui/image-viewer";
 import { PhotoGallery } from "@/components/ui/photo-gallery";
 import { Textarea } from "@/components/ui/textarea";
 import { Icon, type IconName } from "@/components/icon";
-import { byCombination, setBought, unitsInCart, type Cart, type CombinationDemand } from "@/lib/purchase-cart";
+import { byCombination, setBought, unitsBought, type DraftPurchase, type CombinationDemand } from "@/lib/draft-purchase";
 import { savePhoto } from "@/lib/save-photo";
 import { shortUrl } from "@/lib/source-links";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,7 @@ const PRESS = "transition-[scale,background-color] duration-fast ease-standard";
  * one Product, with everything needed to find and buy it — every photo
  * (save one for a shopping app's image search), every Source Link, its
  * name to copy, and a counter per Combination for how many were bought.
- * "Add to cart" keeps those counts (docs/adr/0014-purchase-cart.md) and
+ * "Mark bought" keeps those counts (docs/adr/0014-draft-purchase.md) and
  * closes; "Can't source" hands the Product to Support.
  *
  * The sheet's step is local: switching product always starts back on the
@@ -36,11 +36,11 @@ export function BuySheet({
   group,
   position,
   count,
-  cart,
+  draft,
   hasNext,
   openedLinks,
   onLinkOpened,
-  onCartChange,
+  onDraftChange,
   onNext,
   onClose,
   onSendToSupport,
@@ -50,14 +50,14 @@ export function BuySheet({
   /** 1-based place in the list as it was shown, for "3 of 12". */
   position: number;
   count: number;
-  cart: Cart;
+  draft: DraftPurchase;
   hasNext: boolean;
   /** Links opened this visit, so the Supplier can see which sellers they
    *  already checked. */
   openedLinks: ReadonlySet<string>;
   onLinkOpened: (url: string) => void;
-  /** Saves the new cart and closes the sheet. */
-  onCartChange: (cart: Cart) => void;
+  /** Saves the new draft and closes the sheet. */
+  onDraftChange: (draft: DraftPurchase) => void;
   onNext: () => void;
   onClose: () => void;
   /** Resolves true when handed over (the parent then moves on), false when it
@@ -75,18 +75,18 @@ export function BuySheet({
   const [sending, setSending] = useState(false);
 
   const units = group.totalQuantity;
-  const inCartNow = unitsInCart(cart, group.breakdown);
+  const boughtBefore = unitsBought(draft, group.breakdown);
   // What's been dialled, by Combination. Untouched ones show what's in the
-  // cart, or else everything: getting it all is the usual outcome.
+  // draft, or else everything: getting it all is the usual outcome.
   const [dialled, setDialled] = useState<Record<string, number>>({});
   const combinations = byCombination(group.breakdown).map((c) => ({
     ...c,
-    bought: Math.min(dialled[c.label] ?? (inCartNow > 0 ? unitsInCart(cart, c.lines) : c.needed), c.needed),
+    bought: Math.min(dialled[c.label] ?? (boughtBefore > 0 ? unitsBought(draft, c.lines) : c.needed), c.needed),
   }));
   const bought = combinations.reduce((n, c) => n + c.bought, 0);
 
-  function saveToCart() {
-    onCartChange(combinations.reduce((next, c) => setBought(next, c.lines, c.bought), cart));
+  function saveDraft() {
+    onDraftChange(combinations.reduce((next, c) => setBought(next, c.lines, c.bought), draft));
   }
 
   const title = step === "links" ? "Where to buy" : step === "reason" ? "Can't source it?" : group.productName;
@@ -146,8 +146,8 @@ export function BuySheet({
             </>
           ) : (
             <>
-              <Button full icon="shopping-cart" onClick={saveToCart} disabled={bought === 0}>
-                {inCartNow > 0 ? `Update cart · ${bought}` : `Add ${bought} to cart`}
+              <Button full icon="check" onClick={saveDraft} disabled={bought === 0}>
+                {boughtBefore > 0 ? `Update to ${bought} bought` : `Mark ${bought} bought`}
               </Button>
               <div className="grid grid-cols-2 gap-2">
                 <Button full variant="secondary" onClick={hasNext ? onNext : onClose}>
@@ -155,8 +155,8 @@ export function BuySheet({
                 </Button>
                 {/* Handing over takes the whole Product, so not while some of
                     it is bought: record that first, then hand over the rest. */}
-                {inCartNow > 0 ? (
-                  <Button full variant="secondary" icon="minus" onClick={() => onCartChange(setBought(cart, group.breakdown, 0))}>
+                {boughtBefore > 0 ? (
+                  <Button full variant="secondary" icon="minus" onClick={() => onDraftChange(setBought(draft, group.breakdown, 0))}>
                     Remove
                   </Button>
                 ) : (

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **Who** | Supplier (it's their home tab), Admin (a Home shortcut) |
-| **Where** | `/purchase-queue` (buy sheet: `?buy=<productId>`), `/purchase-queue/cart`; Support's side: `/unsourced` |
-| **Decisions** | [ADR-0001](../adr/0001-order-item-lifecycle-and-packing.md) item statuses · [ADR-0009](../adr/0009-partial-purchase-and-order-level-send.md) partial purchases · [ADR-0011](../adr/0011-purchase-records.md) purchase records · [ADR-0013](../adr/0013-unsourced-and-buy-sheet.md) buy sheet and Unsourced · [ADR-0014](../adr/0014-purchase-cart.md) the cart |
+| **Where** | `/purchase-queue` (buy sheet: `?buy=<productId>`), `/purchase-queue/record`; Support's side: `/unsourced` |
+| **Decisions** | [ADR-0001](../adr/0001-order-item-lifecycle-and-packing.md) item statuses · [ADR-0009](../adr/0009-partial-purchase-and-order-level-send.md) partial purchases · [ADR-0011](../adr/0011-purchase-records.md) purchase records · [ADR-0013](../adr/0013-unsourced-and-buy-sheet.md) buy sheet and Unsourced · [ADR-0014](../adr/0014-draft-purchase.md) marking bought |
 | **Code** | `src/services/purchasing.ts`, `src/services/sourcing.ts`, `src/app/(dashboard)/purchase-queue/`, `src/app/(dashboard)/unsourced/` |
-| **Tests** | `tests/purchasing.test.ts`, `tests/sourcing.test.ts`, `src/lib/purchase-cart.test.ts` |
+| **Tests** | `tests/purchasing.test.ts`, `tests/sourcing.test.ts`, `src/lib/draft-purchase.test.ts` |
 
 ## What it's for
 
@@ -16,9 +16,9 @@ hoodie, the Supplier sees one card saying "5 needed, 3 orders" instead of
 three separate messages to find and add up.
 
 The Supplier buys **one product at a time**: open it, open the seller's
-link or save the photo to image-search in their shopping app, then add
-**how many they got** to the cart. When they're done buying, they record
-the cart as one Purchase, with what they paid. Bought items move on to Parcels.
+link or save the photo to image-search in their shopping app, then mark
+**how many they bought**. When they're done buying, they record
+it all as one Purchase, with what they paid. Bought items move on to Parcels.
 Anything they can't buy goes to **Support as Unsourced**, and Support
 decides with the customer whether to try again or cancel it.
 
@@ -38,16 +38,15 @@ Packed → Sent) is in the **[Order Item lifecycle](https://claude.ai/artifact/U
 
 **Purchase Queue** (`/purchase-queue`). One compact row per Product that
 has items still To buy: photo, name, what to pick (`Black ×3 · Cream ×1`),
-and the total. Tags show **6 of 8 in cart**,
+and the total. Tags show **6 of 8 bought**,
 **retry** (Support sent it back) and **N short** (leftover of a partly
 bought line).
 
 - **Search** by product name.
 - **Date** filter on when the item was ordered: All (the default), Today,
   7 days, 30 days, or a custom range.
-- The bar at the bottom shows how many units and products are in the cart,
-  with **View cart**. Nothing is saved to the Store until the cart is
-  recorded.
+- **Record purchase** at the bottom shows how many units are marked bought.
+  Nothing is saved to the Store until they are recorded.
 
 **Buy sheet** (tap a row; `?buy=<productId>`, so back closes it).
 Everything to buy that one product:
@@ -63,20 +62,20 @@ Everything to buy that one product:
   everything needed. Anything less says "2 short: they stay on the list."
 - **For**: each customer's line, with Support's note on a *retry* line
 
-Its buttons: **Add N to cart** (closes the sheet), **Skip** (the next
-product not in the cart) / **Close**, and **Can't source**. A product
-already in the cart gets **Update cart** and **Remove** instead. Can't
+Its buttons: **Mark N bought** (closes the sheet), **Skip** (the next
+product not marked yet) / **Close**, and **Can't source**. A product
+already marked gets **Update to N bought** and **Remove** instead. Can't
 source asks why (Sold out everywhere, Can't find it anywhere, Price went up
 too much, Something else) plus an optional note, then **Send N to
 Support**. The next product opens with the hand-over and an **Undo** at the
 top.
 
-**Cart** (`/purchase-queue/cart`). What was bought, by product; tap one to
+**Record purchase** (`/purchase-queue/record`). What was bought, by product; tap one to
 change it, or remove it. Then the checkout: total paid, invoice photos, the
-shop's order number, and the day. **Record purchase** saves it all as one
-Purchase and empties the cart. The cart is kept on the device, so closing
+shop's order number, and the day. **Save purchase** saves it all as one
+Purchase. Until then it's a draft kept on the device, so closing
 the app to go and buy doesn't lose it. If something in it is no longer To
-buy (cancelled, or bought by someone else), the cart says so.
+buy (cancelled, or bought by someone else), the screen says so.
 
 **Unsourced** (`/unsourced`, Support's inbox; Home shortcut for every role).
 **Needs decision** lists items oldest first with the Supplier's reason and
@@ -94,7 +93,7 @@ a link to the new Purchase.
 
 | Action | Who | What happens | Tables changed | Code |
 |---|---|---|---|---|
-| Record purchase, all of a line bought | Supplier, Admin | Every line in the cart moves to Purchased and shows up in Parcels. One Purchase is created for the checkout, with its invoice photos, and the lines are linked to it. | `purchases`, `purchase_photos`, `order_items` | `recordPurchase` |
+| Record purchase, all of a line bought | Supplier, Admin | Every line marked bought moves to Purchased and shows up in Parcels. One Purchase is created for the checkout, with its invoice photos, and the lines are linked to it. | `purchases`, `purchase_photos`, `order_items` | `recordPurchase` |
 | Record purchase, some of a line bought | Supplier, Admin | The line splits in two. The original keeps the bought quantity and moves to Purchased. A new line with the rest keeps the same Order, Product, Combination, price and place in the queue. | `order_items` (one updated, one added), `order_item_modifiers` | `recordPurchase` |
 | …the part not bought | Supplier, Admin | Stays To buy, back on the list, labelled short. | `order_items` | `recordPurchase` |
 | Can't source (buy sheet) | Supplier, Admin | Every To buy line of the product moves to Unsourced with the reason, note, who and when. All or nothing. | `order_items` | `markUnsourced` |
@@ -119,14 +118,14 @@ belongs to the Purchases feature.
 - One checkout makes **one Purchase**, even when it covers several
   Products. Only the lines actually bought are linked to it. A short
   line's leftover stays unlinked until a later Purchase buys it.
-- **All or nothing.** If any line in the cart has changed since the screen
+- **All or nothing.** If any line marked bought has changed since the screen
   loaded (someone else recorded it, or the button was pressed twice),
   nothing is saved and the Supplier is asked to refresh.
 - A split line's leftover keeps the price the customer was quoted. It
   isn't a new sale.
 - Only a Supplier or an Admin can record a purchase. The server checks the
   role, it doesn't just hide the button. A Support Agent opening the
-  cart is sent to Home.
+  record screen is sent to Home.
 - Everything is limited to the active Store. One Store's lines can never be
   bought or seen from another.
 - **Unsourced keeps the Order open** (Pending), and Parcels waits on it
@@ -154,8 +153,8 @@ belongs to the Purchases feature.
 - **Lines bought before purchase records existed** (ADR-0011) are
   Purchased with no Purchase linked to them.
 - **Can't source covers the whole product.** To hand over only what
-  couldn't be bought, record the cart first, then hand over what's left.
-- **The cart is per device.** Started on one phone, it isn't on another.
+  couldn't be bought, record the purchase first, then hand over what's left.
+- **The draft is per device.** Started on one phone, it isn't on another.
 
 ## Not part of this feature
 

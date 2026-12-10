@@ -15,8 +15,8 @@ import { Thumb } from "@/components/ui/thumb";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/icon";
 import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
-import { byCombination, unitsInCart, type Cart } from "@/lib/purchase-cart";
-import { usePurchaseCart } from "@/lib/use-purchase-cart";
+import { byCombination, unitsBought, type DraftPurchase } from "@/lib/draft-purchase";
+import { useDraftPurchase } from "@/lib/use-draft-purchase";
 import { cn } from "@/lib/utils";
 import type { UnsourcedReason } from "@/lib/unsourced";
 import { markUnsourcedAction, undoUnsourcedAction } from "./actions";
@@ -30,8 +30,8 @@ import type { PurchaseGroup, PurchaseLine } from "./query";
  *
  * The row says what to pick ("Black ×3 · Cream ×1") so it reads at a
  * glance; tapping it opens the sheet with the photos, links and actions.
- * "Add to cart" keeps how many were bought (docs/adr/0014-purchase-cart.md)
- * and returns here; the cart is then recorded as one Purchase. "Skip" walks
+ * "Mark bought" keeps how many were bought (docs/adr/0014-draft-purchase.md)
+ * and returns here; together they are then recorded as one Purchase. "Skip" walks
  * the list in the order it was showing when the sheet opened, so a refresh
  * behind the sheet can't make it jump.
  *
@@ -41,29 +41,30 @@ import type { PurchaseGroup, PurchaseLine } from "./query";
 export function PurchaseQueueView({
   groups,
   allLines,
-  cartKey,
+  draftKey,
   window: dateWindow,
   isTab,
   windowQuery,
   roleLabel,
 }: {
   groups: PurchaseGroup[];
-  /** Every Product's To buy lines, whatever the date window: the cart keeps
+  /** Every Product's To buy lines, whatever the date window: the draft keeps
    *  what was added before the list was filtered. */
-  allLines: PurchaseLine[][];
-  cartKey: string;
+  allLines: PurchaseLine[];
+  draftKey: string;
   window: DateWindow;
   /** True for the Supplier, whose own tab this is; false for an Admin, who
    *  reaches it as a Home shortcut instead and needs a way back. */
   isTab: boolean;
-  /** The current date window as a query string, carried to the cart
+  /** The current date window as a query string, carried to the
+   *  record step
    *  so its way back returns to the same list. */
   windowQuery: string;
   /** The viewer's role, for the eyebrow, as on Home. */
   roleLabel: string;
 }) {
   const [q, setQ] = useState("");
-  const { cart, setCart, ready } = usePurchaseCart(cartKey);
+  const { draft, setDraft, ready } = useDraftPurchase(draftKey);
   const [openedLinks, setOpenedLinks] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [buyId, setBuyId] = useQueryState("buy", { history: "push" });
@@ -80,20 +81,19 @@ export function PurchaseQueueView({
   const totalUnits = groups.reduce((n, g) => n + g.totalQuantity, 0);
   const byId = new Map(groups.map((g) => [g.productId, g]));
 
-  const cartCounts = allLines.map((lines) => unitsInCart(cart, lines)).filter((n) => n > 0);
-  const cartUnits = cartCounts.reduce((n, c) => n + c, 0);
-  const hasCart = (productId: string) => unitsInCart(cart, byId.get(productId)?.breakdown ?? []) > 0;
+  const boughtUnits = unitsBought(draft, allLines);
+  const hasBought = (productId: string) => unitsBought(draft, byId.get(productId)?.breakdown ?? []) > 0;
 
   const order = snapshot.length ? snapshot : filtered.map((g) => g.productId);
   const current = buyId ? byId.get(buyId) : undefined;
 
   /** The next product after `from` that's still in the queue and not
-   *  in the cart, wrapping round to the top once. */
+   *  in the draft, wrapping round to the top once. */
   function nextAfter(from: string): string | null {
     const start = order.indexOf(from);
     for (let step = 1; step < order.length; step++) {
       const id = order[(start + step) % order.length];
-      if (byId.has(id) && !hasCart(id)) return id;
+      if (byId.has(id) && !hasBought(id)) return id;
     }
     return null;
   }
@@ -120,8 +120,8 @@ export function PurchaseQueueView({
     else close();
   }
 
-  function changeCart(next: Cart) {
-    setCart(next);
+  function changeDraft(next: DraftPurchase) {
+    setDraft(next);
     close();
   }
 
@@ -181,7 +181,7 @@ export function PurchaseQueueView({
         {filtered.length ? (
           <ul className="list-none pb-12">
             {filtered.map((g) => (
-              <QueueRow key={g.productId} group={g} inCart={unitsInCart(cart, g.breakdown)} onOpen={() => open(g.productId)} />
+              <QueueRow key={g.productId} group={g} bought={unitsBought(draft, g.breakdown)} onOpen={() => open(g.productId)} />
             ))}
           </ul>
         ) : (
@@ -198,13 +198,12 @@ export function PurchaseQueueView({
           />
         )}
       </ScrollBody>
-      {cartUnits > 0 ? (
+      {boughtUnits > 0 ? (
         <Foot padded>
           <Button asChild full>
-            <Link href={`/purchase-queue/cart${windowQuery}`}>
-              <Icon name="shopping-cart" size={17} />
-              View cart · {cartUnits} {cartUnits === 1 ? "unit" : "units"}, {cartCounts.length}{" "}
-              {cartCounts.length === 1 ? "product" : "products"}
+            <Link href={`/purchase-queue/record${windowQuery}`}>
+              <Icon name="receipt-text" size={17} />
+              Record purchase · {boughtUnits} bought
             </Link>
           </Button>
         </Foot>
@@ -216,11 +215,11 @@ export function PurchaseQueueView({
           group={current}
           position={position}
           count={order.length}
-          cart={cart}
+          draft={draft}
           hasNext={nextAfter(current.productId) !== null}
           openedLinks={openedLinks}
           onLinkOpened={(url) => setOpenedLinks((prev) => new Set(prev).add(url))}
-          onCartChange={changeCart}
+          onDraftChange={changeDraft}
           onNext={() => {
             setHandover(null);
             goNext(current.productId);
@@ -242,7 +241,7 @@ export function PurchaseQueueView({
 
 /** One Product in the queue: what to pick, and how many. A full-bleed row,
  *  so press highlights rather than scales (CLAUDE.md "Every press is felt"). */
-function QueueRow({ group, inCart, onOpen }: { group: PurchaseGroup; inCart: number; onOpen: () => void }) {
+function QueueRow({ group, bought, onOpen }: { group: PurchaseGroup; bought: number; onOpen: () => void }) {
   const tally = byCombination(group.breakdown);
   const short = group.breakdown.filter((l) => l.short).length;
   const retry = group.breakdown.filter((l) => l.retryNote).length;
@@ -255,7 +254,7 @@ function QueueRow({ group, inCart, onOpen }: { group: PurchaseGroup; inCart: num
       >
         <span className="relative">
           <Thumb src={group.imageUrl} size={52} label="product" />
-          {inCart > 0 ? (
+          {bought > 0 ? (
             <span className="absolute -right-1.5 -bottom-1.5 flex size-5 items-center justify-center rounded-full border-2 border-surface-page bg-accent text-accent-ink">
               <Icon name="check" size={11} strokeWidth={3} />
             </span>
@@ -266,9 +265,9 @@ function QueueRow({ group, inCart, onOpen }: { group: PurchaseGroup; inCart: num
           <span className="mt-0.5 block truncate font-mono text-code text-text-muted">
             {tally.map((t) => `${t.label} ×${t.needed}`).join(" · ")}
           </span>
-          {inCart || short || retry ? (
+          {bought || short || retry ? (
             <span className="mt-1 flex flex-wrap gap-1">
-              {inCart ? <RowTag strong>{inCart} of {group.totalQuantity} in cart</RowTag> : null}
+              {bought ? <RowTag strong>{bought} of {group.totalQuantity} bought</RowTag> : null}
               {retry ? <RowTag strong>retry</RowTag> : null}
               {short ? <RowTag>{short} short</RowTag> : null}
             </span>

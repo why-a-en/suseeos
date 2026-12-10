@@ -2,17 +2,17 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { resolveDateWindow } from "@/lib/date-range";
-import { purchaseCartKey } from "@/lib/purchase-cart";
+import { draftPurchaseKey } from "@/lib/draft-purchase";
 import { todayInRoleTimezone } from "@/lib/timezone";
 import { loadPurchaseGroups, windowQuery } from "../query";
-import { CartView } from "./cart-view";
+import { RecordPurchaseView } from "./record-purchase-view";
 
-// The cart behind the Purchase Queue (docs/adr/0014-purchase-cart.md): what
-// was bought, then the checkout itself, saved as one Purchase. The cart
+// The draft behind the Purchase Queue (docs/adr/0014-draft-purchase.md): what
+// was bought, then the checkout itself, saved as one Purchase. The draft
 // lives on the device, so this loads everything still To buy, whatever date
 // window the queue was filtered to (kept only for the way back), and the
-// view picks the cart's lines out of it.
-export default async function CartPage({
+// view picks the draft's lines out of it.
+export default async function RecordPurchasePage({
   searchParams,
 }: {
   searchParams: Promise<{ range?: string; from?: string; to?: string }>;
@@ -25,5 +25,5 @@ export default async function CartPage({
     loadPurchaseGroups(tx, organizationId, resolveDateWindow({})),
   );
 
-  return <CartView groups={groups} cartKey={purchaseCartKey(user)} backHref={backHref} today={todayInRoleTimezone(user.role)} />;
+  return <RecordPurchaseView groups={groups} draftKey={draftPurchaseKey(user)} backHref={backHref} today={todayInRoleTimezone(user.role)} />;
 }

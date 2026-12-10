@@ -3,7 +3,7 @@ status: accepted
 supersedes: ADR-0013's "Add to purchase, next"; ADR-0009's confirm step and shortfall choice
 ---
 
-# Buying works like a shopping cart
+# Mark what was bought, then record it once
 
 The Supplier finds a product, buys what they can get, and needs to note the
 number right then. The buy sheet could only add a whole product; how many
@@ -16,25 +16,28 @@ Lazada, which is exactly where they go between products.
 
 **The buy sheet asks how many were bought, per Combination.** One counter
 each for Black / M and White / L, because that is how it's picked in the
-shop. They start at everything needed. **Add to cart** closes the sheet.
+shop. They start at everything needed. **Mark N bought** closes the sheet.
 
-**The cart replaces the record step.** `/purchase-queue/cart` lists what
+**It gathers into one draft purchase.** `/purchase-queue/record` lists what
 was bought, then takes the total, invoice photos, order number and day, and
 saves one Purchase (ADR-0011, unchanged).
 
 **Coming up short needs no decision.** The oldest orders are filled first
 and the rest stays To buy. Giving up on it is a separate act: Can't source,
-on the product, once the cart is recorded.
+on the product, once the purchase is recorded.
 
-**The cart is kept on the device** (`localStorage`, one per person per
+**The draft is kept on the device** (`localStorage`, one per person per
 Store), as Order Item id → units. It is read against the live queue every
-time, so a line that has shrunk or gone can't be recorded; the cart says
+time, so a line that has shrunk or gone can't be recorded; the screen says
 how many units that affected, since they may already be paid for.
 
 ## Considered and rejected
 
-- **A cart table.** Follows the person between devices and could show two
-  Suppliers each other's carts. Neither has been needed, and it would be a
+- **Calling it a cart.** It behaves like one, but a cart holds things not yet
+  bought and these already are; the glossary also keeps "cart" away from
+  Orders. The screens just say "bought".
+- **A drafts table.** Follows the person between devices and could show two
+  Suppliers each other's drafts. Neither has been needed, and it would be a
   migration and a write per tap for something that lives an hour or two.
 - **One Purchase per shop.** Totals would match each shop's invoice, at the
   cost of picking a shop per product, which ADR-0013 stopped asking because
