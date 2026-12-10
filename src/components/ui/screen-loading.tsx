@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
  *
  * `children` is deliberately a slot, not a fixed body: an early version put
  * the same generic row list here for every route, and it read as wrong on
- * anything that isn't a plain list (Home's stat tiles + shortcut grid,
+ * anything that isn't a plain list (Home's stat dial + menu grid,
  * Settings' label/value rows, Parcels' segmented toolbar) — a skeleton that
  * doesn't resemble what's about to load reads as a bug, not a loading
  * state. Each route composes its own body below from the shapes that
@@ -99,7 +99,24 @@ export function LoadingSegmentedToolbar({ segments = 3 }: { segments?: number })
   );
 }
 
-/** Matches `StatStrip` (Home, Platform, Purchase-queue, Purchases): two bare
+/** Matches `StatDial` (Home): the ring, then two figures beside it. */
+export function LoadingStatDial() {
+  return (
+    <div className="flex items-center gap-5 px-5 pt-6 pb-2">
+      <Bar className="aspect-square w-[58%] max-w-[210px] shrink-0 rounded-full" />
+      <div className="grid flex-1 gap-5">
+        {[0, 1].map((i) => (
+          <div key={i} className="grid gap-2">
+            <Bar className="h-10 w-14 rounded-sm" />
+            <Bar className="h-3 w-16 rounded-sm" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Matches `StatStrip` (Purchase-queue, Purchases): two bare
  *  figures between rules, not cards. */
 export function LoadingStatStrip() {
   return (
@@ -126,9 +143,9 @@ export function LoadingStatTiles({ count = 2 }: { count?: number }) {
   );
 }
 
-/** Matches Home's Shortcuts grid: 2-column cards, each a circular icon
+/** Matches Home's Menu grid: 2-column cards, each a circular icon
  *  placeholder over a label line, same as the real `<Link>` cards. */
-export function LoadingShortcutsGrid({ count = 4 }: { count?: number }) {
+export function LoadingMenuGrid({ count = 4 }: { count?: number }) {
   return (
     <div className="grid grid-cols-2 gap-3 px-5 pt-3 pb-6">
       {Array.from({ length: count }).map((_, i) => (

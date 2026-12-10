@@ -6,7 +6,7 @@ import type { AppRole } from "@/services/types";
 
 /** The three roles, with what each one actually reaches. The summaries are
  *  the same facts Settings prints for your own role — kept honest against
- *  home/page.tsx's SHORTCUTS_BY_ROLE and (dashboard)/layout.tsx's
+ *  home/page.tsx's MENU_BY_ROLE and (dashboard)/layout.tsx's
  *  NAV_BY_ROLE, which are what really decide it. */
 export const ROLE_CHOICES: { value: AppRole; label: string; summary: string }[] = [
   { value: "support_agent", label: "Support Agent", summary: "Orders, customers, products and parcels" },

@@ -34,7 +34,7 @@ const PRESS = "transition-[scale,background-color] duration-fast ease-standard";
 /**
  * One Unsourced item, laid out for the call to the customer: who, how to
  * reach them, what the Supplier said, and what else on the Order is
- * already on its way. Then Support's two choices
+ * already on its way. Then the two choices
  * (docs/adr/0013-unsourced-and-buy-sheet.md): Try again (back to the
  * Purchase Queue, with a note the Supplier sees on the line) or Cancel
  * item, which is final and only for once the customer knows.
@@ -42,13 +42,10 @@ const PRESS = "transition-[scale,background-color] duration-fast ease-standard";
 export function UnsourcedItemView({
   item,
   siblings,
-  canDecide,
   handedOverLabel,
 }: {
   item: UnsourcedItem;
   siblings: { id: string; status: ItemStatus; quantity: number; productName: string }[];
-  /** Support and Admins decide; a Supplier only reads. */
-  canDecide: boolean;
   handedOverLabel: string | null;
 }) {
   const router = useRouter();
@@ -157,7 +154,7 @@ export function UnsourcedItemView({
         </div>
       </ScrollBody>
 
-      {open && canDecide ? (
+      {open ? (
         <Foot padded className="grid gap-2">
           <Button full icon="rotate-ccw" onClick={() => setRetrying(true)} disabled={pending}>
             Try again

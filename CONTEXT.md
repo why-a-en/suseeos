@@ -135,10 +135,10 @@ than forcing it through irrelevant stages first. Drawn in the
 
 **To buy**: Logged, not yet purchased. Was "Pending" — renamed so it can't
 be mistaken for the Order's Pending (ADR-0010).
-**Unsourced**: The Supplier couldn't buy it and handed it to Support, with
-a reason. Support talks to the customer, then sends it back To buy (Try
-again, with a note marked *retry*) or Cancels it. Still open: the Order
-stays Pending (ADR-0013).
+**Unsourced**: The Supplier couldn't buy it, and gave a reason. The
+Supplier or an Admin decides (Support can too): back To buy (Try again,
+with a note marked *retry*) or Cancelled, once the customer knows. Still
+open: the Order stays Pending (ADR-0013, ADR-0014).
 **Purchased**: Supplier bought it on Lazada/TikTok Shop.
 **Received**: Physically arrived with the Support Agent — the signal that
 unlocks packing. Purchased alone isn't enough. Deliberately no separate

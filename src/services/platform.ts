@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, gte, min, ne } from "drizzle-orm";
+import { and, count, desc, eq, gt, min, ne } from "drizzle-orm";
 import { db, withOrganizationScope } from "@/db/client";
 import {
   accounts,
@@ -181,61 +181,6 @@ export async function getStoreDetail(
     })),
     canDelete,
     deleteBlockedReason: canDelete ? null : (reason ?? null),
-  };
-}
-
-export type PlatformMetrics = {
-  stores: { total: number; suspended: number };
-  users: number;
-  members: { active: number; byRole: Record<AppRole, number> };
-  newLast7Days: { stores: number; users: number };
-};
-
-/**
- * A glance at the whole platform. Every count is on an RLS-exempt table
- * (organizations / users / members) — no per-tenant fan-out, no owner
- * connection. Cross-tenant order/store volume is deliberately not here: it
- * would need one or the other, and neither is worth it for a headline
- * number yet.
- */
-export async function platformMetrics(): Promise<PlatformMetrics> {
-  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-  const [orgTotal] = await db.select({ n: count() }).from(organizations);
-  const [orgSuspended] = await db
-    .select({ n: count() })
-    .from(organizations)
-    .where(eq(organizations.status, "suspended"));
-  const [orgNew] = await db
-    .select({ n: count() })
-    .from(organizations)
-    .where(gte(organizations.createdAt, since));
-
-  const [userTotal] = await db.select({ n: count() }).from(users);
-  const [userNew] = await db.select({ n: count() }).from(users).where(gte(users.createdAt, since));
-
-  const [memberTotal] = await db
-    .select({ n: count() })
-    .from(members)
-    .where(eq(members.status, "active"));
-  const roleRows = await db
-    .select({ role: members.role, n: count() })
-    .from(members)
-    .where(eq(members.status, "active"))
-    .groupBy(members.role);
-
-  const byRole: Record<AppRole, number> = { admin: 0, support_agent: 0, supplier: 0 };
-  for (const r of roleRows) {
-    if (r.role === "admin" || r.role === "support_agent" || r.role === "supplier") {
-      byRole[r.role] = r.n;
-    }
-  }
-
-  return {
-    stores: { total: orgTotal.n, suspended: orgSuspended.n },
-    users: userTotal.n,
-    members: { active: memberTotal.n, byRole },
-    newLast7Days: { stores: orgNew.n, users: userNew.n },
   };
 }
 
@@ -455,8 +400,7 @@ export async function setStoreStatus(input: {
  * `customers`/`products`/`orders` are RLS-scoped (docs/DATA_MODEL.md §5),
  * so counting them needs `withOrganizationScope` — a Platform Admin has no
  * membership to derive that scope from the session the way tenant code
- * does, so it's supplied directly, the same reason platformMetrics above
- * stays off these tables for its own cross-tenant counts.
+ * does, so it's supplied directly.
  */
 async function checkStoreDeletable(
   storeId: string,

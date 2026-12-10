@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Who** | Supplier (it's their home tab), Admin (a Home shortcut) |
-| **Where** | `/purchase-queue` (buy sheet: `?buy=<productId>`), `/purchase-queue/record`; Support's side: `/unsourced` |
-| **Decisions** | [ADR-0001](../adr/0001-order-item-lifecycle-and-packing.md) item statuses · [ADR-0009](../adr/0009-partial-purchase-and-order-level-send.md) partial purchases · [ADR-0011](../adr/0011-purchase-records.md) purchase records · [ADR-0013](../adr/0013-unsourced-and-buy-sheet.md) buy sheet and Unsourced |
+| **Where** | `/purchase-queue` (buy sheet: `?buy=<productId>`), `/purchase-queue/record`; what couldn't be bought: `/unsourced` |
+| **Decisions** | [ADR-0001](../adr/0001-order-item-lifecycle-and-packing.md) item statuses · [ADR-0009](../adr/0009-partial-purchase-and-order-level-send.md) partial purchases · [ADR-0011](../adr/0011-purchase-records.md) purchase records · [ADR-0013](../adr/0013-unsourced-and-buy-sheet.md) buy sheet and Unsourced · [ADR-0014](../adr/0014-suppliers-decide-unsourced.md) who decides |
 | **Code** | `src/services/purchasing.ts`, `src/services/sourcing.ts`, `src/app/(dashboard)/purchase-queue/`, `src/app/(dashboard)/unsourced/` |
 | **Tests** | `tests/purchasing.test.ts`, `tests/sourcing.test.ts` |
 
@@ -19,8 +19,8 @@ The Supplier buys **one product at a time**: open it, open the seller's
 link or save the photo to image-search in their shopping app, then add it
 to the purchase and move on to the next. Once they've checked out, they
 record what they got and what they paid. Bought items move on to Parcels.
-Anything they can't buy goes to **Support as Unsourced**, and Support
-decides with the customer whether to try again or cancel it.
+Anything they can't buy becomes **Unsourced**, and someone decides
+whether to try again or cancel it: usually the Supplier or an Admin.
 
 ## How it flows
 
@@ -77,14 +77,14 @@ source** (hand the rest to Support). Then the checkout itself: total
 paid, invoice photos, the shop's order number, and the day. The platform
 isn't asked for any more (ADR-0013).
 
-**Unsourced** (`/unsourced`, Support's inbox; Home shortcut for every role).
+**Unsourced** (`/unsourced`, in every role's Home menu).
 **Needs decision** lists items oldest first with the Supplier's reason and
 note; **Closed** lists what was decided. The item page
 (`/unsourced/<itemId>`) shows the product, the Supplier's reason, note, who
 and when, the customer with a tap-to-call phone, the order, and the rest of
-the order. Support and Admins get **Try again** (an optional note for the
-Supplier) and **Cancel item · customer told** (confirmed first). Home shows
-Support and Admins "N items need a decision".
+the order. Every role gets **Try again** (an optional note for the
+Supplier) and **Cancel item · customer told** (confirmed first). Home asks
+Suppliers and Admins: a **Needs a decision** list of the three oldest items.
 
 After saving, the Supplier goes back to the queue, and a message offers
 a link to the new Purchase.
@@ -96,12 +96,12 @@ a link to the new Purchase.
 | Record purchase, everything bought | Supplier, Admin | Every picked line moves to Purchased and shows up in Parcels. One Purchase is created for the checkout, with its invoice photos, and the lines are linked to it. | `purchases`, `purchase_photos`, `order_items` | `recordPurchase` |
 | Record purchase, some of a line bought | Supplier, Admin | The line splits in two. The original keeps the bought quantity and moves to Purchased. A new line with the rest keeps the same Order, Product, Combination, price and place in the queue. | `order_items` (one updated, one added), `order_item_modifiers` | `recordPurchase` |
 | …shortfall set to Keep in queue | Supplier, Admin | The unbought part stays To buy, back on the card, labelled short. | `order_items` | `recordPurchase` |
-| …shortfall set to Can't source | Supplier, Admin | The unbought part goes to Unsourced with the reason "Couldn't get enough" and appears in Support's inbox. | `order_items` | `recordPurchase` |
+| …shortfall set to Can't source | Supplier, Admin | The unbought part goes to Unsourced with the reason "Couldn't get enough" and appears in the Unsourced inbox. | `order_items` | `recordPurchase` |
 | Nothing bought, Can't source | Supplier, Admin | The picked lines go to Unsourced the same way. No Purchase is created, because there was no checkout. | `order_items` | `recordPurchase` |
 | Can't source (buy sheet) | Supplier, Admin | Every To buy line of the product moves to Unsourced with the reason, note, who and when. All or nothing. | `order_items` | `markUnsourced` |
 | Undo a hand-over | Whoever handed it over, within 2 minutes | Back to To buy; the reason and note are cleared. | `order_items` | `undoUnsourced` |
-| Try again | Support, Admin | Unsourced → To buy, with an optional note shown on the line as *retry*. The original reason is kept. | `order_items` | `retryUnsourced` |
-| Cancel item | Support, Admin | Unsourced → Cancelled, with the can't-source reason. Final. | `order_items` | `cancelUnsourced` |
+| Try again | Any role | Unsourced → To buy, with an optional note shown on the line as *retry*. The original reason is kept. | `order_items` | `retryUnsourced` |
+| Cancel item | Any role | Unsourced → Cancelled, with the can't-source reason. Final. | `order_items` | `cancelUnsourced` |
 
 Editing a Purchase afterwards (adding invoice photos, fixing the total)
 belongs to the Purchases feature.
@@ -131,8 +131,8 @@ belongs to the Purchases feature.
   bought or seen from another.
 - **Unsourced keeps the Order open** (Pending), and Parcels waits on it
   like any item not yet received.
-- Only Support and Admins decide on Unsourced items. A Supplier can read
-  the inbox, so they can see what happened to what they handed over.
+- Any role can decide on an Unsourced item, but Home only asks Suppliers
+  and Admins (ADR-0014).
 - **Save photo** fetches the image directly; if the browser blocks that,
   it goes through `/api/photo`, which only serves images from the Store's
   own storage folder.

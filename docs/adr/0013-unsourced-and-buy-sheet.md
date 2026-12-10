@@ -5,6 +5,10 @@ supersedes: ADR-0011's platform field; ADR-0009's "can't source cancels the shor
 
 # Buying one product at a time, and handing what can't be bought to Support
 
+> **Amended by [ADR-0014](./0014-suppliers-decide-unsourced.md).** Suppliers
+> can decide on Unsourced items too, and Home asks Suppliers and Admins
+> rather than Support.
+
 The Purchase Queue was a list of cards to tick into a basket. But a
 Supplier buys **one product at a time**: they open the seller's listing, or
 save the product photo and image-search for it in their shopping app. The

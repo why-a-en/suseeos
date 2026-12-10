@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 /** A pair of figures set straight on the page between two rules.
  *
  *  Deliberately has no fill, no corner radius and no shadow: those belong to
- *  things that can be tapped (Home's shortcuts, cards, panels). A boxed
- *  figure beside a boxed shortcut reads as a button that does nothing. */
+ *  things that can be tapped (Home's menu, cards, panels). A boxed
+ *  figure beside a boxed button reads as a button that does nothing. */
 export function StatStrip({ children, className }: { children: ReactNode; className?: string }) {
   return <dl className={cn("mx-5 grid grid-cols-2 border-y border-line-strong", className)}>{children}</dl>;
 }
