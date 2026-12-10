@@ -1,57 +1,61 @@
 import Link from "next/link";
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { requireUser, roleLabel, type AppRole } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
+import { agentEncouragement, agentProgress, BEST_DAY_WINDOW, type AgentProgress } from "@/lib/agent-progress";
+import { startOfDay } from "@/lib/date-range";
+import { todayInRoleTimezone } from "@/lib/timezone";
+import { UNSOURCED_REASON_LABEL, type UnsourcedReason } from "@/lib/unsourced";
 import { orders, orderItems, customers, products } from "@/db/schema";
 import { Screen, ScrollBody } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
-import { StatTile } from "@/components/ui/stat-tile";
+import { StatDial } from "@/components/ui/stat-dial";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Icon, type IconName } from "@/components/icon";
 import { getStoreSetup, isSetupDismissed, type StoreSetup } from "@/lib/store-setup";
+import { cn } from "@/lib/utils";
 import { SetupChecklist } from "./setup-checklist";
 
-interface Shortcut {
+interface MenuItem {
   href: string;
   label: string;
   icon: IconName;
 }
 
+// Not "shortcuts": for nearly all of these, Home is the only way in. A
+// role's own tab-bar destinations stay out (see (dashboard)/layout.tsx's
+// NAV_BY_ROLE) — repeating a tab here is the same place twice, one tap
+// further away.
+//
+// One order for every role: the life of an order first (ordered, bought,
+// couldn't be bought, packed), then the records people look up, then what's
+// rarely opened.
+//
 // Admin's set is the union of the other two: the role is a superset, so an
 // admin who also logs orders needs one account, not two.
-//
-// A role's own tab-bar destinations stay out of its shortcuts — repeating a
-// tab here is just the same place twice, one tap further away. That rules
-// out Settings for every role, Orders for Support Agents and Insights for
-// Admins (see (dashboard)/layout.tsx's NAV_BY_ROLE). Supplier still gets
-// Orders, as "History": it isn't a tab for them, and it's a different job
-// from their own Purchase Queue. Admin gets it first — it was their tab
-// before Insights took the slot, and it's still what they open most.
-const SHORTCUTS_BY_ROLE: Record<AppRole, Shortcut[]> = {
+const MENU_BY_ROLE: Record<AppRole, MenuItem[]> = {
   admin: [
     { href: "/orders", label: "Orders", icon: "receipt" },
-    { href: "/admin/staff", label: "Staff", icon: "user-plus" },
     { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
     { href: "/purchases", label: "Purchases", icon: "receipt-text" },
-    { href: "/parcels", label: "Parcels", icon: "box" },
-    { href: "/customers", label: "Customers", icon: "users" },
-    { href: "/products", label: "Products", icon: "package" },
     { href: "/unsourced", label: "Unsourced", icon: "triangle-alert" },
+    { href: "/parcels", label: "Parcels", icon: "box" },
+    { href: "/products", label: "Products", icon: "package" },
+    { href: "/customers", label: "Customers", icon: "users" },
+    { href: "/admin/staff", label: "Staff", icon: "user-plus" },
   ],
   support_agent: [
     { href: "/parcels", label: "Parcels", icon: "box" },
-    { href: "/customers", label: "Customers", icon: "users" },
     { href: "/products", label: "Products", icon: "package" },
+    { href: "/customers", label: "Customers", icon: "users" },
     { href: "/unsourced", label: "Unsourced", icon: "triangle-alert" },
   ],
   supplier: [
-    { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
     { href: "/purchases", label: "Purchases", icon: "receipt-text" },
-    { href: "/orders", label: "History", icon: "history" },
-    { href: "/customers", label: "Customers", icon: "users" },
-    { href: "/products", label: "Products", icon: "package" },
     { href: "/unsourced", label: "Unsourced", icon: "triangle-alert" },
+    { href: "/products", label: "Products", icon: "package" },
+    { href: "/customers", label: "Customers", icon: "users" },
   ],
 };
 
@@ -67,96 +71,168 @@ function greeting(hour: number): string {
 }
 
 interface HomeData {
-  ordersToday: number;
+  /** Admin and Supplier: the week's Products, and how many are dealt with. */
+  buying: { toPurchase: number; bought: number; total: number } | null;
+  /** Orders placed over the last 7 days (Admin) or today (Supplier). */
+  orderCount: number;
+  /** Support Agent only: their own Orders. */
+  progress: AgentProgress | null;
   draftTotal: number;
   draftPreview: { id: string; customerName: string; itemCount: number }[];
   purchaseTotal: number;
   purchasePreview: { productId: string; productName: string; totalQuantity: number; orderCount: number }[];
-  /** Items a Supplier handed to Support that nobody has decided on yet
-   *  (docs/adr/0013-unsourced-and-buy-sheet.md). */
-  unsourcedCount: number;
+  /** Support and Admin: Unsourced items to talk to the customer about,
+   *  oldest first (docs/adr/0013-unsourced-and-buy-sheet.md). */
+  followUpTotal: number;
+  followUps: { id: string; productName: string; quantity: number; customerName: string; reason: UnsourcedReason | null }[];
   /** Admin only, and only while the card is still wanted — null hides it. */
   setup: StoreSetup | null;
 }
 
 export default async function HomePage() {
   const user = await requireUser();
-  const shortcuts = SHORTCUTS_BY_ROLE[user.role];
-  // Capabilities, not role equality: admin gets both panels because its
-  // access is a superset of the other two roles.
-  const seesDrafts = user.role === "support_agent" || user.role === "admin";
-  const seesPurchaseQueue = user.role === "supplier" || user.role === "admin";
-  // Support decides what happens to Unsourced items (they talk to the
-  // customer); Admin can too.
-  const decidesUnsourced = user.role === "support_agent" || user.role === "admin";
+  const menu = MENU_BY_ROLE[user.role];
+  const isAdmin = user.role === "admin";
+  // Each role's own work list. Admin's Home is an overview, so it has
+  // neither: drafts are under Orders > Draft, and what's to buy is in the
+  // Purchase Queue.
+  const seesDrafts = user.role === "support_agent";
+  const seesPurchaseQueue = user.role === "supplier";
+  // Support and Admins follow up on Unsourced items with the customer; a
+  // Supplier already handed them over, so their Home doesn't ask
+  // (docs/adr/0013-unsourced-and-buy-sheet.md).
+  const followsUp = user.role !== "supplier";
+  const seesBuying = user.role !== "support_agent";
 
   // "Today" (and the greeting below) is server-local time — there's no
   // per-org timezone on the schema yet (see db/schema.ts's orders table), so
   // this matches wherever the app is deployed rather than the store's actual
   // timezone. Good enough for a single-org app; worth a real org.timezone
-  // column if that changes.
+  // column if that changes. The Support Agent's own progress is the
+  // exception: "your best day" has to mean their day, so it uses the role's.
   const now = new Date();
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
+  const startOfToday = startOfDay(now);
+  // "This week" is the last 7 days, the same window Insights opens on.
+  const weekStart = startOfDay(now);
+  weekStart.setDate(weekStart.getDate() - 6);
 
   // Preview cap for the bottom-of-page list — the full count still comes
   // through untouched (draftTotal / purchaseTotal), this only bounds how
   // many rows render before "See all".
   const PREVIEW_CAP = 5;
+  // Fewer here: this list sits above the menu, so it can't push it away.
+  const FOLLOW_UP_CAP = 3;
 
-  const wantsSetup = user.role === "admin" && !(await isSetupDismissed(user.organizationId));
+  const wantsSetup = isAdmin && !(await isSetupDismissed(user.organizationId));
 
-  const { ordersToday, draftTotal, draftPreview, purchaseTotal, purchasePreview, unsourcedCount, setup } = await withCurrentOrganization(
-    async (ctx): Promise<HomeData> => {
+  const { buying, orderCount, progress, draftTotal, draftPreview, purchaseTotal, purchasePreview, followUpTotal, followUps, setup } =
+    await withCurrentOrganization(async (ctx): Promise<HomeData> => {
       const { organizationId, tx } = ctx;
-      const progress = wantsSetup ? await getStoreSetup(ctx) : null;
-      const setup = progress && !(progress.hasStaff && progress.hasProducts) ? progress : null;
+      const storeSetup = wantsSetup ? await getStoreSetup(ctx) : null;
+      const data: HomeData = {
+        buying: null,
+        orderCount: 0,
+        progress: null,
+        draftTotal: 0,
+        draftPreview: [],
+        purchaseTotal: 0,
+        purchasePreview: [],
+        followUpTotal: 0,
+        followUps: [],
+        setup: storeSetup && !(storeSetup.hasStaff && storeSetup.hasProducts) ? storeSetup : null,
+      };
 
-      const rows = await tx
-        .select({ id: orders.id })
-        .from(orders)
-        .where(and(eq(orders.organizationId, organizationId), gte(orders.placedAt, startOfToday)));
-      const ordersToday = rows.length;
+      if (seesBuying) {
+        const [{ placed }] = await tx
+          .select({ placed: sql<number>`count(*)::int` })
+          .from(orders)
+          .where(and(eq(orders.organizationId, organizationId), gte(orders.placedAt, isAdmin ? weekStart : startOfToday)));
+        data.orderCount = placed;
 
-      // Pending Order Items grouped by product (same shape as
-      // purchase-queue/page.tsx, just without the per-customer breakdown or
-      // images this preview doesn't need) — computed for both roles now:
-      // Support sees the count as a heads-up on what's backing up in
-      // Purchasing, Supplier sees the same count as their own to-do total
-      // and, only for them, the actual ranked list below.
-      const pendingRows = await tx
-        .select({ productId: orderItems.productId, productName: products.name, orderId: orderItems.orderId, quantity: orderItems.quantity })
-        .from(orderItems)
-        .innerJoin(products, eq(products.id, orderItems.productId))
-        .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "to_buy")));
-
-      const byProduct = new Map<string, { productId: string; productName: string; totalQuantity: number; orderIds: Set<string> }>();
-      for (const r of pendingRows) {
-        let group = byProduct.get(r.productId);
-        if (!group) {
-          group = { productId: r.productId, productName: r.productName, totalQuantity: 0, orderIds: new Set() };
-          byProduct.set(r.productId, group);
-        }
-        group.totalQuantity += r.quantity;
-        group.orderIds.add(r.orderId);
+        // What was ordered this week, by when the *item* was added, as the
+        // Purchase Queue's own date filter does. A Product counts as bought
+        // once none of its items are left to buy. Unsourced and Cancelled
+        // items are neither bought nor waiting to be.
+        const weekItems = await tx
+          .select({ productId: orderItems.productId, status: orderItems.status })
+          .from(orderItems)
+          .where(
+            and(
+              eq(orderItems.organizationId, organizationId),
+              gte(orderItems.createdAt, weekStart),
+              inArray(orderItems.status, ["to_buy", "purchased", "received", "packed", "sent"]),
+            ),
+          );
+        const all = new Set(weekItems.map((r) => r.productId));
+        const waiting = new Set(weekItems.filter((r) => r.status === "to_buy").map((r) => r.productId));
+        data.buying = { toPurchase: waiting.size, bought: all.size - waiting.size, total: all.size };
       }
-      const groups = Array.from(byProduct.values())
-        .map((g) => ({ productId: g.productId, productName: g.productName, totalQuantity: g.totalQuantity, orderCount: g.orderIds.size }))
-        .sort((a, b) => b.totalQuantity - a.totalQuantity);
-      const purchaseTotal = groups.length;
-      const purchasePreview = seesPurchaseQueue ? groups.slice(0, PREVIEW_CAP) : [];
 
-      const [{ unsourcedCount }] = await tx
-        .select({ unsourcedCount: sql<number>`count(*)::int` })
-        .from(orderItems)
-        .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "unsourced")));
+      if (followsUp) {
+        const unsourced = and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "unsourced"));
+        data.followUps = await tx
+          .select({
+            id: orderItems.id,
+            productName: products.name,
+            quantity: orderItems.quantity,
+            customerName: customers.name,
+            reason: orderItems.unsourcedReason,
+          })
+          .from(orderItems)
+          .innerJoin(products, eq(products.id, orderItems.productId))
+          .innerJoin(orders, eq(orders.id, orderItems.orderId))
+          .innerJoin(customers, eq(customers.id, orders.customerId))
+          .where(unsourced)
+          .orderBy(asc(orderItems.unsourcedAt), asc(orderItems.id))
+          .limit(FOLLOW_UP_CAP);
+        const [{ open }] = await tx.select({ open: sql<number>`count(*)::int` }).from(orderItems).where(unsourced);
+        data.followUpTotal = open;
+      }
+
+      // Pending Order Items grouped by product — the Supplier's to-do list.
+      if (seesPurchaseQueue) {
+        const pendingRows = await tx
+          .select({ productId: orderItems.productId, productName: products.name, orderId: orderItems.orderId, quantity: orderItems.quantity })
+          .from(orderItems)
+          .innerJoin(products, eq(products.id, orderItems.productId))
+          .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "to_buy")));
+
+        const byProduct = new Map<string, { productId: string; productName: string; totalQuantity: number; orderIds: Set<string> }>();
+        for (const r of pendingRows) {
+          let group = byProduct.get(r.productId);
+          if (!group) {
+            group = { productId: r.productId, productName: r.productName, totalQuantity: 0, orderIds: new Set() };
+            byProduct.set(r.productId, group);
+          }
+          group.totalQuantity += r.quantity;
+          group.orderIds.add(r.orderId);
+        }
+        data.purchaseTotal = byProduct.size;
+        data.purchasePreview = Array.from(byProduct.values())
+          .map((g) => ({ productId: g.productId, productName: g.productName, totalQuantity: g.totalQuantity, orderCount: g.orderIds.size }))
+          .sort((a, b) => b.totalQuantity - a.totalQuantity)
+          .slice(0, PREVIEW_CAP);
+      }
 
       // Drafts aren't a "today" thing — one could sit unfinished for days —
       // and only Support ever creates or resumes one (Supplier never sees
       // the wizard that makes one, see (dashboard)/layout.tsx's canCreate
       // gate), so only they get the list below (and the count is 0, not
       // fetched, for anyone else).
-      if (!seesDrafts) return { ordersToday, draftTotal: 0, draftPreview: [], purchaseTotal, purchasePreview, unsourcedCount, setup };
+      if (!seesDrafts) return data;
+
+      // A day of slack: the window is counted in the agent's days, not the
+      // server's, and agentProgress drops whatever falls outside it.
+      const since = new Date(now.getTime() - (BEST_DAY_WINDOW + 1) * 86_400_000);
+      const own = await tx
+        .select({ placedAt: orders.placedAt })
+        .from(orders)
+        .where(and(eq(orders.organizationId, organizationId), eq(orders.createdBy, user.id), gte(orders.placedAt, since)));
+      data.progress = agentProgress(
+        own.flatMap((o) => (o.placedAt ? [o.placedAt] : [])),
+        (date) => todayInRoleTimezone(user.role, date),
+        now,
+      );
 
       const draftRows = await tx
         .select({ id: orders.id, customerName: customers.name })
@@ -171,17 +247,20 @@ export default async function HomePage() {
       const itemCountById = new Map<string, number>();
       for (const r of itemRows) itemCountById.set(r.orderId, (itemCountById.get(r.orderId) ?? 0) + 1);
 
-      return {
-        ordersToday,
-        draftTotal: draftRows.length,
-        draftPreview: draftRows.slice(0, PREVIEW_CAP).map((d) => ({ id: d.id, customerName: d.customerName, itemCount: itemCountById.get(d.id) ?? 0 })),
-        purchaseTotal,
-        purchasePreview,
-        unsourcedCount,
-        setup,
-      };
-    },
-  );
+      data.draftTotal = draftRows.length;
+      data.draftPreview = draftRows
+        .slice(0, PREVIEW_CAP)
+        .map((d) => ({ id: d.id, customerName: d.customerName, itemCount: itemCountById.get(d.id) ?? 0 }));
+      return data;
+    });
+
+  const subline = progress
+    ? agentEncouragement(progress)
+    : followUpTotal > 0
+      ? `${followUpTotal} ${followUpTotal === 1 ? "item" : "items"} to follow up.`
+      : seesPurchaseQueue && buying && buying.toPurchase > 0
+        ? `${buying.toPurchase} ${buying.toPurchase === 1 ? "product" : "products"} to buy.`
+        : null;
 
   return (
     <Screen>
@@ -191,47 +270,107 @@ export default async function HomePage() {
           <div className="font-display text-display-sm tracking-display text-text-strong">
             {greeting(now.getHours())}, {user.name.split(" ")[0]}
           </div>
+          {subline ? <p className="pt-1 font-ui text-small text-text-muted">{subline}</p> : null}
         </div>
 
         {setup ? <SetupChecklist setup={setup} /> : null}
 
-        {/* Waiting on a person, so it goes above everything else: an item
-            the Supplier couldn't buy stays stuck until Support has spoken
-            to the customer. */}
-        {decidesUnsourced && unsourcedCount > 0 ? (
-          <Link
-            href="/unsourced"
-            className="ds-nav-link mx-5 mt-4 flex items-center gap-3 rounded-md border-2 border-surface-invert bg-surface-card px-4 py-3 text-text-strong shadow-raised"
-          >
-            <Icon name="triangle-alert" size={20} />
-            <span className="min-w-0 flex-1">
-              <span className="block font-ui text-body-strong">
-                {unsourcedCount} {unsourcedCount === 1 ? "item needs" : "items need"} a decision
-              </span>
-              <span className="block font-ui text-small text-text-muted">The Supplier couldn&apos;t buy {unsourcedCount === 1 ? "it" : "them"}</span>
-            </span>
-            <Icon name="chevron-right" size={18} />
-          </Link>
+        {buying ? (
+          <StatDial
+            value={buying.toPurchase}
+            label="To purchase"
+            done={buying.bought}
+            total={buying.total}
+            summary={`${buying.bought} of ${buying.total} products bought this week`}
+            side={
+              isAdmin
+                ? [
+                    { value: orderCount, label: "Orders", detail: "this week" },
+                    { value: buying.bought, label: "Bought", detail: `of ${buying.total} products` },
+                  ]
+                : [
+                    { value: buying.bought, label: "Bought", detail: `of ${buying.total} products` },
+                    { value: orderCount, label: "Orders", detail: "today" },
+                  ]
+            }
+          />
         ) : null}
 
-        <div className="flex gap-3 px-5 pt-3">
-          <StatTile value={ordersToday} label="Orders today" />
-          <StatTile value={purchaseTotal} label="To purchase" />
-        </div>
+        {/* An agent is only ever measured against themselves — no ranking
+            against colleagues — and a slower week simply isn't compared. */}
+        {progress ? (
+          <StatDial
+            value={progress.today}
+            label="Your orders today"
+            done={progress.today}
+            total={Math.max(progress.bestBefore, 1)}
+            summary={`Your best day is ${progress.bestBefore}`}
+            side={[
+              {
+                value: progress.week,
+                label: "This week",
+                detail: progress.lastWeek > 0 && progress.week > progress.lastWeek ? `${progress.week - progress.lastWeek} more than last` : undefined,
+              },
+              { value: Math.max(progress.bestBefore, progress.today), label: "Best day", detail: `past ${BEST_DAY_WINDOW} days` },
+            ]}
+          />
+        ) : null}
 
-        <SectionHeader>Shortcuts</SectionHeader>
+        {/* Same module as the Platform Home's "Needs attention": someone is
+            waiting on these, so they go above the menu. */}
+        {followUpTotal > 0 ? (
+          <>
+            <SectionHeader className="mt-3" right={followUpTotal}>
+              Need to follow up
+            </SectionHeader>
+            <div className="mx-5 mb-3 overflow-hidden rounded-md border border-line-hairline bg-surface-card">
+              {followUps.map((d, i) => (
+                <Link
+                  key={d.id}
+                  href={`/unsourced/${d.id}`}
+                  className={cn(
+                    "ds-nav-link flex items-center gap-3 px-4 py-3 text-text-strong",
+                    "transition-colors duration-fast ease-standard hover:bg-surface-hover active:bg-surface-hover",
+                    (i < followUps.length - 1 || followUpTotal > followUps.length) && "border-b border-line-hairline",
+                  )}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-ui text-body-strong">
+                      {d.productName} ×{d.quantity}
+                    </div>
+                    <div className="truncate font-ui text-small text-text-faint">
+                      {d.customerName}
+                      {d.reason ? ` · ${UNSOURCED_REASON_LABEL[d.reason]}` : ""}
+                    </div>
+                  </div>
+                  <Badge status="Unsourced" />
+                </Link>
+              ))}
+              {followUpTotal > followUps.length ? (
+                <Link
+                  href="/unsourced"
+                  className="ds-nav-link block px-4 py-2.5 text-center font-ui text-small-strong text-accent-text transition-colors duration-fast ease-standard active:bg-surface-hover"
+                >
+                  See all {followUpTotal} items
+                </Link>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+
+        <SectionHeader className={followUpTotal > 0 ? undefined : "mt-3"}>Menu</SectionHeader>
         <div className="grid grid-cols-2 gap-3 px-5 pb-6">
-          {shortcuts.map((s) => (
+          {menu.map((s) => (
             <Link
               key={s.href}
               href={s.href}
-              className="ds-nav-link flex flex-col items-center justify-center gap-2.5 rounded-md border border-line-hairline bg-surface-card px-3 py-5 text-text-strong shadow-raised"
+              className="ds-nav-link flex flex-col items-center justify-center gap-2.5 rounded-md border border-line-hairline bg-surface-card px-3 py-5 text-text-strong shadow-raised transition-transform duration-fast ease-standard active:scale-[0.985]"
             >
               <span className="relative flex size-10 items-center justify-center rounded-full bg-surface-raised">
                 <Icon name={s.icon} size={20} />
-                {s.href === "/unsourced" && unsourcedCount > 0 ? (
+                {s.href === "/unsourced" && followUpTotal > 0 ? (
                   <span className="absolute -top-1 -right-2 min-w-5 rounded-full bg-accent px-1.5 text-center font-ui text-[11px] leading-5 font-bold text-accent-ink [font-variant-numeric:tabular-nums]">
-                    {unsourcedCount}
+                    {followUpTotal}
                   </span>
                 ) : null}
               </span>
@@ -242,7 +381,7 @@ export default async function HomePage() {
 
         {/* A bordered panel holding compact rows — deliberately neither the
             flat full-bleed row list (Orders/Customers) nor the icon-tile
-            grid above (Shortcuts): drafts are neither a destination nor a
+            grid above (Menu): drafts are neither a destination nor a
             record, they're unfinished work waiting on you, so this reads as
             its own module rather than blending into either existing
             pattern. */}

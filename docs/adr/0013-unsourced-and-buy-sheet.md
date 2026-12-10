@@ -67,8 +67,8 @@ the order, then two choices:
   place on the order and in history.
 
 Support and Admins decide; a Supplier can read the inbox but not decide.
-Home shows Support and Admins "N items need a decision", and the Unsourced
-shortcut shows a count for everyone.
+Home shows Support and Admins a **Need to follow up** list (the three
+oldest items) and a count on the Unsourced button. A Supplier sees neither.
 
 **Unsourced keeps the Order open.** It counts as an open status for the
 Order (Pending), for Parcels (the order is waiting on it) and for Insights'

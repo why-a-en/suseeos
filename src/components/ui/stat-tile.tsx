@@ -1,7 +1,8 @@
 import { Figure } from "@/components/ui/figure";
 import { cn } from "@/lib/utils";
 
-/** Big numeric readout. Number in the metric sans cut, label in mono micro-caps. */
+/** Boxed numeric readout, Insights only — a screen with no tappable cards to
+ *  confuse it with. Everywhere else a figure sits in a StatStrip. */
 export function StatTile({ value, label, className }: { value: string | number; label: string; className?: string }) {
   return (
     <div className={cn("min-w-0 flex-1 rounded-md border border-line-hairline bg-surface-card px-3.5 py-3 shadow-raised", className)}>

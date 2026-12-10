@@ -8,7 +8,7 @@ import { Screen, ScrollBody, Toolbar, Foot } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SearchField } from "@/components/ui/search-field";
 import { DateRangeFilter } from "@/components/ui/date-range-filter";
-import { StatTile } from "@/components/ui/stat-tile";
+import { Stat, StatStrip } from "@/components/ui/stat-strip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorDialog } from "@/components/ui/error-dialog";
 import { Thumb } from "@/components/ui/thumb";
@@ -166,10 +166,10 @@ export function PurchaseQueueView({
         <TopBar backHref="/home" title="To purchase" eyebrow={roleLabel} />
       )}
       <ScrollBody>
-        <div className="grid grid-cols-2 gap-2 px-5 pt-2 pb-3">
-          <StatTile value={totalUnits} label="units to buy" />
-          <StatTile value={groups.length} label="products" />
-        </div>
+        <StatStrip className="mt-4 mb-1">
+          <Stat value={totalUnits} label="units to buy" />
+          <Stat value={groups.length} label="products" />
+        </StatStrip>
         <Toolbar>
           <SearchField
             value={q}
