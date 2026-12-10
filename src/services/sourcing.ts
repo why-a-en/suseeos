@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { CANT_SOURCE_REASON, orderItems } from "@/db/schema";
 import { PICKABLE_REASONS, type UnsourcedReason } from "@/lib/unsourced";
+import { splitOff } from "./split-line";
 import { ServiceError, type ServiceContext } from "./types";
 
 // What happens when an item can't be bought (docs/adr/0013-unsourced-and-buy-sheet.md).
@@ -30,33 +31,65 @@ export function unsourcedFields(ctx: ServiceContext, reason: UnsourcedReason, no
   };
 }
 
+/** A line to hand over, and how many of it were bought and so stay. */
+export type UnsourcedLine = { orderItemId: string; keep?: number };
+
 /**
- * The buy sheet's "Can't source": hands every given To buy line to Support.
- * All or nothing, like recordPurchase — if any line has moved on (someone
+ * The buy sheet's "Can't source": hands the given To buy lines to Support.
+ * A line bought in part (`keep`) is split: it keeps those units and stays
+ * To buy until they're recorded, and the rest is handed over as a new line.
+ * All or nothing, like recordPurchase: if any line has moved on (someone
  * bought it from another phone), nothing is written and the caller is told
- * to refresh. Returns the number of units handed over.
+ * to refresh. Returns the units and the lines now with Support, which is
+ * what undoUnsourced takes.
  */
 export async function markUnsourced(
   ctx: ServiceContext,
-  input: { orderItemIds: string[]; reason: UnsourcedReason; note?: string | null },
-): Promise<number> {
-  const ids = [...new Set(input.orderItemIds)];
+  input: { lines: UnsourcedLine[]; reason: UnsourcedReason; note?: string | null },
+): Promise<{ units: number; orderItemIds: string[] }> {
+  const keepById = new Map(input.lines.map((l) => [l.orderItemId, l.keep ?? 0]));
+  const ids = [...keepById.keys()];
   if (ids.length === 0) throw new ServiceError("Nothing to hand over.");
   if (!(PICKABLE_REASONS as readonly string[]).includes(input.reason)) throw new ServiceError("Pick a reason.");
   const note = cleanNote(input.note);
 
   const rows = await ctx.tx
-    .select({ id: orderItems.id, quantity: orderItems.quantity })
+    .select({
+      id: orderItems.id,
+      orderId: orderItems.orderId,
+      productId: orderItems.productId,
+      quantity: orderItems.quantity,
+      unitPrice: orderItems.unitPrice,
+      retryNote: orderItems.retryNote,
+      createdAt: orderItems.createdAt,
+    })
     .from(orderItems)
     .where(and(eq(orderItems.organizationId, ctx.organizationId), inArray(orderItems.id, ids), eq(orderItems.status, "to_buy")))
     .for("update");
-  if (rows.length !== ids.length) throw new ServiceError("Some of these items were already updated. Refresh and try again.");
+  // A `keep` that's no longer less than the line is the same thing: the line
+  // changed after the Supplier's screen loaded.
+  const stale = rows.some((r) => {
+    const keep = keepById.get(r.id) ?? 0;
+    return !Number.isInteger(keep) || keep < 0 || keep >= r.quantity;
+  });
+  if (rows.length !== ids.length || stale) {
+    throw new ServiceError("Some of these items were already updated. Refresh and try again.");
+  }
 
-  await ctx.tx
-    .update(orderItems)
-    .set(unsourcedFields(ctx, input.reason, note, new Date()))
-    .where(inArray(orderItems.id, ids));
-  return rows.reduce((n, r) => n + r.quantity, 0);
+  const fields = unsourcedFields(ctx, input.reason, note, new Date());
+  const whole = rows.filter((r) => !keepById.get(r.id)).map((r) => r.id);
+  const orderItemIds = [...whole];
+  let units = 0;
+
+  if (whole.length) await ctx.tx.update(orderItems).set(fields).where(inArray(orderItems.id, whole));
+  for (const row of rows) {
+    const keep = keepById.get(row.id) ?? 0;
+    units += row.quantity - keep;
+    if (keep === 0) continue;
+    await ctx.tx.update(orderItems).set({ quantity: keep }).where(eq(orderItems.id, row.id));
+    orderItemIds.push(await splitOff(ctx, row, row.quantity - keep, fields));
+  }
+  return { units, orderItemIds };
 }
 
 async function lockUnsourced(ctx: ServiceContext, orderItemId: string) {

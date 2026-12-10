@@ -17,19 +17,22 @@ export function PhotoGallery({
   current,
   onCurrent,
   onOpen,
+  aspect = "aspect-[4/3]",
 }: {
   images: string[];
   name: string;
   current: number;
   onCurrent: (i: number) => void;
   onOpen: (i: number) => void;
+  /** The frame's shape, as an aspect-ratio class. */
+  aspect?: string;
 }) {
   const strip = useRef<HTMLDivElement>(null);
 
   if (images.length === 0) {
     return (
       <div
-        className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-md border border-line-hairline text-text-faint"
+        className={cn("flex w-full flex-col items-center justify-center gap-2 rounded-md border border-line-hairline text-text-faint", aspect)}
         style={{ background: HATCH }}
       >
         <Icon name="image-off" size={22} />
@@ -56,7 +59,10 @@ export function PhotoGallery({
       <div
         ref={strip}
         onScroll={handleScroll}
-        className="flex aspect-[4/3] w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-md border border-line-hairline bg-surface-sunken [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={cn(
+          "flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-md border border-line-hairline bg-surface-sunken [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          aspect,
+        )}
       >
         {images.map((src, i) => (
           <button

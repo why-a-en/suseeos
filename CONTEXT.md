@@ -153,13 +153,16 @@ capability, so it's not worth the extra manual step.
 The Supplier's dedicated view: To buy Order Items grouped by Product,
 across every Order and Customer, so the Supplier can batch-purchase
 everyone's request for the same Product in one pass. Each Product opens in
-a **buy sheet** (photos, every Source Link, Save photo, Copy name), and is
-added to one Purchase ("Add to purchase, next"); recording it asks how many of
-each were actually bought. A line bought in part is split, and its
-**Shortfall** (the unbought rest) either stays in the queue marked
-"short" or goes to Support as Unsourced (ADR-0009, ADR-0013).
-**Can't source**: the Supplier handing a Product to Support as Unsourced,
-with a reason. It no longer cancels anything by itself.
+a **buy sheet** (photos, every Source Link, Save photo, Copy name), where
+the Supplier marks how many of each Combination they bought. A line bought
+in part is split when the Purchase is recorded, and its **Shortfall** (the
+unbought rest) stays in the queue marked "short" (ADR-0009, ADR-0013).
+**Draft purchase**: what one Supplier has marked bought but not recorded
+yet, kept on their device. Recording it creates one Purchase (ADR-0014). On
+screen it has no name, only "bought".
+_Avoid_: Cart, basket.
+**Can't source**: the Supplier handing the Order Items they pick to
+Support as Unsourced, with a reason. It no longer cancels anything by itself.
 _Avoid_: Pending orders, buyer view.
 
 ### Purchase

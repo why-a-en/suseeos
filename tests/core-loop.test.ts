@@ -129,7 +129,7 @@ describe("core loop: order → buy → unsourced → receive → pack → send",
       }),
     );
     expect(bought).toMatchObject({ purchased: 2, unsourced: 1 });
-    await as(supplierId, (ctx) => markUnsourced(ctx, { orderItemIds: [cap.id], reason: "sold_out", note: "Gone everywhere" }));
+    await as(supplierId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: cap.id }], reason: "sold_out", note: "Gone everywhere" }));
 
     rows = await lines(orderId);
     const shirtsBought = rows.find((r) => r.id === shirt.id)!;

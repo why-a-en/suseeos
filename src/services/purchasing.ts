@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { orderItemModifiers, orderItems, purchasePhotos, purchases, purchasePlatformEnum } from "@/db/schema";
+import { orderItems, purchasePhotos, purchases, purchasePlatformEnum } from "@/db/schema";
 import { unsourcedFields } from "./sourcing";
+import { splitOff } from "./split-line";
 import { ServiceError, type ServiceContext } from "./types";
 
 // Purchase Queue writes. No `next/*` imports — see ./types.ts.
@@ -220,34 +221,8 @@ export async function recordPurchase(
 
     if (short === 0) continue;
 
-    const [remainder] = await ctx.tx
-      .insert(orderItems)
-      .values({
-        organizationId: ctx.organizationId,
-        orderId: row.orderId,
-        productId: row.productId,
-        quantity: short,
-        // Same line, same price — the remainder isn't a new sale.
-        unitPrice: row.unitPrice,
-        createdAt: row.createdAt,
-        splitFromId: row.id,
-        ...(cantSource ? handOver : { status: "to_buy" as const, retryNote: row.retryNote }),
-      })
-      .returning({ id: orderItems.id });
-
-    const options = await ctx.tx
-      .select({ modifierOptionId: orderItemModifiers.modifierOptionId })
-      .from(orderItemModifiers)
-      .where(eq(orderItemModifiers.orderItemId, row.id));
-    if (options.length) {
-      await ctx.tx.insert(orderItemModifiers).values(
-        options.map((o) => ({
-          organizationId: ctx.organizationId,
-          orderItemId: remainder.id,
-          modifierOptionId: o.modifierOptionId,
-        })),
-      );
-    }
+    // Kept To buy, the rest keeps any retry note from Support with it.
+    await splitOff(ctx, row, short, cantSource ? handOver : { status: "to_buy" });
   }
 
   return result;

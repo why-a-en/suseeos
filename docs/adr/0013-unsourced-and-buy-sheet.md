@@ -35,6 +35,9 @@ needed to buy that one product:
 **Add to purchase, next** puts it in the basket and moves to the next
 product. The basket and the Record purchase step (ADR-0011) are unchanged.
 
+> **Superseded by [ADR-0014](./0014-draft-purchase.md).** The buy sheet now
+> asks how many were bought.
+
 **Source Links are kept, as many as the product has; platform guessing is
 not.** A link is shown by its note, or else its host (`linkHost`). We no
 longer map hosts to a "Lazada"/"TikTok" brand.
