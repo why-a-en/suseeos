@@ -104,12 +104,13 @@ async function lockUnsourced(ctx: ServiceContext, orderItemId: string) {
 }
 
 /**
- * Support's "Try again": back to To buy, with a note for the Supplier
+ * Support's "Try again": back to To buy, with a required note for the Supplier
  * ("customer is OK with Black instead"). The Unsourced fields stay, so the
  * Closed tab can still say why it was handed over.
  */
-export async function retryUnsourced(ctx: ServiceContext, input: { orderItemId: string; note?: string | null }): Promise<void> {
+export async function retryUnsourced(ctx: ServiceContext, input: { orderItemId: string; note: string }): Promise<void> {
   const note = cleanNote(input.note);
+  if (!note) throw new ServiceError("Add a note so the Supplier knows what to do differently.");
   await lockUnsourced(ctx, input.orderItemId);
   await ctx.tx
     .update(orderItems)

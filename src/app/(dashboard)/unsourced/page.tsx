@@ -6,51 +6,51 @@ import { TopBar } from "@/components/ui/top-bar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Thumb } from "@/components/ui/thumb";
 import { Badge } from "@/components/ui/badge";
-import { Icon } from "@/components/icon";
 import { itemStatusLabel } from "@/lib/item-status";
+import { groupByCustomer } from "@/lib/group-by-customer";
+import { initials } from "@/lib/initials";
 import { UNSOURCED_REASON_LABEL } from "@/lib/unsourced";
 import { cn } from "@/lib/utils";
 import { loadUnsourcedList, parseUnsourcedTab, type UnsourcedItem, type UnsourcedTab } from "./query";
 import { timeAgo } from "./time-ago";
 
 /**
- * Support's inbox for items a Supplier couldn't buy
- * (docs/adr/0013-unsourced-and-buy-sheet.md). "Needs decision" is the to-do
- * list, oldest first: each row already says the Supplier's reason and note,
- * so most calls to the customer can start from here. "Closed" is what was
- * decided — sent back to buy, or cancelled — including can't-source cancels
- * from before Unsourced existed.
+ * Support's list of customers to follow up with, about items a Supplier
+ * couldn't buy (docs/adr/0013-unsourced-and-buy-sheet.md). One row per
+ * customer, longest waiting first, so it's one call however many items.
+ * "Closed" is what was decided, item by item: sent back to buy, or
+ * cancelled, including can't-source cancels from before Unsourced existed.
  *
- * Every role can read it: Support decides, a Supplier sees what happened to
- * what they handed over, an Admin does either.
+ * Every role can read it: Support and Admins decide, a Supplier sees what
+ * happened to what they handed over.
  */
 export default async function UnsourcedPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const tab = parseUnsourcedTab((await searchParams).tab);
-  const { items, openCount } = await withCurrentOrganization(({ organizationId, tx }) => loadUnsourcedList(tx, organizationId, tab));
+  const { items, customerCount } = await withCurrentOrganization(({ organizationId, tx }) => loadUnsourcedList(tx, organizationId, tab));
 
   return (
     <Screen>
-      <TopBar backHref="/home" title="Unsourced" eyebrow={openCount ? `${openCount} need a decision` : "all decided"} />
+      <TopBar backHref="/home" title="Unsourced" eyebrow={customerCount ? `${customerCount} ${customerCount === 1 ? "customer" : "customers"} waiting` : "all followed up"} />
       <Toolbar>
-        <Tabs tab={tab} openCount={openCount} />
+        <Tabs tab={tab} openLabel={user.role === "supplier" ? "With Support" : "Need to follow up"} count={customerCount} />
       </Toolbar>
       <ScrollBody>
         {items.length === 0 ? (
           <EmptyState
             icon="check-check"
-            title={tab === "open" ? "Nothing to decide." : "Nothing closed yet."}
+            title={tab === "open" ? "No one to follow up." : "Nothing closed yet."}
             body={
               tab === "open"
-                ? "When a Supplier can't buy something, it comes here so Support can decide with the customer."
+                ? "When a Supplier can't buy something, the customer shows up here for Support to call."
                 : "Items you send back to buy or cancel are listed here."
             }
           />
         ) : (
           <ul className="list-none pb-12">
-            {items.map((item) => (
-              <UnsourcedRow key={item.id} item={item} tab={tab} />
-            ))}
+            {tab === "open"
+              ? groupByCustomer(items).map((g) => <CustomerRow key={g.customerId} customerId={g.customerId} items={g.items} />)
+              : items.map((item) => <ClosedRow key={item.id} item={item} />)}
           </ul>
         )}
       </ScrollBody>
@@ -58,9 +58,9 @@ export default async function UnsourcedPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function Tabs({ tab, openCount }: { tab: UnsourcedTab; openCount: number }) {
+function Tabs({ tab, openLabel, count }: { tab: UnsourcedTab; openLabel: string; count: number }) {
   const options: { value: UnsourcedTab; label: string; href: string }[] = [
-    { value: "open", label: openCount ? `Needs decision · ${openCount}` : "Needs decision", href: "/unsourced" },
+    { value: "open", label: count ? `${openLabel} · ${count}` : openLabel, href: "/unsourced" },
     { value: "closed", label: "Closed", href: "/unsourced?tab=closed" },
   ];
   return (
@@ -90,7 +90,41 @@ function outcome(item: UnsourcedItem): string {
   return "Decided";
 }
 
-function UnsourcedRow({ item, tab }: { item: UnsourcedItem; tab: UnsourcedTab }) {
+function CustomerRow({ customerId, items }: { customerId: string; items: UnsourcedItem[] }) {
+  const { customerName, unsourcedAt } = items[0];
+  return (
+    <li className="border-t border-line-hairline first:border-t-0">
+      <Link
+        href={`/unsourced/customer/${customerId}`}
+        className="flex items-start gap-3 px-5 py-3 text-text-strong no-underline outline-none transition-colors duration-fast ease-standard active:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]"
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-wash font-mono text-label tracking-[0.04em] text-accent-text"
+        >
+          {initials(customerName)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="truncate font-ui text-body-strong">{customerName}</span>
+            {unsourcedAt ? <span className="shrink-0 font-ui text-small text-text-faint">{timeAgo(unsourcedAt)}</span> : null}
+          </span>
+          {items.map((item) => (
+            <span key={item.id} className="mt-1 block">
+              <span className="block truncate font-ui text-small text-text-body">
+                {item.productName}
+                {item.selection ? `, ${item.selection}` : ""} ×{item.quantity}
+              </span>
+              {item.reason ? <span className="block font-ui text-small text-text-faint">{UNSOURCED_REASON_LABEL[item.reason]}</span> : null}
+            </span>
+          ))}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function ClosedRow({ item }: { item: UnsourcedItem }) {
   return (
     <li className="border-t border-line-hairline first:border-t-0">
       <Link
@@ -105,7 +139,6 @@ function UnsourcedRow({ item, tab }: { item: UnsourcedItem; tab: UnsourcedTab })
           <span className="mt-0.5 block truncate font-ui text-small text-text-faint">
             {item.customerName}
             {item.selection ? ` · ${item.selection}` : ""}
-            {tab === "open" && item.unsourcedAt ? ` · ${timeAgo(item.unsourcedAt)}` : ""}
           </span>
           {item.reason ? (
             <span className="mt-1.5 inline-block rounded-xs border border-surface-invert px-1.5 font-ui text-small-strong">
@@ -113,9 +146,9 @@ function UnsourcedRow({ item, tab }: { item: UnsourcedItem; tab: UnsourcedTab })
             </span>
           ) : null}
           {item.note ? <span className="mt-1 block font-ui text-small text-text-body">“{item.note}”</span> : null}
-          {tab === "closed" ? <span className="mt-1 block font-ui text-small text-text-muted">{outcome(item)}</span> : null}
+          <span className="mt-1 block font-ui text-small text-text-muted">{outcome(item)}</span>
         </span>
-        {tab === "closed" ? <Badge status={itemStatusLabel(item.status)} /> : <Icon name="chevron-right" size={16} color="var(--color-text-faint)" />}
+        <Badge status={itemStatusLabel(item.status)} />
       </Link>
     </li>
   );

@@ -55,11 +55,12 @@ left short at the record step, if the Supplier chose Can't source, goes the
 same way with the reason "Couldn't get enough".
 
 **Support decides, after talking to the customer.** `/unsourced` becomes
-Support's inbox. **Needs decision** lists items oldest first, with reason
-and note. The item page has the customer's phone, the order and the rest of
-the order, then two choices:
+Support's inbox. **Need to follow up** lists customers, longest waiting
+first: one row each, however many items, so it's one call. The customer's
+page has their phone, everything they can't get and what's still coming,
+then two choices on each item:
 
-- **Try again** puts it back To buy, with an optional note the Supplier
+- **Try again** puts it back To buy, with a required note the Supplier
   sees on the line, marked *retry*. The usual case: the customer will take
   Black instead, or a new link has been added to the product.
 - **Cancel item** is final, and only once the customer has been told. It

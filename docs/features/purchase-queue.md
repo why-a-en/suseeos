@@ -80,11 +80,11 @@ the app to go and buy doesn't lose it. If something in it is no longer To
 buy (cancelled, or bought by someone else), the screen says so.
 
 **Unsourced** (`/unsourced`, Support's inbox; Home shortcut for every role).
-**Needs decision** lists items oldest first with the Supplier's reason and
-note; **Closed** lists what was decided. The item page
-(`/unsourced/<itemId>`) shows the product, the Supplier's reason, note, who
-and when, the customer with a tap-to-call phone, the order, and the rest of
-the order. Support and Admins get **Try again** (an optional note for the
+**Need to follow up** lists customers, longest waiting first, with what
+each can't get; **Closed** lists what was decided. The customer page
+(`/unsourced/customer/<customerId>`) shows a tap-to-call phone, every item
+they can't get (reason, note, who and when, order) and what's still
+coming. On each item, Support and Admins get **Try again** (with a note for the
 Supplier) and **Cancel item · customer told** (confirmed first). Home shows
 Support and Admins "N items need a decision".
 
@@ -100,7 +100,7 @@ a link to the new Purchase.
 | …the part not bought | Supplier, Admin | Stays To buy, back on the list, labelled short. | `order_items` | `recordPurchase` |
 | Can't source (buy sheet) | Supplier, Admin | Every ticked line moves to Unsourced with the reason, note, who and when. A part-bought line splits: the bought units stay. All or nothing. | `order_items` | `markUnsourced` |
 | Undo a hand-over | Whoever handed it over, within 2 minutes | Back to To buy; the reason and note are cleared. | `order_items` | `undoUnsourced` |
-| Try again | Support, Admin | Unsourced → To buy, with an optional note shown on the line as *retry*. The original reason is kept. | `order_items` | `retryUnsourced` |
+| Try again | Support, Admin | Unsourced → To buy, with a required note shown on the line as *retry*. The original reason is kept. | `order_items` | `retryUnsourced` |
 | Cancel item | Support, Admin | Unsourced → Cancelled, with the can't-source reason. Final. | `order_items` | `cancelUnsourced` |
 
 Editing a Purchase afterwards (adding invoice photos, fixing the total)
