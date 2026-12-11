@@ -106,58 +106,67 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
   const pipelineMax = Math.max(1, ...Object.values(data.pipeline));
 
   return (
-    <Screen>
+    <Screen wide>
       <TopBar brand title="Insights" eyebrow="Admin" />
       <ScrollBody>
-        <RangeToggle>
-          <div className="grid grid-cols-2 gap-3 px-5 pt-4">
-            <StatTile value={data.orderCount} label="Orders" />
-            <StatTile value={`${compact.format(data.sales)}${data.salesIncomplete ? "+" : ""}`} label="Sales · MMK" />
-            <StatTile value={data.customerCount} label="Customers" />
-            <StatTile value={data.cancelledCount} label="Cancelled items" />
-          </div>
-          {data.salesIncomplete ? (
-            <p className="px-5 pt-2 font-ui text-small text-text-faint">+ Some products have no price, so sales is a minimum.</p>
-          ) : null}
+        <div className="md:mx-auto md:max-w-[960px] md:px-3 md:pt-2">
+          <RangeToggle>
+            <div className="grid grid-cols-2 gap-3 px-5 pt-4 md:grid-cols-4">
+              <StatTile value={data.orderCount} label="Orders" />
+              <StatTile value={`${compact.format(data.sales)}${data.salesIncomplete ? "+" : ""}`} label="Sales · MMK" />
+              <StatTile value={data.customerCount} label="Customers" />
+              <StatTile value={data.cancelledCount} label="Cancelled items" />
+            </div>
+            {data.salesIncomplete ? (
+              <p className="px-5 pt-2 font-ui text-small text-text-faint">+ Some products have no price, so sales is a minimum.</p>
+            ) : null}
 
-          <SectionHeader sticky={false} className="mt-3" right="items">
-            Pipeline
-          </SectionHeader>
-          <div className="grid gap-2.5 px-5 pb-2">
-            {PIPELINE.map(({ status, label }) => {
-              const n = data.pipeline[status];
-              return (
-                <div key={status} className="flex items-center gap-3">
-                  <span className="w-20 shrink-0 font-ui text-small text-text-muted">{label}</span>
-                  <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-sunken">
-                    <div className="h-full rounded-full bg-surface-invert" style={{ width: `${(n / pipelineMax) * 100}%` }} />
-                  </div>
-                  <span className="w-8 shrink-0 text-right font-ui text-small-strong text-text-strong [font-variant-numeric:tabular-nums]">{n}</span>
+            {/* Tablet: pipeline and top products side by side. */}
+            <div className="md:grid md:grid-cols-2 md:items-start md:gap-2">
+              <div>
+                <SectionHeader sticky={false} className="mt-3" right="items">
+                  Pipeline
+                </SectionHeader>
+                <div className="grid gap-2.5 px-5 pb-2">
+                  {PIPELINE.map(({ status, label }) => {
+                    const n = data.pipeline[status];
+                    return (
+                      <div key={status} className="flex items-center gap-3">
+                        <span className="w-20 shrink-0 font-ui text-small text-text-muted">{label}</span>
+                        <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-sunken">
+                          <div className="h-full rounded-full bg-surface-invert" style={{ width: `${(n / pipelineMax) * 100}%` }} />
+                        </div>
+                        <span className="w-8 shrink-0 text-right font-ui text-small-strong text-text-strong [font-variant-numeric:tabular-nums]">{n}</span>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
+              </div>
 
-          <SectionHeader sticky={false} className="mt-3">
-            Top products
-          </SectionHeader>
-          {data.topProducts.length === 0 ? (
-            <p className="px-5 pb-6 font-ui text-small text-text-faint">No orders placed in this window yet.</p>
-          ) : (
-            <ol className="mx-5 mb-6 overflow-hidden rounded-md border border-line-hairline bg-surface-card">
-              {data.topProducts.map((p, i) => (
-                <li
-                  key={p.productId}
-                  className={"flex items-center gap-3 px-4 py-3 " + (i < data.topProducts.length - 1 ? "border-b border-line-hairline" : "")}
-                >
-                  <span className="w-4 shrink-0 font-mono text-label text-text-faint">{i + 1}</span>
-                  <span className="min-w-0 flex-1 truncate font-ui text-body-strong text-text-strong">{p.name}</span>
-                  <span className="shrink-0 font-ui text-small text-text-muted [font-variant-numeric:tabular-nums]">{p.quantity} pcs</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </RangeToggle>
+              <div>
+                <SectionHeader sticky={false} className="mt-3">
+                  Top products
+                </SectionHeader>
+                {data.topProducts.length === 0 ? (
+                  <p className="px-5 pb-6 font-ui text-small text-text-faint">No orders placed in this window yet.</p>
+                ) : (
+                  <ol className="mx-5 mb-6 overflow-hidden rounded-md border border-line-hairline bg-surface-card">
+                    {data.topProducts.map((p, i) => (
+                      <li
+                        key={p.productId}
+                        className={"flex items-center gap-3 px-4 py-3 " + (i < data.topProducts.length - 1 ? "border-b border-line-hairline" : "")}
+                      >
+                        <span className="w-4 shrink-0 font-mono text-label text-text-faint">{i + 1}</span>
+                        <span className="min-w-0 flex-1 truncate font-ui text-body-strong text-text-strong">{p.name}</span>
+                        <span className="shrink-0 font-ui text-small text-text-muted [font-variant-numeric:tabular-nums]">{p.quantity} pcs</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </div>
+          </RangeToggle>
+        </div>
       </ScrollBody>
     </Screen>
   );

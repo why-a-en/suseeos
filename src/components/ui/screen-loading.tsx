@@ -253,7 +253,7 @@ export function LoadingHeadline() {
  *  it's a record's name. */
 export function WebLoading({ title, rows = 7 }: { title?: string; rows?: number }) {
   return (
-    <Screen className="hidden md:flex">
+    <Screen wide className="hidden md:flex">
       <div className="mx-auto grid w-full max-w-[1224px] gap-5.5 px-8 pt-7">
         <div className="flex min-h-12 items-center">
           {title ? (

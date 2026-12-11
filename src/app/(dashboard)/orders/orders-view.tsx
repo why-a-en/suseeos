@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { debounce, useQueryState } from "nuqs";
-import { Screen, Toolbar, ScrollBody } from "@/components/ui/screen";
+import { Screen, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { IconButton } from "@/components/ui/icon-button";
 import { SearchField } from "@/components/ui/search-field";
@@ -16,6 +16,7 @@ import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
 import { ToastFromQuery } from "@/components/toast-from-query";
 import { Badge } from "@/components/ui/badge";
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, type OrderStatus } from "@/lib/order-status";
+import { DataViews, ViewToggle, useListView, type Column } from "@/components/ui/data-views";
 import { loadMoreOrdersAction } from "./actions";
 
 const ORDER_STATUSES = ["pending", "completed", "cancelled", "draft"] as const satisfies readonly OrderStatus[];
@@ -43,6 +44,59 @@ const STATUS_EMPTY: Record<OrderStatus, string> = {
   cancelled: "No cancelled orders",
   draft: "No draft orders",
 };
+
+// Tablet table and cards (DataViews). Same fields as the phone row.
+const COLUMNS: Column<OrderRowData>[] = [
+  {
+    key: "number",
+    header: "Order",
+    className: "w-24",
+    cell: (o) => <span className="font-mono text-label tracking-label text-text-muted">#{o.orderNumber}</span>,
+  },
+  {
+    key: "customer",
+    header: "Customer",
+    cell: (o) => <span className="font-ui text-body-strong text-text-strong">{o.customerName}</span>,
+  },
+  { key: "by", header: "Logged by", className: "hidden lg:table-cell", cell: (o) => o.creatorName },
+  {
+    key: "progress",
+    header: "Progress",
+    cell: (o) => <span className="text-text-muted">{o.progress ?? "—"}</span>,
+  },
+  {
+    key: "placed",
+    header: "Placed",
+    cell: (o) => <time className="[font-variant-numeric:tabular-nums]">{o.createdAtLabel}</time>,
+  },
+  {
+    key: "status",
+    header: "Status",
+    cell: (o) => <Badge tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status]}</Badge>,
+  },
+];
+
+function OrderCard({ order }: { order: OrderRowData }) {
+  return (
+    <>
+      <span className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-mono text-label tracking-label text-text-faint uppercase">
+          #{order.orderNumber} · {order.createdAtLabel}
+        </span>
+        <Badge tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
+      </span>
+      <span className="truncate font-display text-display-sm tracking-display text-text-strong">{order.customerName}</span>
+      <span className="flex items-center justify-between gap-2 border-t border-line-hairline pt-2.5 font-ui text-small text-text-faint">
+        <span className="truncate">By {order.creatorName}</span>
+        {order.progress ? <span className="shrink-0 text-text-muted">{order.progress}</span> : null}
+      </span>
+    </>
+  );
+}
+
+function orderHref(order: OrderRowData) {
+  return order.isDraft ? `/orders/new?draft=${order.id}` : `/orders/${order.id}`;
+}
 
 export interface OrderRowData {
   id: string;
@@ -139,14 +193,27 @@ export function OrdersView({
     });
   }
 
+  const [view, setView] = useListView("orders");
   const rangeLabel = dateWindowSentence(dateWindow);
   const dateFiltered = dateWindow.custom || dateWindow.range !== "all";
 
   // No client-side filtering left — every row here already matched in SQL.
   const filtered = [...orders, ...appended];
 
+  const emptyState = (
+    <EmptyState
+      icon="receipt"
+      title={q || dateFiltered || status !== DEFAULT_STATUS ? "No match." : "Nothing in progress."}
+      body={
+        q
+          ? `No ${ORDER_STATUS_LABEL[status].toLowerCase()} orders under that name${rangeLabel ? " " + rangeLabel : ""}.`
+          : `${STATUS_EMPTY[status]}${rangeLabel ? " " + rangeLabel : ""}.`
+      }
+    />
+  );
+
   return (
-    <Screen>
+    <Screen wide>
       <ToastFromQuery param="placed" message="Order placed." />
       <ToastFromQuery param="draftDeleted" message="Draft deleted." />
       <TopBar
@@ -154,7 +221,10 @@ export function OrdersView({
         backHref={isTab ? undefined : "/home"}
         title="Orders"
         right={
-          canCreate ? <IconButton icon="plus" label="New order" href="/orders/new" variant="solid" /> : null
+          <>
+            <ViewToggle value={view} onChange={setView} />
+            {canCreate ? <IconButton icon="plus" label="New order" href="/orders/new" variant="solid" /> : null}
+          </>
         }
       />
       {/* Search and the date trigger share one row — the date control stays
@@ -176,63 +246,73 @@ export function OrdersView({
           Fading it is what distinguishes "no matches" from "not asked yet" —
           without it, a slow query looks like a confident wrong answer, which
           is the exact failure this whole change set out to remove. */}
-      <ScrollBody className={isFiltering ? "opacity-55 transition-opacity duration-fast ease-standard" : "transition-opacity duration-fast ease-standard"}>
-        {filtered.length === 0 ? (
-          <EmptyState
-            icon="receipt"
-            title={q || dateFiltered || status !== DEFAULT_STATUS ? "No match." : "Nothing in progress."}
-            body={
-              q
-                ? `No ${ORDER_STATUS_LABEL[status].toLowerCase()} orders under that name${rangeLabel ? " " + rangeLabel : ""}.`
-                : `${STATUS_EMPTY[status]}${rangeLabel ? " " + rangeLabel : ""}.`
-            }
-          />
-        ) : (
-          filtered.map((order) => (
-            <Row key={order.id} href={order.isDraft ? `/orders/new?draft=${order.id}` : `/orders/${order.id}`} className="min-h-[62px]">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-ui text-body-strong text-text-strong">
-                  <span className="text-text-faint">#{order.orderNumber}</span> {order.customerName}
-                </span>
-                <span className="mt-0.5 block truncate font-ui text-small text-text-faint">
-                  By {order.creatorName}
-                  {order.progress ? <span className="text-text-muted">{"  ·  " + order.progress}</span> : null}
-                </span>
-              </span>
-              {/* Status over date: the badge is the order's own derived
-                  status (pill-shaped, so it never reads as an item's square
-                  lifecycle chip); the date is when it was logged. */}
-              <span className="flex shrink-0 flex-col items-end gap-1">
-                <Badge tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
-                <time className="font-mono text-label tracking-label uppercase text-text-faint [font-variant-numeric:tabular-nums]">
-                  {order.createdAtLabel}
-                </time>
-              </span>
-              <Icon name="chevron-right" size={16} color="var(--color-text-faint)" />
-            </Row>
-          ))
-        )}
+      <DataViews
+        className={isFiltering ? "opacity-55 transition-opacity duration-fast ease-standard" : "transition-opacity duration-fast ease-standard"}
+        rows={filtered}
+        rowKey={(o) => o.id}
+        rowHref={orderHref}
+        rowLabel={(o) => `Order ${o.orderNumber}, ${o.customerName}`}
+        columns={COLUMNS}
+        card={(o) => <OrderCard order={o} />}
+        view={view}
+        noun="orders"
+        hasMore={cursor !== null}
+        loadingMore={isLoadingMore}
+        onLoadMore={loadMore}
+        resetKey={filterKey}
+        empty={emptyState}
+        phone={
+          <>
+            {filtered.length === 0 ? (
+              emptyState
+            ) : (
+              filtered.map((order) => (
+                <Row key={order.id} href={orderHref(order)} className="min-h-[62px]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-ui text-body-strong text-text-strong">
+                      <span className="text-text-faint">#{order.orderNumber}</span> {order.customerName}
+                    </span>
+                    <span className="mt-0.5 block truncate font-ui text-small text-text-faint">
+                      By {order.creatorName}
+                      {order.progress ? <span className="text-text-muted">{"  ·  " + order.progress}</span> : null}
+                    </span>
+                  </span>
+                  {/* Status over date: the badge is the order's own derived
+                      status (pill-shaped, so it never reads as an item's square
+                      lifecycle chip); the date is when it was logged. */}
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    <Badge tone={ORDER_STATUS_TONE[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
+                    <time className="font-mono text-label tracking-label uppercase text-text-faint [font-variant-numeric:tabular-nums]">
+                      {order.createdAtLabel}
+                    </time>
+                  </span>
+                  <Icon name="chevron-right" size={16} color="var(--color-text-faint)" />
+                </Row>
+              ))
+            )}
 
-        {/* Keyset paging, not page numbers. The log is reverse-chronological
-            and new orders land at the top, so OFFSET would shift rows under
-            the reader — place an order while someone is deep in the list and
-            they'd see a row twice. A cursor is anchored to a row, so it can't
-            drift. "Load more" also keeps the scroll position, which numbered
-            pages lose and which matters more here than anywhere: this is a
-            phone, and the rows are the full width of it. */}
-        {cursor ? (
-          <div className="px-5 py-4">
-            <Button full variant="secondary" icon="chevron-down" disabled={isLoadingMore} onClick={loadMore}>
-              {isLoadingMore ? "Loading…" : "Load more"}
-            </Button>
-          </div>
-        ) : filtered.length > 0 ? (
-          <p className="px-5 pt-3 pb-6 text-center font-ui text-small text-text-faint">
-            {filtered.length === 1 ? "That's the only order" : `That's all ${filtered.length}`}
-            {rangeLabel ? ` ${rangeLabel}` : ""}.
-          </p>
-        ) : null}
-      </ScrollBody>
+            {/* Keyset paging, not page numbers. The log is reverse-chronological
+                and new orders land at the top, so OFFSET would shift rows under
+                the reader — place an order while someone is deep in the list and
+                they'd see a row twice. A cursor is anchored to a row, so it can't
+                drift. "Load more" also keeps the scroll position, which numbered
+                pages lose and which matters more here than anywhere: this is a
+                phone, and the rows are the full width of it. */}
+            {cursor ? (
+              <div className="px-5 py-4">
+                <Button full variant="secondary" icon="chevron-down" disabled={isLoadingMore} onClick={loadMore}>
+                  {isLoadingMore ? "Loading…" : "Load more"}
+                </Button>
+              </div>
+            ) : filtered.length > 0 ? (
+              <p className="px-5 pt-3 pb-6 text-center font-ui text-small text-text-faint">
+                {filtered.length === 1 ? "That's the only order" : `That's all ${filtered.length}`}
+                {rangeLabel ? ` ${rangeLabel}` : ""}.
+              </p>
+            ) : null}
+          </>
+        }
+      />
     </Screen>
   );
 }

@@ -18,9 +18,31 @@ import { ScrollBar } from "@/components/ui/scroll-area";
  *    content beyond it — the boundary is stated, not implied by a gradient;
  *  - the gutter contract: head and foot get gutters, the body doesn't, because
  *    rows run edge to edge and their own padding is part of the row rhythm. */
-export function Screen({ children, grain = true, className }: { children?: ReactNode; grain?: boolean; className?: string }) {
+export function Screen({
+  children,
+  grain = true,
+  wide = false,
+  className,
+}: {
+  children?: ReactNode;
+  grain?: boolean;
+  /** Tablet width (≥768px). By default a screen is a column — a form, a
+   *  record — and stays at --content-readable, centred, with hairline
+   *  edges. `wide` screens (lists, Home, Insights) take the full width
+   *  beside the nav rail instead. No effect on a phone.
+   *  See docs/adr/0015-tablet-layout.md. */
+  wide?: boolean;
+  className?: string;
+}) {
   return (
-    <div className={cn("relative isolate flex min-h-0 flex-1 flex-col bg-surface-page text-text-body", grain && "ds-grain-surface", className)}>
+    <div
+      className={cn(
+        "relative isolate flex min-h-0 flex-1 flex-col bg-surface-page text-text-body",
+        grain && "ds-grain-surface",
+        !wide && "md:mx-auto md:w-full md:max-w-(--content-readable) md:border-x md:border-line-hairline",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -147,6 +169,9 @@ export function Foot({ children, divided = true, padded = false, className }: { 
         // nothing scrolling away underneath, so its buttons need the same
         // clearance reserved on purpose instead.
         padded && "px-5 pt-3 pb-[calc(var(--space-3)+28px)]",
+        // No raised Home island on a tablet (the rail replaces the tab bar),
+        // so nothing to clear.
+        padded && "md:pb-4",
         className,
       )}
     >

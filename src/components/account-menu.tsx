@@ -42,11 +42,18 @@ const AVATAR =
  * in a popover the switch and Sign out are both ordinary Tab stops.
  */
 export function AccountMenu({
+  side = "bottom",
+  align = "end",
   wide = false,
 }: {
+  /** Where the panel opens. The TopBar avatar drops down; the tablet nav
+   *  rail's avatar sits at the bottom-left, so its panel opens to the right
+   *  and aligns to the bottom edge. */
+  side?: "top" | "right" | "bottom" | "left";
+  align?: "start" | "center" | "end";
   /** The web sidebar's version: from `lg` up the trigger also shows the name. */
   wide?: boolean;
-}) {
+} = {}) {
   const account = useContext(AccountContext);
   if (!account) return null;
 
@@ -80,7 +87,8 @@ export function AccountMenu({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          align="end"
+          side={side}
+          align={align}
           sideOffset={8}
           collisionPadding={12}
           className={cn(

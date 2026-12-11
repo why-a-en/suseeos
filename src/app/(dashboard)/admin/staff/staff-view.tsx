@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Icon } from "@/components/icon";
 import type { StaffMember } from "@/services/staff";
 import type { AppRole } from "@/services/types";
+import { DataViews, ViewToggle, useListView, type Column } from "@/components/ui/data-views";
 import { cancelInviteAction, resendInviteAction } from "./actions";
 
 /** A pending invitation with its expiry already formatted. The date is
@@ -47,6 +48,36 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "invited", label: "Invited" },
 ];
 
+function memberColumns(currentUserId: string): Column<StaffMember>[] {
+  return [
+    {
+      key: "name",
+      header: "Name",
+      cell: (m) => (
+        <span className="font-ui text-body-strong text-text-strong">
+          {m.name}
+          {m.userId === currentUserId ? <span className="font-normal text-text-faint"> (you)</span> : null}
+        </span>
+      ),
+    },
+    { key: "email", header: "Email", className: "w-2/5 max-w-0", cell: (m) => <span className="block truncate text-text-muted">{m.email}</span> },
+    { key: "role", header: "Role", cell: (m) => ROLE_LABELS[m.role] },
+  ];
+}
+
+function MemberCard({ member, isSelf }: { member: StaffMember; isSelf: boolean }) {
+  return (
+    <>
+      <span className="truncate font-ui text-body-strong text-text-strong">
+        {member.name}
+        {isSelf ? <span className="font-normal text-text-faint"> (you)</span> : null}
+      </span>
+      <span className="truncate font-ui text-small text-text-faint">{member.email}</span>
+      <span className="border-t border-line-hairline pt-2.5 font-ui text-small text-text-body">{ROLE_LABELS[member.role]}</span>
+    </>
+  );
+}
+
 export function StaffView({
   staff,
   currentUserId,
@@ -57,62 +88,90 @@ export function StaffView({
   pendingInvitations: InviteRowData[];
 }) {
   const [filter, setFilter] = useState<Filter>("active");
+  const [view, setView] = useListView("staff");
 
   const members = staff.filter((m) => m.status === filter);
   const showingInvites = filter === "invited";
   const count = showingInvites ? pendingInvitations.length : members.length;
 
+  const membersEmpty = (
+    <EmptyState
+      icon="users"
+      title={filter === "suspended" ? "Nobody's suspended." : "No active staff."}
+      body={
+        filter === "suspended"
+          ? "Suspended teammates keep their account but can't sign in."
+          : "Invite a teammate with the + above."
+      }
+    />
+  );
+
   return (
-    <Screen>
+    <Screen wide>
       {/* Reached from Home, not a tab — so it leads with a back arrow.
           See CLAUDE.md's "every nested screen has a back button". */}
       <TopBar
         backHref="/home"
         title="Staff"
         eyebrow={`${count} ${showingInvites ? "invited" : filter}`}
-        right={<IconButton icon="user-plus" label="Add staff" variant="solid" href="/admin/staff/new" />}
+        right={
+          <>
+            {showingInvites ? null : <ViewToggle value={view} onChange={setView} />}
+            <IconButton icon="user-plus" label="Add staff" variant="solid" href="/admin/staff/new" />
+          </>
+        }
       />
       <Toolbar>
         <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
       </Toolbar>
-      <ScrollBody>
-        {showingInvites ? (
-          pendingInvitations.length === 0 ? (
-            <EmptyState icon="inbox" title="Nobody's waiting." body="Invitations you send will sit here until they're accepted." />
-          ) : (
-            pendingInvitations.map((invite) => <InviteRow key={invite.id} invite={invite} />)
-          )
-        ) : members.length === 0 ? (
-          <EmptyState
-            icon="users"
-            title={filter === "suspended" ? "Nobody's suspended." : "No active staff."}
-            body={
-              filter === "suspended"
-                ? "Suspended teammates keep their account but can't sign in."
-                : "Invite a teammate with the + above."
-            }
-          />
-        ) : (
-          members.map((member) => {
-            const isSelf = member.userId === currentUserId;
-            return (
-              // Your own row goes nowhere: every action on the member page
-              // refuses self anyway (services/staff).
-              <Row key={member.memberId} href={isSelf ? undefined : `/admin/staff/${member.memberId}`}>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">
-                    {member.name}
-                    {isSelf && <span className="text-text-faint"> (you)</span>}
-                  </span>
-                  <span className="truncate font-ui text-small text-text-faint">{member.email}</span>
-                </span>
-                <span className="shrink-0 font-ui text-small text-text-faint">{ROLE_LABELS[member.role]}</span>
-                {!isSelf && <Icon name="chevron-right" size={16} className="shrink-0 text-text-faint" />}
-              </Row>
-            );
-          })
-        )}
-      </ScrollBody>
+      {showingInvites ? (
+        // Invitations carry their own buttons, so they stay rows on every
+        // size — at a readable width on a tablet.
+        <ScrollBody>
+          <div className="md:mx-auto md:max-w-(--content-readable)">
+            {pendingInvitations.length === 0 ? (
+              <EmptyState icon="inbox" title="Nobody's waiting." body="Invitations you send will sit here until they're accepted." />
+            ) : (
+              pendingInvitations.map((invite) => <InviteRow key={invite.id} invite={invite} />)
+            )}
+          </div>
+        </ScrollBody>
+      ) : (
+        <DataViews
+          rows={members}
+          rowKey={(m) => m.memberId}
+          // Your own row goes nowhere: every action on the member page
+          // refuses self anyway (services/staff).
+          rowHref={(m) => (m.userId === currentUserId ? undefined : `/admin/staff/${m.memberId}`)}
+          rowLabel={(m) => m.name}
+          columns={memberColumns(currentUserId)}
+          card={(m) => <MemberCard member={m} isSelf={m.userId === currentUserId} />}
+          view={view}
+          noun="people"
+          resetKey={filter}
+          empty={membersEmpty}
+          phone={
+            members.length === 0
+              ? membersEmpty
+              : members.map((member) => {
+                  const isSelf = member.userId === currentUserId;
+                  return (
+                    <Row key={member.memberId} href={isSelf ? undefined : `/admin/staff/${member.memberId}`}>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate">
+                          {member.name}
+                          {isSelf && <span className="text-text-faint"> (you)</span>}
+                        </span>
+                        <span className="truncate font-ui text-small text-text-faint">{member.email}</span>
+                      </span>
+                      <span className="shrink-0 font-ui text-small text-text-faint">{ROLE_LABELS[member.role]}</span>
+                      {!isSelf && <Icon name="chevron-right" size={16} className="shrink-0 text-text-faint" />}
+                    </Row>
+                  );
+                })
+          }
+        />
+      )}
     </Screen>
   );
 }

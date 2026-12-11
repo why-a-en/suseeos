@@ -1,36 +1,15 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { listMemberships, requireUser, roleLabel, type AppRole } from "@/lib/auth";
+import { listMemberships, requireUser, roleLabel } from "@/lib/auth";
 import { AccountProvider } from "@/components/account-menu";
 import { logoutAction } from "./actions";
 import { CenterTabBar } from "@/components/ui/center-tab-bar";
-import type { TabItem } from "@/components/ui/tab-bar";
+import { NavRail } from "@/components/ui/nav-rail";
+import { MENU_BY_ROLE, NAV_BY_ROLE } from "@/lib/nav";
 import { Toaster } from "@/components/ui/sonner";
 
-// Role-based tab set (PRD §4): each role's shell only shows what's relevant
-// to their job, and both roles now share the exact same shape — one
-// highest-value direct tab, Settings, Home in the middle. Small phones (the
-// real target per docs/TECH_STACK.md §6) can't comfortably fit 5 tap
-// targets in one bar, so everything else lives in Home's menu instead.
-// Keyed on AppRole, not string: a role without an entry here would have
-// been an undefined lookup and a runtime crash on the destructure below.
-const NAV_BY_ROLE: Record<AppRole, { left: TabItem; right: TabItem }> = {
-  // Admin leads with Insights — how the Store is doing is the one view only
-  // they have. The Order log is in Home's menu for them, like every other
-  // record list (see home/page.tsx's MENU_BY_ROLE).
-  admin: {
-    left: { href: "/insights", label: "Insights", icon: "chart-column" },
-    right: { href: "/settings", label: "Settings", icon: "settings" },
-  },
-  support_agent: {
-    left: { href: "/orders", label: "Orders", icon: "receipt" },
-    right: { href: "/settings", label: "Settings", icon: "settings" },
-  },
-  supplier: {
-    left: { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
-    right: { href: "/settings", label: "Settings", icon: "settings" },
-  },
-};
+// Role-based navigation lives in src/lib/nav.ts: the phone tab bar, the
+// tablet rail and Home's tiles all read it.
 
 // Session check happens here (a DB hit), not in proxy.ts — see
 // src/proxy.ts and docs/TECH_STACK.md's architecture notes for why.
@@ -58,9 +37,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         signOut: logoutAction,
       }}
     >
-      <div className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-        <CenterTabBar left={[left]} right={[right]} homeHref="/home" />
+      {/* Phone: one centred column with the tab bar at its foot. Tablet
+          (md:): the column limit lifts and the shell turns into a row — the
+          nav rail on the left, the screen beside it — and the tab bar hides.
+          Each screen decides its own width from there (Screen's `wide`). */}
+      <div data-shell-nav className="mx-auto flex min-h-full w-full max-w-(--content-max) flex-1 flex-col md:h-full md:max-w-none md:flex-row">
+        <NavRail primary={[left]} menu={MENU_BY_ROLE[user.role]} settings={right} homeHref="/home" />
+        <div className="flex min-h-0 flex-1 flex-col md:min-w-0">{children}</div>
+        <CenterTabBar left={[left]} right={[right]} homeHref="/home" className="md:hidden" />
         <Toaster />
       </div>
     </AccountProvider>
