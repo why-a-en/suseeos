@@ -83,8 +83,9 @@ export const viewport: Viewport = {
   themeColor: "#12110f",
   // Makes env(safe-area-inset-*) report real values on iOS (they are all 0
   // without it). The installed app draws under the status bar
-  // (statusBarStyle above), where iOS 26 blurs whatever it finds — <body>
-  // uses the insets to keep everything but plain page colour out of there.
+  // (statusBarStyle above), where iOS 26 blurs the page — <body>
+  // uses the insets to keep screens out of there, and .ios-top-edge
+  // (globals.css) stops the blur itself.
   viewportFit: "cover",
 };
 
@@ -145,7 +146,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           iOS status bar; left/right clear the notch in landscape. The bottom
           edge is each bottom bar's own job (see CenterTabBar), so its fill
           can run behind the home indicator. */}
-      <body className="flex h-full flex-col overflow-x-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+      <body className="flex h-full flex-col overflow-x-hidden pt-(--safe-top) pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
         {/* The logo's gradients, defined once for every mark on the page
             (ui/logo-mark.tsx). First in <body> so the splash below can
             paint them on the very first frame. */}
@@ -155,6 +156,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             on top; out of the body's flex flow. */}
         <SplashScreen />
         <SplashDismiss />
+        {/* Stops iOS blurring the top of the installed app (globals.css). */}
+        <div aria-hidden="true" className="ios-top-edge" />
         <InstallPromptListener />
         <ThemeColorSync />
         <NuqsAdapter>{children}</NuqsAdapter>

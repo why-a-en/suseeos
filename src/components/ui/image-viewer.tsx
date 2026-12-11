@@ -100,7 +100,7 @@ function ViewerContent({
       >
         <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(env(safe-area-inset-top),12px)] pb-2">
+        <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(var(--safe-top),12px)] pb-2">
           <span className="pl-2 font-mono text-label tracking-label uppercase text-text-muted [font-variant-numeric:tabular-nums]" aria-live="polite">
             {many ? `${current + 1} / ${images.length}` : null}
           </span>

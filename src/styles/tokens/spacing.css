@@ -33,6 +33,18 @@
   --control-h-md: 44px;
   --control-h-lg: 52px;
 
+  /* Height of the strip at the top that belongs to the iOS status bar; 0
+     everywhere else. See .ios-top-edge in globals.css. */
+  --safe-top: env(safe-area-inset-top, 0px);
+
   --bar-top-h: 56px;
   --bar-bottom-h: 62px;
+}
+
+/* Some iOS versions report a top inset of 0 in an installed app. Keep a
+   little height there anyway: .ios-top-edge has to be over 10px tall to work. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    :root { --safe-top: max(env(safe-area-inset-top, 0px), 12px); }
+  }
 }
