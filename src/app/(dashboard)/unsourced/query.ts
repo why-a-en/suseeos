@@ -25,6 +25,7 @@ export interface UnsourcedItem {
   orderId: string;
   orderNumber: string;
   productName: string;
+  customerId: string;
   imageUrl?: string;
   quantity: number;
   selection: string;
@@ -42,7 +43,7 @@ export interface UnsourcedItem {
 
 const CLOSED_LIMIT = 100;
 
-/** "Needs decision": everything Unsourced right now. "Closed": what Support
+/** "Need to follow up": everything Unsourced right now. "Closed": what Support
  *  already decided, plus can't-source cancels from before Unsourced existed
  *  (ADR-0013), newest first. */
 function tabWhere(tab: UnsourcedTab) {
@@ -62,6 +63,7 @@ async function load(tx: Db, organizationId: string, where: ReturnType<typeof and
       productId: products.id,
       productName: products.name,
       quantity: orderItems.quantity,
+      customerId: customers.id,
       customerName: customers.name,
       customerPhone: customers.phone,
       status: orderItems.status,
@@ -121,11 +123,42 @@ export async function loadUnsourcedList(tx: Db, organizationId: string, tab: Uns
   const [items, [{ open }]] = await Promise.all([
     load(tx, organizationId, tabWhere(tab), tab === "open" ? "oldest" : "newest", tab === "closed" ? CLOSED_LIMIT : undefined),
     tx
-      .select({ open: sql<number>`count(*)::int` })
+      .select({ open: sql<number>`count(distinct ${orders.customerId})::int` })
       .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .where(and(eq(orderItems.organizationId, organizationId), eq(orderItems.status, "unsourced"))),
   ]);
-  return { items, openCount: open };
+  return { items, customerCount: open };
+}
+
+export interface OrderSibling {
+  id: string;
+  status: ItemStatus;
+  quantity: number;
+  productName: string;
+}
+
+/** Everything one customer can't get, oldest first, and what's still on its
+ *  way on the same Orders, so Support can say so on the phone. */
+export async function loadFollowUp(tx: Db, organizationId: string, customerId: string) {
+  const items = await load(tx, organizationId, and(eq(orderItems.status, "unsourced"), eq(customers.id, customerId)), "oldest");
+  const orderIds = [...new Set(items.map((i) => i.orderId))];
+  const stillComing: OrderSibling[] =
+    orderIds.length === 0
+      ? []
+      : await tx
+          .select({ id: orderItems.id, status: orderItems.status, quantity: orderItems.quantity, productName: products.name })
+          .from(orderItems)
+          .innerJoin(products, eq(products.id, orderItems.productId))
+          .where(
+            and(
+              eq(orderItems.organizationId, organizationId),
+              inArray(orderItems.orderId, orderIds),
+              inArray(orderItems.status, ["to_buy", "purchased", "received", "packed"]),
+            ),
+          )
+          .orderBy(asc(orderItems.createdAt));
+  return { items, stillComing };
 }
 
 export async function loadUnsourcedItem(tx: Db, organizationId: string, itemId: string) {

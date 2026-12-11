@@ -178,6 +178,15 @@ describe("Support's decision", () => {
     expect(r.unsourcedNote).toBe("no Cream");
   });
 
+  it("won't try again without a note", async () => {
+    const id = await placeLine(1);
+    await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "sold_out" }));
+    for (const note of ["", "   "]) {
+      await expect(asOrg(orgId, (ctx) => retryUnsourced(ctx, { orderItemId: id, note }), supportId)).rejects.toThrow("Add a note");
+    }
+    expect((await row(id)).status).toBe("unsourced");
+  });
+
   it("Cancel item is final, with the can't-source reason", async () => {
     const id = await placeLine(1);
     await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "too_expensive" }));
@@ -193,7 +202,7 @@ describe("Support's decision", () => {
     const id = await placeLine(1);
     await expect(asOrg(orgId, (ctx) => cancelUnsourced(ctx, { orderItemId: id }), supportId)).rejects.toThrow(ServiceError);
     await asOrg(orgId, (ctx) => markUnsourced(ctx, { lines: [{ orderItemId: id }], reason: "other" }));
-    await asOrg(orgId, (ctx) => retryUnsourced(ctx, { orderItemId: id }), supportId);
+    await asOrg(orgId, (ctx) => retryUnsourced(ctx, { orderItemId: id, note: "Try another seller" }), supportId);
     await expect(asOrg(orgId, (ctx) => cancelUnsourced(ctx, { orderItemId: id }), supportId)).rejects.toThrow(ServiceError);
     expect((await row(id)).status).toBe("to_buy");
   });
