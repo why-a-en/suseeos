@@ -30,16 +30,18 @@ export function ScreenLoading({
   eyebrow,
   brand,
   backHref,
+  className,
   children,
 }: {
   title: string;
   eyebrow?: string;
   brand?: boolean;
   backHref?: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <Screen>
+    <Screen className={className}>
       <TopBar title={title} eyebrow={eyebrow} brand={brand} backHref={backHref} />
       <ScrollBody>{children}</ScrollBody>
     </Screen>
@@ -243,5 +245,27 @@ export function LoadingHeadline() {
     <div className="px-5 pt-4 pb-1">
       <Bar className="h-7 w-3/4 rounded-sm" />
     </div>
+  );
+}
+
+/** The operator console's web layout (md and up): a page heading, then a
+ *  table. The title is real text — it doesn't wait on data — except where
+ *  it's a record's name. */
+export function WebLoading({ title, rows = 7 }: { title?: string; rows?: number }) {
+  return (
+    <Screen className="hidden md:flex">
+      <div className="mx-auto grid w-full max-w-[1224px] gap-5.5 px-8 pt-7">
+        <div className="flex min-h-12 items-center">
+          {title ? (
+            <div className="font-ui text-[26px] leading-8 font-bold tracking-[-0.03em] text-text-strong">{title}</div>
+          ) : (
+            <Bar className="h-8 w-56 rounded-sm" />
+          )}
+        </div>
+        <div className="overflow-hidden rounded-md border border-line-hairline bg-surface-card">
+          <LoadingRows count={rows} avatar="circle" />
+        </div>
+      </div>
+    </Screen>
   );
 }

@@ -65,6 +65,17 @@
   to   { transform: translateY(8%); opacity: 0; }
 }
 
+/* The same pair for a sheet shown as a right-hand panel on a wide screen. */
+@keyframes ds-panel-in {
+  from { transform: translateX(8%); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes ds-panel-out {
+  from { transform: translateX(0); opacity: 1; }
+  to   { transform: translateX(8%); opacity: 0; }
+}
+
 @keyframes ds-scrim-in {
   from { opacity: 0; }
   to   { opacity: 1; }

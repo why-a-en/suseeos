@@ -14,22 +14,34 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetBody,
-  SheetFooter,
-} from "@/components/ui/sheet";
+import { SheetHeader, SheetBody, SheetFooter } from "@/components/ui/sheet";
+import { SideSheet } from "@/components/ui/side-sheet";
+import { Pagination } from "@/components/ui/pagination";
 import { Icon } from "@/components/icon";
 import { cn } from "@/lib/utils";
 import { useEmailCheck } from "@/lib/use-email-check";
 import type { StoreSummary } from "@/services/platform";
-import { InviteBadge, StoreMonogram, SuspendedBadge, formatShortDate, plural } from "../_components/store-bits";
+import { InviteBadge, StoreMonogram, SuspendedBadge, formatDate, formatShortDate, plural } from "../_components/store-bits";
+import { attentionKind } from "../_components/attention";
+import { StoreAdmin, StoreStatus } from "../_components/store-cells";
+import { usePaged } from "../_components/use-paged";
+import {
+  Identity,
+  ROW_HIT,
+  ROW_LINK,
+  StoreLink,
+  Td,
+  Th,
+  WebHeader,
+  WebPage,
+  WebTable,
+  WebToolbar,
+} from "../_components/web";
 import { canInvite, InviteeStatusLine } from "@/components/invitee-status";
 import { checkAdminEmailAction, createStoreAction } from "./actions";
 
-type StatusFilter = "all" | "active" | "suspended";
+/** "active" is the phone's filter, "attention" the web layout's. */
+type StatusFilter = "all" | "active" | "attention" | "suspended";
 
 export function StoresView({
   stores,
@@ -50,19 +62,114 @@ export function StoresView({
     { value: "suspended", label: `Suspended ${suspendedCount}` },
   ];
 
+  const webSegments: { value: StatusFilter; label: string }[] = [
+    segments[0],
+    { value: "attention", label: `Needs attention ${stores.filter(attentionKind).length}` },
+    segments[2],
+  ];
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return stores.filter((s) => {
-      if (status !== "all" && s.status !== status) return false;
-      if (q && !`${s.name} ${s.slug}`.toLowerCase().includes(q)) return false;
+      if (status === "attention") {
+        if (!attentionKind(s)) return false;
+      } else if (status !== "all" && s.status !== status) return false;
+      const admin = s.admin ? `${s.admin.name} ${s.admin.email}` : (s.adminInvite?.email ?? "");
+      if (q && !`${s.name} ${s.slug} ${admin}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [stores, query, status]);
 
   const filtering = query.trim() !== "" || status !== "all";
 
+  const { rows, pagination, reset } = usePaged(filtered);
+  const people = stores.reduce((n, s) => n + s.memberCount, 0);
+
+  function search(next: string) {
+    setQuery(next);
+    reset();
+  }
+  function filter(next: StatusFilter) {
+    setStatus(next);
+    reset();
+  }
+
   return (
-    <Screen>
+    <>
+    <WebPage panelOpen={creating}>
+      <WebHeader
+        title="Stores"
+        sub={`${plural(stores.length, "Store")}, ${plural(people, "member")}`}
+        action={
+          creating ? null : (
+            <Button icon="plus" onClick={() => setCreating(true)}>
+              New Store
+            </Button>
+          )
+        }
+      />
+      <WebToolbar>
+        <div className="max-w-[380px] min-w-[240px] flex-1">
+          <SearchField
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            onClear={() => search("")}
+            placeholder="Search Store or Admin"
+          />
+        </div>
+        <SegmentedControl className="w-auto [&>button]:flex-none" options={webSegments} value={status} onChange={filter} />
+      </WebToolbar>
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={stores.length === 0 ? "store" : "search"}
+          title={stores.length === 0 ? "No Stores yet." : "No matching Stores."}
+          body={
+            stores.length === 0
+              ? "New Store creates one and invites its first Admin."
+              : "Try a different search or filter."
+          }
+        />
+      ) : (
+        <>
+          <WebTable>
+            <thead>
+              <tr>
+                <Th className="w-[30%]">Store</Th>
+                <Th className="w-[23%]">Status</Th>
+                <Th className="w-[33%]">Admin</Th>
+                <Th className="w-[1%]">Members</Th>
+                <Th className={cn("hidden lg:table-cell", creating && "lg:hidden")}>Created</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((store) => (
+                <tr key={store.id} className={ROW_LINK}>
+                  <Td>
+                    <Identity
+                      mark={<StoreMonogram name={store.name} />}
+                      name={<StoreLink id={store.id} name={store.name} className={ROW_HIT} />}
+                      sub={store.slug}
+                    />
+                  </Td>
+                  <Td>
+                    <StoreStatus store={store} />
+                  </Td>
+                  <Td>
+                    <StoreAdmin store={store} />
+                  </Td>
+                  <Td className="[font-variant-numeric:tabular-nums]">{store.memberCount}</Td>
+                  <Td className={cn("hidden whitespace-nowrap lg:table-cell", creating && "lg:hidden")}>
+                    {formatDate(store.createdAt)}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </WebTable>
+          <Pagination {...pagination} />
+        </>
+      )}
+    </WebPage>
+    <Screen className="md:hidden">
       <ToastFromQuery param="storeDeleted" message="Store deleted." />
       <TopBar
         backHref="/platform"
@@ -73,13 +180,13 @@ export function StoresView({
       <Toolbar className="pb-2">
         <SearchField
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onClear={() => setQuery("")}
+          onChange={(e) => search(e.target.value)}
+          onClear={() => search("")}
           placeholder="Search name or slug"
         />
       </Toolbar>
       <Toolbar className="pt-0">
-        <SegmentedControl options={segments} value={status} onChange={setStatus} />
+        <SegmentedControl options={segments} value={status} onChange={filter} />
       </Toolbar>
       <ScrollBody>
         <SectionHeader right={filtering ? `${filtered.length} of ${stores.length}` : `${stores.length}`}>
@@ -118,9 +225,9 @@ export function StoresView({
           </div>
         )}
       </ScrollBody>
-
-      <NewStoreSheet open={creating} onOpenChange={setCreating} />
     </Screen>
+    <NewStoreSheet open={creating} onOpenChange={setCreating} />
+    </>
   );
 }
 
@@ -132,11 +239,11 @@ function NewStoreSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <SideSheet open={open} onOpenChange={onOpenChange}>
       {/* Fresh form (and fresh useActionState) on every open, so a previous
           submit's result is never still on screen. */}
-      <SheetContent>{open && <NewStoreForm onDone={() => onOpenChange(false)} />}</SheetContent>
-    </Sheet>
+      {open && <NewStoreForm onDone={() => onOpenChange(false)} />}
+    </SideSheet>
   );
 }
 
@@ -183,7 +290,7 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
   return (
     <>
       <SheetHeader title="New Store" />
-      <form action={formAction}>
+      <form action={formAction} className="md:flex md:min-h-0 md:flex-1 md:flex-col">
         <SheetBody className="grid gap-4">
           <Field label="Store name" required hint="The slug is derived from this.">
             <Input name="storeName" autoComplete="off" placeholder="Acme Resale" />
