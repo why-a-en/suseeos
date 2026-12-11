@@ -23,8 +23,8 @@ function Toaster({ ...props }: ToasterProps) {
       // island that floats above it — a toast pinned to the viewport edge
       // lands underneath both and is unreadable on the screens that raise
       // most of them.
-      offset={{ bottom: "76px" }}
-      mobileOffset={{ bottom: "76px" }}
+      offset={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }}
+      mobileOffset={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }}
       icons={{
         success: <Icon name="check" size={16} color="var(--color-toast-success-ink)" />,
         error: <Icon name="triangle-alert" size={16} color="var(--color-toast-danger-ink)" />,

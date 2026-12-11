@@ -69,7 +69,7 @@ function SheetContent({
           "data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
           panel && [
             "md:inset-y-0 md:right-0 md:left-auto md:mx-0 md:max-h-none md:w-(--side-panel-w) md:max-w-none",
-            "md:rounded-none md:border-t-0 md:border-l md:pt-3 md:shadow-none",
+            "md:rounded-none md:border-t-0 md:border-l md:pt-[calc(env(safe-area-inset-top)+var(--space-3))] md:shadow-none",
             "md:data-[state=open]:animate-panel-in md:data-[state=closed]:animate-panel-out",
             "md:[&_[data-slot=sheet-handle]]:hidden md:[&_[data-slot=sheet-body]]:content-start",
           ],

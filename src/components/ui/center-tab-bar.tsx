@@ -61,8 +61,8 @@ export function CenterTabBar({ left, right, homeHref, className }: { left: TabIt
   }
 
   return (
-    <div className={cn("relative", className)} style={{ height: "var(--bar-bottom-h)" }}>
-      <nav className="sticky bottom-0 z-20 flex h-full items-stretch border-t border-line-hairline bg-surface-card">
+    <div className={cn("relative", className)} style={{ height: "calc(var(--bar-bottom-h) + env(safe-area-inset-bottom))" }}>
+      <nav className="sticky bottom-0 z-20 flex h-full items-stretch border-t border-line-hairline bg-surface-card pb-[env(safe-area-inset-bottom)]">
         {renderSide(left)}
         {/* Fixed gutter, not part of either flex:1 side — gives the tabs some
             clearance from the island without needing to touch its centering

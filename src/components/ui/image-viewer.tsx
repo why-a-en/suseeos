@@ -131,7 +131,7 @@ function ViewerContent({
           ))}
         </div>
 
-        <div className="flex h-16 shrink-0 items-center justify-center gap-6 pb-[env(safe-area-inset-bottom)]">
+        <div className="box-content flex h-16 shrink-0 items-center justify-center gap-6 pb-[env(safe-area-inset-bottom)]">
           {many ? (
             <>
               <IconButton icon="chevron-left" label="Previous photo" variant="solid" disabled={current === 0} onClick={() => goTo(current - 1)} />
