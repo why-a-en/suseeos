@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
-import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
+import { Screen, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Thumb } from "@/components/ui/thumb";
@@ -12,6 +12,7 @@ import { UNSOURCED_REASON_LABEL } from "@/lib/unsourced";
 import { cn } from "@/lib/utils";
 import { loadUnsourcedList, parseUnsourcedTab, type UnsourcedItem, type UnsourcedTab } from "./query";
 import { timeAgo } from "./time-ago";
+import { UnsourcedList, UnsourcedViewToggle, type UnsourcedListRow } from "./unsourced-list";
 
 /**
  * Support's inbox for items a Supplier couldn't buy
@@ -29,31 +30,58 @@ export default async function UnsourcedPage({ searchParams }: { searchParams: Pr
   const tab = parseUnsourcedTab((await searchParams).tab);
   const { items, openCount } = await withCurrentOrganization(({ organizationId, tx }) => loadUnsourcedList(tx, organizationId, tab));
 
+  const rows: UnsourcedListRow[] = items.map((item) => ({
+    id: item.id,
+    productName: item.productName,
+    imageUrl: item.imageUrl,
+    quantity: item.quantity,
+    selection: item.selection,
+    customerName: item.customerName,
+    status: item.status,
+    reason: item.reason,
+    note: item.note,
+    when: tab === "open" ? (item.unsourcedAt ? timeAgo(item.unsourcedAt) : "—") : outcome(item),
+  }));
+
+  const empty = (
+    <EmptyState
+      icon="check-check"
+      title={tab === "open" ? "Nothing to decide." : "Nothing closed yet."}
+      body={
+        tab === "open"
+          ? "When a Supplier can't buy something, it comes here so Support can decide with the customer."
+          : "Items you send back to buy or cancel are listed here."
+      }
+    />
+  );
+
   return (
-    <Screen>
-      <TopBar backHref="/home" title="Unsourced" eyebrow={openCount ? `${openCount} need a decision` : "all decided"} />
+    <Screen wide>
+      <TopBar
+        backHref="/home"
+        title="Unsourced"
+        eyebrow={openCount ? `${openCount} need a decision` : "all decided"}
+        right={<UnsourcedViewToggle />}
+      />
       <Toolbar>
         <Tabs tab={tab} openCount={openCount} />
       </Toolbar>
-      <ScrollBody>
-        {items.length === 0 ? (
-          <EmptyState
-            icon="check-check"
-            title={tab === "open" ? "Nothing to decide." : "Nothing closed yet."}
-            body={
-              tab === "open"
-                ? "When a Supplier can't buy something, it comes here so Support can decide with the customer."
-                : "Items you send back to buy or cancel are listed here."
-            }
-          />
-        ) : (
-          <ul className="list-none pb-12">
-            {items.map((item) => (
-              <UnsourcedRow key={item.id} item={item} tab={tab} />
-            ))}
-          </ul>
-        )}
-      </ScrollBody>
+      <UnsourcedList
+        rows={rows}
+        tab={tab}
+        empty={empty}
+        phone={
+          items.length === 0 ? (
+            empty
+          ) : (
+            <ul className="list-none pb-12">
+              {items.map((item) => (
+                <UnsourcedRow key={item.id} item={item} tab={tab} />
+              ))}
+            </ul>
+          )
+        }
+      />
     </Screen>
   );
 }

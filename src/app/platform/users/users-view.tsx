@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
+import { Screen, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SearchField } from "@/components/ui/search-field";
@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { SuspendedBadge } from "../_components/store-bits";
 import type { PlatformUserRow } from "@/services/platform";
 import type { AppRole } from "@/services/types";
+import { DataViews, ViewToggle, useListView, type Column } from "@/components/ui/data-views";
 import { resetOperatorPasswordAction } from "../actions";
 
 const ROLE_LABELS = {
@@ -47,6 +48,67 @@ function matches(user: PlatformUserRow, q: string): boolean {
   return haystack.toLowerCase().includes(q);
 }
 
+function UserAvatar({ user }: { user: PlatformUserRow }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-9 shrink-0 items-center justify-center rounded-full font-ui text-small-strong",
+        user.isOperator ? "bg-surface-invert text-text-invert" : "bg-surface-raised text-text-body",
+      )}
+    >
+      {initials(user.name)}
+    </span>
+  );
+}
+
+function storesLine(user: PlatformUserRow): string {
+  if (user.isOperator) return "Operator";
+  if (user.memberships.length === 0) return "No Stores";
+  return user.memberships.map((m) => `${m.storeName} · ${ROLE_LABELS[m.role]}`).join(", ");
+}
+
+// Tablet table and cards (DataViews). Operators first, as on the phone.
+function userColumns(currentUserId: string): Column<PlatformUserRow>[] {
+  return [
+    {
+      key: "name",
+      header: "User",
+      cell: (u) => (
+        <span className="flex items-center gap-3">
+          <UserAvatar user={u} />
+          <span className="font-ui text-body-strong text-text-strong">{u.name}</span>
+          {u.id === currentUserId ? <Badge tone="accent">You</Badge> : null}
+        </span>
+      ),
+    },
+    { key: "email", header: "Email", className: "max-w-0 w-1/4", cell: (u) => <span className="block truncate text-text-muted">{u.email}</span> },
+    { key: "stores", header: "Stores", className: "w-1/3 max-w-0", cell: (u) => <span className="block truncate">{storesLine(u)}</span> },
+    {
+      key: "state",
+      header: "State",
+      cell: (u) => (u.memberships.some((m) => m.memberStatus === "suspended") ? <SuspendedBadge /> : <span className="text-text-faint">Active</span>),
+    },
+  ];
+}
+
+function UserCard({ user, isYou }: { user: PlatformUserRow; isYou: boolean }) {
+  const suspended = user.memberships.some((m) => m.memberStatus === "suspended");
+  return (
+    <>
+      <span className="flex items-center gap-3">
+        <UserAvatar user={user} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-ui text-body-strong text-text-strong">{user.name}</span>
+          <span className="block truncate font-ui text-small text-text-faint">{user.email}</span>
+        </span>
+        {isYou ? <Badge tone="accent">You</Badge> : suspended ? <SuspendedBadge /> : null}
+      </span>
+      <span className="line-clamp-2 border-t border-line-hairline pt-2.5 font-ui text-small text-text-body">{storesLine(user)}</span>
+    </>
+  );
+}
+
 export function UsersView({
   users,
   currentUserId,
@@ -60,6 +122,7 @@ export function UsersView({
   const [selected, setSelected] = useState<PlatformUserRow | null>(null);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<RoleFilter>("all");
+  const [view, setView] = useListView("platform-users");
 
   // Operators first and apart: they're colleagues, not clients, and have no
   // Store to show — mixed into the client list they read as data errors.
@@ -77,9 +140,11 @@ export function UsersView({
   const tenantTotal = users.filter((u) => !u.isOperator).length;
   const filtering = query.trim() !== "" || role !== "all";
 
+  const emptyState = <EmptyState icon="search" title="No matching users." body="Try a different search or filter." />;
+
   return (
-    <Screen>
-      <TopBar backHref="/platform" title="Users" eyebrow="Operator" />
+    <Screen wide>
+      <TopBar backHref="/platform" title="Users" eyebrow="Operator" right={<ViewToggle value={view} onChange={setView} />} />
       <Toolbar className="pb-2">
         <SearchField
           value={query}
@@ -91,40 +156,54 @@ export function UsersView({
       <Toolbar className="pt-0">
         <SegmentedControl options={ROLE_SEGMENTS} value={role} onChange={setRole} />
       </Toolbar>
-      <ScrollBody>
-        {operators.length === 0 && tenants.length === 0 ? (
-          <EmptyState icon="search" title="No matching users." body="Try a different search or filter." />
-        ) : (
-          <div className="pb-8">
-            {operators.length > 0 && (
-              <>
-                <SectionHeader right={`${operators.length}`}>Operators</SectionHeader>
-                {operators.map((user) => (
-                  <UserRow
-                    key={user.id}
-                    user={user}
-                    isYou={user.id === currentUserId}
-                    onSelect={() => setSelected(user)}
-                  />
-                ))}
-              </>
+      <DataViews
+        rows={[...operators, ...tenants]}
+        rowKey={(u) => u.id}
+        onSelect={setSelected}
+        rowLabel={(u) => u.name}
+        columns={userColumns(currentUserId)}
+        card={(u) => <UserCard user={u} isYou={u.id === currentUserId} />}
+        view={view}
+        noun="users"
+        resetKey={`${query}|${role}`}
+        empty={emptyState}
+        phone={
+          <>
+            {operators.length === 0 && tenants.length === 0 ? (
+              emptyState
+            ) : (
+              <div className="pb-8">
+                {operators.length > 0 && (
+                  <>
+                    <SectionHeader right={`${operators.length}`}>Operators</SectionHeader>
+                    {operators.map((user) => (
+                      <UserRow
+                        key={user.id}
+                        user={user}
+                        isYou={user.id === currentUserId}
+                        onSelect={() => setSelected(user)}
+                      />
+                    ))}
+                  </>
+                )}
+                {tenants.length > 0 && (
+                  <>
+                    <SectionHeader
+                      className={cn(operators.length > 0 && "mt-3")}
+                      right={filtering ? `${tenants.length} of ${tenantTotal}` : `${tenantTotal}`}
+                    >
+                      Store users
+                    </SectionHeader>
+                    {tenants.map((user) => (
+                      <UserRow key={user.id} user={user} isYou={false} onSelect={() => setSelected(user)} />
+                    ))}
+                  </>
+                )}
+              </div>
             )}
-            {tenants.length > 0 && (
-              <>
-                <SectionHeader
-                  className={cn(operators.length > 0 && "mt-3")}
-                  right={filtering ? `${tenants.length} of ${tenantTotal}` : `${tenantTotal}`}
-                >
-                  Store users
-                </SectionHeader>
-                {tenants.map((user) => (
-                  <UserRow key={user.id} user={user} isYou={false} onSelect={() => setSelected(user)} />
-                ))}
-              </>
-            )}
-          </div>
-        )}
-      </ScrollBody>
+          </>
+        }
+      />
 
       <UserSheet user={selected} currentUserId={currentUserId} onClose={() => setSelected(null)} />
     </Screen>
@@ -135,14 +214,7 @@ function UserRow({ user, isYou, onSelect }: { user: PlatformUserRow; isYou: bool
   const suspended = user.memberships.some((m) => m.memberStatus === "suspended");
   return (
     <Row onClick={onSelect} className="items-start">
-      <span
-        className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-full font-ui text-small-strong",
-          user.isOperator ? "bg-surface-invert text-text-invert" : "bg-surface-raised text-text-body",
-        )}
-      >
-        {initials(user.name)}
-      </span>
+      <UserAvatar user={user} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-2">
           <span className="truncate">{user.name}</span>

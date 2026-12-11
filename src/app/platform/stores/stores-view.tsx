@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
 import { ToastFromQuery } from "@/components/toast-from-query";
-import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
+import { Screen, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SearchField } from "@/components/ui/search-field";
@@ -27,9 +27,58 @@ import { useEmailCheck } from "@/lib/use-email-check";
 import type { StoreSummary } from "@/services/platform";
 import { InviteBadge, StoreMonogram, SuspendedBadge, formatShortDate, plural } from "../_components/store-bits";
 import { canInvite, InviteeStatusLine } from "@/components/invitee-status";
+import { DataViews, ViewToggle, useListView, type Column } from "@/components/ui/data-views";
 import { checkAdminEmailAction, createStoreAction } from "./actions";
 
 type StatusFilter = "all" | "active" | "suspended";
+
+function StoreState({ store }: { store: StoreSummary }) {
+  if (store.status === "suspended") return <SuspendedBadge />;
+  if (store.memberCount === 0 && store.pendingInvitations > 0) return <InviteBadge />;
+  return <span className="text-text-faint">Active</span>;
+}
+
+// Tablet table and cards (DataViews).
+const COLUMNS: Column<StoreSummary>[] = [
+  {
+    key: "name",
+    header: "Store",
+    cell: (s) => (
+      <span className="flex items-center gap-3">
+        <StoreMonogram name={s.name} />
+        <span className="font-ui text-body-strong text-text-strong">{s.name}</span>
+      </span>
+    ),
+  },
+  { key: "slug", header: "Slug", className: "hidden lg:table-cell", cell: (s) => <code className="font-mono text-code text-text-muted">{s.slug}</code> },
+  { key: "members", header: "Members", cell: (s) => <span className="[font-variant-numeric:tabular-nums]">{s.memberCount}</span> },
+  { key: "invites", header: "Pending invites", cell: (s) => <span className="[font-variant-numeric:tabular-nums]">{s.pendingInvitations}</span> },
+  { key: "created", header: "Created", cell: (s) => <span className="text-text-muted">{formatShortDate(s.createdAt)}</span> },
+  { key: "state", header: "State", cell: (s) => <StoreState store={s} /> },
+];
+
+function StoreCard({ store }: { store: StoreSummary }) {
+  return (
+    <>
+      <span className="flex items-center gap-3">
+        <StoreMonogram name={store.name} />
+        <span className="min-w-0 flex-1 truncate font-ui text-body-strong text-text-strong">{store.name}</span>
+        <StoreState store={store} />
+      </span>
+      <span className="grid grid-cols-2 gap-2 border-t border-line-hairline pt-2.5">
+        <span className="flex flex-col">
+          <span className="font-mono text-label tracking-label text-text-faint uppercase">Members</span>
+          <span className="font-display text-display-sm text-text-strong [font-variant-numeric:tabular-nums]">{store.memberCount}</span>
+        </span>
+        <span className="flex flex-col">
+          <span className="font-mono text-label tracking-label text-text-faint uppercase">Invites</span>
+          <span className="font-display text-display-sm text-text-strong [font-variant-numeric:tabular-nums]">{store.pendingInvitations}</span>
+        </span>
+      </span>
+      <span className="font-ui text-small text-text-faint">Created {formatShortDate(store.createdAt)}</span>
+    </>
+  );
+}
 
 export function StoresView({
   stores,
@@ -42,6 +91,7 @@ export function StoresView({
   const [creating, setCreating] = useState(startCreating);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [view, setView] = useListView("platform-stores");
 
   const suspendedCount = stores.filter((s) => s.status === "suspended").length;
   const segments: { value: StatusFilter; label: string }[] = [
@@ -61,14 +111,30 @@ export function StoresView({
 
   const filtering = query.trim() !== "" || status !== "all";
 
+  const emptyState =
+    stores.length === 0 ? (
+      <EmptyState
+        icon="store"
+        title="No Stores yet."
+        body="Tap + to create one — it provisions the Store and invites its first Admin."
+      />
+    ) : (
+      <EmptyState icon="search" title="No matching Stores." body="Try a different search or filter." />
+    );
+
   return (
-    <Screen>
+    <Screen wide>
       <ToastFromQuery param="storeDeleted" message="Store deleted." />
       <TopBar
         backHref="/platform"
         title="Stores"
         eyebrow="Operator"
-        right={<IconButton icon="plus" label="New Store" variant="solid" onClick={() => setCreating(true)} />}
+        right={
+          <>
+            <ViewToggle value={view} onChange={setView} />
+            <IconButton icon="plus" label="New Store" variant="solid" onClick={() => setCreating(true)} />
+          </>
+        }
       />
       <Toolbar className="pb-2">
         <SearchField
@@ -81,43 +147,51 @@ export function StoresView({
       <Toolbar className="pt-0">
         <SegmentedControl options={segments} value={status} onChange={setStatus} />
       </Toolbar>
-      <ScrollBody>
-        <SectionHeader right={filtering ? `${filtered.length} of ${stores.length}` : `${stores.length}`}>
-          {filtering ? "Matching" : "Newest first"}
-        </SectionHeader>
+      <DataViews
+        rows={filtered}
+        rowKey={(s) => s.id}
+        rowHref={(s) => `/platform/stores/${s.id}`}
+        rowLabel={(s) => s.name}
+        columns={COLUMNS}
+        card={(s) => <StoreCard store={s} />}
+        view={view}
+        noun="stores"
+        resetKey={`${query}|${status}`}
+        empty={emptyState}
+        phone={
+          <>
+            <SectionHeader right={filtering ? `${filtered.length} of ${stores.length}` : `${stores.length}`}>
+              {filtering ? "Matching" : "Newest first"}
+            </SectionHeader>
 
-        {stores.length === 0 ? (
-          <EmptyState
-            icon="store"
-            title="No Stores yet."
-            body="Tap + to create one — it provisions the Store and invites its first Admin."
-          />
-        ) : filtered.length === 0 ? (
-          <EmptyState icon="search" title="No matching Stores." body="Try a different search or filter." />
-        ) : (
-          <div className="pb-8">
-            {filtered.map((store) => (
-              <Row key={store.id} href={`/platform/stores/${store.id}`}>
-                <StoreMonogram name={store.name} />
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{store.name}</span>
-                  <span className="truncate font-ui text-small text-text-faint">
-                    {plural(store.memberCount, "member")} · {formatShortDate(store.createdAt)}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {store.status === "suspended" ? (
-                    <SuspendedBadge />
-                  ) : store.memberCount === 0 && store.pendingInvitations > 0 ? (
-                    <InviteBadge />
-                  ) : null}
-                  <Icon name="chevron-right" size={16} className="text-text-faint" />
-                </div>
-              </Row>
-            ))}
-          </div>
-        )}
-      </ScrollBody>
+            {filtered.length === 0 ? (
+              emptyState
+            ) : (
+              <div className="pb-8">
+                {filtered.map((store) => (
+                  <Row key={store.id} href={`/platform/stores/${store.id}`}>
+                    <StoreMonogram name={store.name} />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{store.name}</span>
+                      <span className="truncate font-ui text-small text-text-faint">
+                        {plural(store.memberCount, "member")} · {formatShortDate(store.createdAt)}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {store.status === "suspended" ? (
+                        <SuspendedBadge />
+                      ) : store.memberCount === 0 && store.pendingInvitations > 0 ? (
+                        <InviteBadge />
+                      ) : null}
+                      <Icon name="chevron-right" size={16} className="text-text-faint" />
+                    </div>
+                  </Row>
+                ))}
+              </div>
+            )}
+          </>
+        }
+      />
 
       <NewStoreSheet open={creating} onOpenChange={setCreating} />
     </Screen>
