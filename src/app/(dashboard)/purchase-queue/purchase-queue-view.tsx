@@ -159,49 +159,52 @@ export function PurchaseQueueView({
   const position = current ? order.indexOf(current.productId) + 1 : 0;
 
   return (
-    <Screen>
+    <Screen wide>
       {isTab ? (
         <TopBar brand title="To purchase" eyebrow={roleLabel} />
       ) : (
         <TopBar backHref="/home" title="To purchase" eyebrow={roleLabel} />
       )}
       <ScrollBody>
-        <StatStrip className="mt-4 mb-1">
-          <Stat value={totalUnits} label="units to buy" />
-          <Stat value={groups.length} label="products" />
-        </StatStrip>
-        <Toolbar>
-          <SearchField
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onClear={() => setQ("")}
-            placeholder="Search products"
-            trailing={<DateRangeFilter window={dateWindow} />}
-          />
-        </Toolbar>
-        {filtered.length ? (
-          <ul className="list-none pb-12">
-            {filtered.map((g) => (
-              <QueueRow key={g.productId} group={g} bought={unitsBought(draft, g.breakdown)} onOpen={() => open(g.productId)} />
-            ))}
-          </ul>
-        ) : (
-          <EmptyState
-            icon="check-check"
-            title={q || dateFiltered ? "No match." : "Queue's clear."}
-            body={
-              q
-                ? `Nothing pending under that name${rangeLabel ? " " + rangeLabel : ""}.`
-                : rangeLabel
-                  ? `Nothing was ordered ${rangeLabel}.`
-                  : "Nothing pending today."
-            }
-          />
-        )}
+        {/* Tablet: a centred column, the queue as two columns of cards. */}
+        <div className="md:mx-auto md:max-w-[960px] md:px-3">
+          <StatStrip className="mt-4 mb-1">
+            <Stat value={totalUnits} label="units to buy" />
+            <Stat value={groups.length} label="products" />
+          </StatStrip>
+          <Toolbar>
+            <SearchField
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onClear={() => setQ("")}
+              placeholder="Search products"
+              trailing={<DateRangeFilter window={dateWindow} />}
+            />
+          </Toolbar>
+          {filtered.length ? (
+            <ul className="list-none pb-12 md:grid md:grid-cols-2 md:gap-3 md:px-5">
+              {filtered.map((g) => (
+                <QueueRow key={g.productId} group={g} bought={unitsBought(draft, g.breakdown)} onOpen={() => open(g.productId)} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              icon="check-check"
+              title={q || dateFiltered ? "No match." : "Queue's clear."}
+              body={
+                q
+                  ? `Nothing pending under that name${rangeLabel ? " " + rangeLabel : ""}.`
+                  : rangeLabel
+                    ? `Nothing was ordered ${rangeLabel}.`
+                    : "Nothing pending today."
+              }
+            />
+          )}
+        </div>
       </ScrollBody>
       {boughtUnits > 0 ? (
         <Foot padded>
-          <Button asChild full>
+          <Button asChild full className="md:mx-auto md:flex md:max-w-(--content-readable)">
             <Link href={`/purchase-queue/record${windowQuery}`}>
               <Icon name="receipt-text" size={17} />
               Record purchase · {boughtUnits} bought
@@ -247,11 +250,15 @@ function QueueRow({ group, bought, onOpen }: { group: PurchaseGroup; bought: num
   const short = group.breakdown.filter((l) => l.short).length;
   const retry = group.breakdown.filter((l) => l.retryNote).length;
   return (
-    <li className="border-t border-line-hairline first:border-t-0">
+    <li className="border-t border-line-hairline first:border-t-0 md:border-t-0">
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full cursor-pointer items-center gap-3 bg-transparent px-5 py-3 text-left outline-none transition-colors duration-fast ease-standard active:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]"
+        className={cn(
+          "flex w-full cursor-pointer items-center gap-3 bg-transparent px-5 py-3 text-left outline-none transition-colors duration-fast ease-standard active:bg-surface-hover focus-visible:shadow-[var(--focus-ring)]",
+          // Tablet: a card in a two-column grid, so press scales instead.
+          "md:h-full md:rounded-md md:border md:border-line-hairline md:bg-surface-card md:px-4 md:transition-[transform,background-color] md:active:scale-[0.985]",
+        )}
       >
         <span className="relative">
           <Thumb src={group.imageUrl} size={52} label="product" />

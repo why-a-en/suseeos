@@ -4,7 +4,7 @@
 |---|---|
 | **Who** | Supplier (it's their home tab), Admin (a Home shortcut) |
 | **Where** | `/purchase-queue` (buy sheet: `?buy=<productId>`), `/purchase-queue/record`; Support's side: `/unsourced` |
-| **Decisions** | [ADR-0001](../adr/0001-order-item-lifecycle-and-packing.md) item statuses · [ADR-0009](../adr/0009-partial-purchase-and-order-level-send.md) partial purchases · [ADR-0011](../adr/0011-purchase-records.md) purchase records · [ADR-0013](../adr/0013-unsourced-and-buy-sheet.md) buy sheet and Unsourced · [ADR-0014](../adr/0014-draft-purchase.md) marking bought |
+| **Decisions** | [ADR-0001](../adr/0001-order-item-lifecycle-and-packing.md) item statuses · [ADR-0009](../adr/0009-partial-purchase-and-order-level-send.md) partial purchases · [ADR-0011](../adr/0011-purchase-records.md) purchase records · [ADR-0013](../adr/0013-unsourced-and-buy-sheet.md) buy sheet and Unsourced · [ADR-0014](../adr/0014-draft-purchase.md) marking bought · [ADR-0015](../adr/0015-tablet-layout.md) tablet layout |
 | **Code** | `src/services/purchasing.ts`, `src/services/sourcing.ts`, `src/app/(dashboard)/purchase-queue/`, `src/app/(dashboard)/unsourced/` |
 | **Tests** | `tests/purchasing.test.ts`, `tests/sourcing.test.ts`, `src/lib/draft-purchase.test.ts` |
 
@@ -47,6 +47,8 @@ bought line).
   7 days, 30 days, or a custom range.
 - **Record purchase** at the bottom shows how many units are marked bought.
   Nothing is saved to the Store until they are recorded.
+- **On a tablet** the rows become cards, two per row, and the buy sheet
+  opens as a drawer on the right ([ADR-0015](../adr/0015-tablet-layout.md)).
 
 **Buy sheet** (tap a row; `?buy=<productId>`, so back closes it).
 Everything to buy that one product:

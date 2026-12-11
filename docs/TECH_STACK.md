@@ -182,6 +182,10 @@ media-query afterthought:
   (unprefixed) styles, then layer on `sm:`/`md:`/`lg:` overrides for
   larger viewports — never the reverse. A layout that was designed for
   desktop and then "made responsive" is exactly what this rules out.
+- **Tablets are a layer on top, not a second app.** From `md:` (768px)
+  the bottom tab bar becomes a nav rail, lists gain a table/cards view
+  with pages, and sheets open as side drawers; below it nothing changes.
+  See [ADR-0015](./adr/0015-tablet-layout.md).
 - **Keep client-side JS small.** Lean on React Server Components for
   anything that doesn't need interactivity; keep client components
   (forms, the mark-purchased action, image pickers) as small, isolated

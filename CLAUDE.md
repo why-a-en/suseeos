@@ -56,7 +56,11 @@ This is a **phone app first** (375px design width, `--content-max` 520px).
 It should feel like an app you installed, not a page you loaded. The design
 system itself — tokens, density rules, the monochrome palette — lives in
 `src/styles/tokens/*.css`; the component kit that implements it is
-`src/components/ui/`. Two rules are easy to break and are checked in review:
+`src/components/ui/`. Tablets (`md:`, 768px up) get a nav rail, wide lists
+with table/cards views and side drawers, layered on top of the phone styles
+(`docs/adr/0015-tablet-layout.md`): a list screen uses `<Screen wide>` and
+`DataViews`; forms and detail screens keep the readable column by default.
+Two rules are easy to break and are checked in review:
 
 ### Every nested screen has a back button
 
