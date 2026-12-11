@@ -65,13 +65,14 @@
   to   { transform: translateY(8%); opacity: 0; }
 }
 
-/* The same pair for a sheet shown as a right-hand panel on a wide screen. */
-@keyframes ds-panel-in {
+/* Tablets: a sheet becomes a drawer pinned to the right edge (sheet.tsx), so
+   it travels sideways instead — same distance, curve and durations. */
+@keyframes ds-drawer-in {
   from { transform: translateX(8%); opacity: 0; }
   to   { transform: translateX(0); opacity: 1; }
 }
 
-@keyframes ds-panel-out {
+@keyframes ds-drawer-out {
   from { transform: translateX(0); opacity: 1; }
   to   { transform: translateX(8%); opacity: 0; }
 }

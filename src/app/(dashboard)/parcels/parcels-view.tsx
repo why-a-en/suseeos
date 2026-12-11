@@ -3,7 +3,7 @@
 import { itemStatusLabel } from "@/lib/item-status";
 import { useTransition } from "react";
 import { debounce, useQueryState } from "nuqs";
-import { Screen, Toolbar, ScrollBody } from "@/components/ui/screen";
+import { Screen, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SearchField } from "@/components/ui/search-field";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -13,6 +13,8 @@ import { OrderItemRow } from "@/components/ui/order-item-row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { dateWindowSentence, type DateWindow } from "@/lib/date-range";
+import { Badge } from "@/components/ui/badge";
+import { DataViews, ViewToggle, useListView, type Column } from "@/components/ui/data-views";
 
 export type ParcelStage = "purchased" | "received" | "packed";
 /** Packed stage only: whether the item's whole Order can go out (ADR-0009). */
@@ -64,6 +66,52 @@ const STAGE_EMPTY: Record<ParcelStage | "all", string> = {
 };
 
 
+// Tablet table and cards (DataViews).
+const COLUMNS: Column<ParcelItem>[] = [
+  {
+    key: "product",
+    header: "Item",
+    className: "w-1/3 max-w-0",
+    cell: (i) => (
+      <span className="block truncate font-ui text-body-strong text-text-strong">
+        {i.productName} <span className="font-normal text-text-faint">×{i.quantity}</span>
+      </span>
+    ),
+  },
+  {
+    key: "selection",
+    header: "Options",
+    className: "max-w-0",
+    cell: (i) => <span className="block truncate text-text-muted">{i.selection.join(" · ") || "—"}</span>,
+  },
+  { key: "customer", header: "Customer", cell: (i) => i.customerName },
+  {
+    key: "hint",
+    header: "Order",
+    className: "hidden max-w-0 lg:table-cell",
+    cell: (i) => <span className="block truncate text-text-muted">{i.hint ?? "—"}</span>,
+  },
+  { key: "status", header: "Stage", cell: (i) => <Badge status={itemStatusLabel(i.status)} /> },
+];
+
+function ParcelCard({ item }: { item: ParcelItem }) {
+  return (
+    <>
+      <span className="flex items-start gap-2">
+        <span className="min-w-0 flex-1 truncate font-ui text-body-strong text-text-strong">
+          {item.productName} <span className="font-normal text-text-faint">×{item.quantity}</span>
+        </span>
+        <Badge status={itemStatusLabel(item.status)} />
+      </span>
+      <span className="truncate font-ui text-small text-text-faint">{item.selection.join(" · ") || "No options"}</span>
+      <span className="mt-auto flex flex-col gap-0.5 border-t border-line-hairline pt-2.5 font-ui text-small">
+        <span className="truncate text-text-body">{item.customerName}</span>
+        {item.hint ? <span className="truncate text-text-muted">{item.hint}</span> : null}
+      </span>
+    </>
+  );
+}
+
 /** The parcel queue. Tapping a row opens /parcels/<id> rather than a Sheet
  *  over the list — an order row opens a page, so a parcel row does too, and
  *  the advance/cancel actions live there with it.
@@ -113,6 +161,7 @@ export function ParcelsView({
     shallow: false,
     startTransition: startFiltering,
   });
+  const [view, setView] = useListView("parcels");
   const active = status ?? initialStatus;
   const activeReady = active === "packed" ? (ready ?? initialReady) : "all";
 
@@ -122,9 +171,11 @@ export function ParcelsView({
     q.trim() && active !== "all" ? ` in ${SEGMENTS.find((s) => s.value === active)?.label}` : ""
   }${rangeLabel ? ` ordered ${rangeLabel}` : ""}.`;
 
+  const emptyState = <EmptyState icon="box" title={narrowed ? "No match." : "Nothing here."} body={emptyBody} />;
+
   return (
-    <Screen>
-      <TopBar backHref="/home" title="Parcels" eyebrow="customer service" />
+    <Screen wide>
+      <TopBar backHref="/home" title="Parcels" eyebrow="customer service" right={<ViewToggle value={view} onChange={setView} />} />
       <Toolbar className="pb-2">
         <SearchField
           value={q}
@@ -167,33 +218,44 @@ export function ParcelsView({
           </ToggleGroup>
         ) : null}
       </Toolbar>
-      <ScrollBody
+      <DataViews
         className={
           isFiltering
             ? "opacity-55 transition-opacity duration-fast ease-standard"
             : "transition-opacity duration-fast ease-standard"
         }
-      >
-        <SectionHeader right={`${items.length} ${items.length === 1 ? "item" : "items"}`}>
-          {activeReady !== "all" ? READY_HEADING[activeReady] : HEADING[active]}
-        </SectionHeader>
-        {items.length ? (
-          items.map((item) => (
-            <OrderItemRow
-              key={item.id}
-              product={item.productName}
-              selection={item.selection}
-              qty={item.quantity}
-              status={itemStatusLabel(item.status)}
-              customer={item.customerName}
-              note={item.hint ?? undefined}
-              href={`/parcels/${item.id}`}
-            />
-          ))
-        ) : (
-          <EmptyState icon="box" title={narrowed ? "No match." : "Nothing here."} body={emptyBody} />
-        )}
-      </ScrollBody>
+        rows={items}
+        rowKey={(i) => i.id}
+        rowHref={(i) => `/parcels/${i.id}`}
+        rowLabel={(i) => `${i.productName} for ${i.customerName}`}
+        columns={COLUMNS}
+        card={(i) => <ParcelCard item={i} />}
+        view={view}
+        noun="items"
+        resetKey={`${active}|${activeReady}|${q}|${rangeLabel}`}
+        empty={emptyState}
+        phone={
+          <>
+            <SectionHeader right={`${items.length} ${items.length === 1 ? "item" : "items"}`}>
+              {activeReady !== "all" ? READY_HEADING[activeReady] : HEADING[active]}
+            </SectionHeader>
+            {items.length
+              ? items.map((item) => (
+                  <OrderItemRow
+                    key={item.id}
+                    product={item.productName}
+                    selection={item.selection}
+                    qty={item.quantity}
+                    status={itemStatusLabel(item.status)}
+                    customer={item.customerName}
+                    note={item.hint ?? undefined}
+                    href={`/parcels/${item.id}`}
+                  />
+                ))
+              : emptyState}
+          </>
+        }
+      />
     </Screen>
   );
 }

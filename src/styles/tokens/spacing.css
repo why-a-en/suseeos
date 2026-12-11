@@ -15,6 +15,15 @@
   --gutter: var(--space-5);
   --content-max: 520px;
 
+  /* Tablets (≥768px, the `md:` breakpoint) drop the phone column: a nav rail
+     takes the left edge and screens use the room. A screen that reads as a
+     column — a form, a record — stays at this readable width, centred;
+     list screens, Home and Insights opt into the full width (Screen's
+     `wide`). See docs/adr/0015-tablet-layout.md. */
+  --content-readable: 680px;
+  --rail-w: 88px;
+  --drawer-w: 420px;
+
   /* A sheet shown as a right-hand panel on a wide screen (SideSheet). */
   --side-panel-w: 340px;
 

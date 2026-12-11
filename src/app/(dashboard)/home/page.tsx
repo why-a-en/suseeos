@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { requireUser, roleLabel, type AppRole } from "@/lib/auth";
+import { requireUser, roleLabel } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
 import { agentEncouragement, agentProgress, BEST_DAY_WINDOW, type AgentProgress } from "@/lib/agent-progress";
 import { startOfDay } from "@/lib/date-range";
@@ -12,52 +12,12 @@ import { TopBar } from "@/components/ui/top-bar";
 import { StatDial } from "@/components/ui/stat-dial";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Badge } from "@/components/ui/badge";
-import { Icon, type IconName } from "@/components/icon";
+import { Icon } from "@/components/icon";
+import { Button } from "@/components/ui/button";
+import { MENU_BY_ROLE } from "@/lib/nav";
 import { getStoreSetup, isSetupDismissed, type StoreSetup } from "@/lib/store-setup";
 import { cn } from "@/lib/utils";
 import { SetupChecklist } from "./setup-checklist";
-
-interface MenuItem {
-  href: string;
-  label: string;
-  icon: IconName;
-}
-
-// Not "shortcuts": for nearly all of these, Home is the only way in. A
-// role's own tab-bar destinations stay out (see (dashboard)/layout.tsx's
-// NAV_BY_ROLE) — repeating a tab here is the same place twice, one tap
-// further away.
-//
-// One order for every role: the life of an order first (ordered, bought,
-// couldn't be bought, packed), then the records people look up, then what's
-// rarely opened.
-//
-// Admin's set is the union of the other two: the role is a superset, so an
-// admin who also logs orders needs one account, not two.
-const MENU_BY_ROLE: Record<AppRole, MenuItem[]> = {
-  admin: [
-    { href: "/orders", label: "Orders", icon: "receipt" },
-    { href: "/purchase-queue", label: "To Purchase", icon: "shopping-cart" },
-    { href: "/purchases", label: "Purchases", icon: "receipt-text" },
-    { href: "/unsourced", label: "Unsourced", icon: "triangle-alert" },
-    { href: "/parcels", label: "Parcels", icon: "box" },
-    { href: "/products", label: "Products", icon: "package" },
-    { href: "/customers", label: "Customers", icon: "users" },
-    { href: "/admin/staff", label: "Staff", icon: "user-plus" },
-  ],
-  support_agent: [
-    { href: "/parcels", label: "Parcels", icon: "box" },
-    { href: "/products", label: "Products", icon: "package" },
-    { href: "/customers", label: "Customers", icon: "users" },
-    { href: "/unsourced", label: "Unsourced", icon: "triangle-alert" },
-  ],
-  supplier: [
-    { href: "/purchases", label: "Purchases", icon: "receipt-text" },
-    { href: "/unsourced", label: "Unsourced", icon: "triangle-alert" },
-    { href: "/products", label: "Products", icon: "package" },
-    { href: "/customers", label: "Customers", icon: "users" },
-  ],
-};
 
 // The tab bar only has room for each role's two highest-frequency tasks
 // (see (dashboard)/layout.tsx) — small phones can't take 5 tap targets in
@@ -262,10 +222,32 @@ export default async function HomePage() {
         ? `${buying.toPurchase} ${buying.toPurchase === 1 ? "product" : "products"} to buy.`
         : null;
 
+  // A tablet has room for the one action a Support Agent or Admin starts
+  // from here most; the phone reaches it from the Order log.
+  const startsOrders = user.role !== "supplier";
+  // Tablet: the dial and the follow-up list sit side by side when both are
+  // on the page; either alone keeps the full width.
+  const paired = Boolean(buying || progress) && followUpTotal > 0;
+
   return (
-    <Screen>
-      <TopBar brand title="Home" eyebrow={roleLabel(user.role)} />
+    <Screen wide>
+      <TopBar
+        brand
+        title="Home"
+        eyebrow={roleLabel(user.role)}
+        right={
+          startsOrders ? (
+            <Button asChild size="sm" className="hidden md:inline-flex">
+              <Link href="/orders/new">
+                <Icon name="plus" size={15} />
+                New order
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
       <ScrollBody>
+        <div className="md:mx-auto md:max-w-[960px] md:px-3 md:pt-2">
         <div className="px-5 pt-4">
           <div className="font-display text-display-sm tracking-display text-text-strong">
             {greeting(now.getHours())}, {user.name.split(" ")[0]}
@@ -275,6 +257,8 @@ export default async function HomePage() {
 
         {setup ? <SetupChecklist setup={setup} /> : null}
 
+        <div className={cn(paired && "md:grid md:grid-cols-2 md:items-start md:gap-2")}>
+        <div>
         {buying ? (
           <StatDial
             value={buying.toPurchase}
@@ -316,10 +300,12 @@ export default async function HomePage() {
           />
         ) : null}
 
+        </div>
+
         {/* Same module as the Platform Home's "Needs attention": someone is
             waiting on these, so they go above the menu. */}
         {followUpTotal > 0 ? (
-          <>
+          <div>
             <SectionHeader className="mt-3" right={followUpTotal}>
               Need to follow up
             </SectionHeader>
@@ -355,11 +341,15 @@ export default async function HomePage() {
                 </Link>
               ) : null}
             </div>
-          </>
+          </div>
         ) : null}
 
-        <SectionHeader className={followUpTotal > 0 ? undefined : "mt-3"}>Menu</SectionHeader>
-        <div className="grid grid-cols-2 gap-3 px-5 pb-6">
+        </div>
+
+        {/* On a tablet the nav rail lists every one of these, so the tiles
+            would only repeat it (docs/adr/0015-tablet-layout.md). */}
+        <SectionHeader className={cn(followUpTotal > 0 ? undefined : "mt-3", "md:hidden")}>Menu</SectionHeader>
+        <div className="grid grid-cols-2 gap-3 px-5 pb-6 md:hidden">
           {menu.map((s) => (
             <Link
               key={s.href}
@@ -388,9 +378,10 @@ export default async function HomePage() {
         {seesDrafts ? (
           <>
             <SectionHeader right={draftTotal > 0 ? `${draftTotal} waiting` : undefined}>Draft orders</SectionHeader>
-            <div className="mx-5 mb-6 overflow-hidden rounded-md border border-line-hairline bg-surface-card">
+            {/* Tablet: the drafts tile two to a row, each its own card. */}
+            <div className="mx-5 mb-6 overflow-hidden rounded-md border border-line-hairline bg-surface-card md:grid md:grid-cols-2 md:gap-3 md:overflow-visible md:border-0 md:bg-transparent">
               {draftPreview.length === 0 ? (
-                <div className="px-4 py-5 text-center font-ui text-small text-text-faint">
+                <div className="px-4 py-5 text-center font-ui text-small text-text-faint md:col-span-2 md:rounded-md md:border md:border-line-hairline md:bg-surface-card">
                   No drafts waiting — orders you save partway through show up here.
                 </div>
               ) : (
@@ -398,10 +389,12 @@ export default async function HomePage() {
                   <Link
                     key={d.id}
                     href={`/orders/new?draft=${d.id}`}
-                    className={
-                      "ds-nav-link flex items-center gap-2.5 px-4 py-3 text-text-strong " +
-                      (i < draftPreview.length - 1 || draftTotal > draftPreview.length ? "border-b border-line-hairline" : "")
-                    }
+                    className={cn(
+                      "ds-nav-link flex items-center gap-2.5 px-4 py-3 text-text-strong",
+                      "transition-colors duration-fast ease-standard active:bg-surface-hover",
+                      "md:rounded-md md:border md:border-line-hairline md:bg-surface-card",
+                      (i < draftPreview.length - 1 || draftTotal > draftPreview.length) && "border-b border-line-hairline",
+                    )}
                   >
                     <Icon name="clock" size={16} color="var(--color-text-faint)" />
                     <div className="min-w-0 flex-1">
@@ -415,7 +408,7 @@ export default async function HomePage() {
                 ))
               )}
               {draftTotal > draftPreview.length ? (
-                <Link href="/orders" className="ds-nav-link block px-4 py-2.5 text-center font-ui text-small-strong text-accent-text">
+                <Link href="/orders" className="ds-nav-link block px-4 py-2.5 text-center font-ui text-small-strong text-accent-text md:col-span-2">
                   See all {draftTotal} drafts
                 </Link>
               ) : null}
@@ -462,6 +455,7 @@ export default async function HomePage() {
             </div>
           </>
         ) : null}
+        </div>
       </ScrollBody>
     </Screen>
   );

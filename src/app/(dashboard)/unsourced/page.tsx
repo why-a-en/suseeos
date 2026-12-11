@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { withCurrentOrganization } from "@/lib/tenancy";
-import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
+import { Screen, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Thumb } from "@/components/ui/thumb";
@@ -13,6 +13,7 @@ import { UNSOURCED_REASON_LABEL } from "@/lib/unsourced";
 import { cn } from "@/lib/utils";
 import { loadUnsourcedList, parseUnsourcedTab, type UnsourcedItem, type UnsourcedTab } from "./query";
 import { timeAgo } from "./time-ago";
+import { ClosedList, FollowUpList, UnsourcedViewToggle } from "./unsourced-list";
 
 /**
  * Support's list of customers to follow up with, about items a Supplier
@@ -29,31 +30,69 @@ export default async function UnsourcedPage({ searchParams }: { searchParams: Pr
   const tab = parseUnsourcedTab((await searchParams).tab);
   const { items, customerCount } = await withCurrentOrganization(({ organizationId, tx }) => loadUnsourcedList(tx, organizationId, tab));
 
+  const groups = tab === "open" ? groupByCustomer(items) : [];
+
+  const empty = (
+    <EmptyState
+      icon="check-check"
+      title={tab === "open" ? "No one to follow up." : "Nothing closed yet."}
+      body={
+        tab === "open"
+          ? "When a Supplier can't buy something, the customer shows up here for Support to call."
+          : "Items you send back to buy or cancel are listed here."
+      }
+    />
+  );
+
   return (
-    <Screen>
-      <TopBar backHref="/home" title="Unsourced" eyebrow={customerCount ? `${customerCount} ${customerCount === 1 ? "customer" : "customers"} waiting` : "all followed up"} />
+    <Screen wide>
+      <TopBar
+        backHref="/home"
+        title="Unsourced"
+        eyebrow={customerCount ? `${customerCount} ${customerCount === 1 ? "customer" : "customers"} waiting` : "all followed up"}
+        right={<UnsourcedViewToggle />}
+      />
       <Toolbar>
         <Tabs tab={tab} openLabel={user.role === "supplier" ? "With Support" : "Need to follow up"} count={customerCount} />
       </Toolbar>
-      <ScrollBody>
-        {items.length === 0 ? (
-          <EmptyState
-            icon="check-check"
-            title={tab === "open" ? "No one to follow up." : "Nothing closed yet."}
-            body={
-              tab === "open"
-                ? "When a Supplier can't buy something, the customer shows up here for Support to call."
-                : "Items you send back to buy or cancel are listed here."
-            }
-          />
-        ) : (
-          <ul className="list-none pb-12">
-            {tab === "open"
-              ? groupByCustomer(items).map((g) => <CustomerRow key={g.customerId} customerId={g.customerId} items={g.items} />)
-              : items.map((item) => <ClosedRow key={item.id} item={item} />)}
-          </ul>
-        )}
-      </ScrollBody>
+      {tab === "open" ? (
+        <FollowUpList
+          rows={groups.map((g) => ({
+            customerId: g.customerId,
+            customerName: g.items[0].customerName,
+            items: g.items,
+            waiting: g.items[0].unsourcedAt ? timeAgo(g.items[0].unsourcedAt) : "—",
+          }))}
+          empty={empty}
+          phone={
+            groups.length === 0 ? (
+              empty
+            ) : (
+              <ul className="list-none pb-12">
+                {groups.map((g) => (
+                  <CustomerRow key={g.customerId} customerId={g.customerId} items={g.items} />
+                ))}
+              </ul>
+            )
+          }
+        />
+      ) : (
+        <ClosedList
+          rows={items.map((item) => ({ ...item, outcome: outcome(item) }))}
+          empty={empty}
+          phone={
+            items.length === 0 ? (
+              empty
+            ) : (
+              <ul className="list-none pb-12">
+                {items.map((item) => (
+                  <ClosedRow key={item.id} item={item} />
+                ))}
+              </ul>
+            )
+          }
+        />
+      )}
     </Screen>
   );
 }

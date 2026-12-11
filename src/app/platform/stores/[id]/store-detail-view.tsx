@@ -43,7 +43,6 @@ import {
   ROW_LINK,
   Td,
   Th,
-  WEB_DIALOG,
   WebHeader,
   WebPage,
   WebSection,
@@ -424,7 +423,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
       </SideSheet>
 
       <AlertDialog open={confirmSuspend} onOpenChange={setConfirmSuspend}>
-        <AlertDialogContent className={WEB_DIALOG}>
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Suspend {store.name}?</AlertDialogTitle>
           </AlertDialogHeader>
@@ -444,7 +443,7 @@ export function StoreDetailView({ store }: { store: StoreDetail }) {
       </AlertDialog>
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent className={WEB_DIALOG}>
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {store.name}?</AlertDialogTitle>
           </AlertDialogHeader>
@@ -621,7 +620,7 @@ function MemberSheet({
       </SideSheet>
 
       <AlertDialog open={confirm === "revoke"} onOpenChange={(open) => !open && setConfirm(null)}>
-        <AlertDialogContent className={WEB_DIALOG}>
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke {member?.name}&rsquo;s access?</AlertDialogTitle>
           </AlertDialogHeader>
@@ -652,7 +651,7 @@ function MemberSheet({
       </AlertDialog>
 
       <AlertDialog open={confirm === "delete"} onOpenChange={(open) => !open && setConfirm(null)}>
-        <AlertDialogContent className={WEB_DIALOG}>
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {member?.name}?</AlertDialogTitle>
           </AlertDialogHeader>

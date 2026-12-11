@@ -17,16 +17,13 @@ export const ROW_LINK =
 export const ROW_HIT =
   "text-left outline-none after:absolute after:inset-0 focus-visible:after:shadow-[inset_0_0_0_2px_var(--color-line-focus)]";
 
-/** An AlertDialog is a bottom sheet on a phone; centred on a wide screen. */
-export const WEB_DIALOG = "md:inset-0 md:m-auto md:h-fit md:max-w-md md:overflow-hidden md:rounded-lg md:border md:[&_[data-slot=alert-dialog-footer]]:pb-5";
-
 export function WebPage({ panelOpen = false, children }: {
   /** A SideSheet is open: where there's room, make space beside it. */
   panelOpen?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Screen className={cn("hidden md:flex", panelOpen && "xl:pr-(--side-panel-w)")}>
+    <Screen wide className={cn("hidden md:flex", panelOpen && "xl:pr-(--side-panel-w)")}>
       <ScrollBody>
         <main className="mx-auto grid w-full max-w-[1224px] grid-cols-[minmax(0,1fr)] gap-5.5 px-8 pt-7 pb-10">
           {children}
