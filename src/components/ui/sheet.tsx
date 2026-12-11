@@ -74,7 +74,7 @@ function SheetContent({
           "md:rounded-none md:border-t-0 md:border-l md:border-line-strong",
           // Full height means it meets the screen edges: stay clear of the
           // status bar, home indicator and landscape notch.
-          "md:pt-[env(safe-area-inset-top)] md:pr-[env(safe-area-inset-right)] md:pb-[env(safe-area-inset-bottom)]",
+          "md:pt-(--safe-top) md:pr-[env(safe-area-inset-right)] md:pb-[env(safe-area-inset-bottom)]",
           "md:data-[state=open]:animate-drawer-in md:data-[state=closed]:animate-drawer-out",
           // SideSheet: a narrower drawer, with no scrim to lift it off.
           panel && "md:w-(--side-panel-w) md:shadow-none md:[&_[data-slot=sheet-body]]:content-start",

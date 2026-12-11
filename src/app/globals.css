@@ -103,6 +103,30 @@
 }
 
 /*
+ * The strip behind the iOS status bar.
+ *
+ * iOS 26+ blurs the top edge of an installed web app unless WebKit finds an
+ * element there to take a solid colour from. Its rules (WebKit's
+ * LocalFrameView::fixedContainerEdges): fixed or sticky, at least 90% of the
+ * screen's width, over 10px tall, opaque, and at the top-centre of the
+ * screen. Nothing else qualifies: <body>'s padding isn't an element, and
+ * beside the tablet rail the TopBar is too narrow. Keep all five true, and
+ * don't add `pointer-events: none` — WebKit finds it by hit-testing.
+ *
+ * 0 tall in a browser tab and on Android. Sits under sheets and their scrim
+ * (z-60), so they still cover it.
+ */
+@layer components {
+  .ios-top-edge {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 30;
+    height: var(--safe-top);
+    background: var(--surface-page);
+  }
+}
+
+/*
  * Bridge — makes the token system above reachable as real Tailwind
  * utilities (bg-surface-card, text-text-strong, shadow-raised, ease-standard,
  * text-body …) instead of new shadcn defaults. `inline` because every value
