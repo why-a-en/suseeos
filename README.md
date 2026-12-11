@@ -202,8 +202,8 @@ Two long-lived branches:
 - **`main`** — **production**, only updated by a `dev` → `main` release PR
 
 Day to day: branch off `dev` as `feat/…` · `fix/…` · `docs/…` · `chore/…`, open a PR
-back into `dev` for a Vercel preview, merge. **Neon branches the database
-per PR**, so a migration in a PR runs against isolated data and never
+back into `dev`, let CI pass, merge, and try it on staging (PRs get no Vercel
+preview). **CI branches the Neon database per PR**, so a migration in a PR runs against isolated data and never
 touches production. Merged branches auto-delete; a weekly Action prunes any
 branch idle for 30+ days (never `dev`, `main`, `prototype/*`, or a branch
 with an open PR).
