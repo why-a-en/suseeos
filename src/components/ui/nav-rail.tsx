@@ -114,7 +114,7 @@ export function NavRail({
         {menu.map(item)}
       </div>
 
-      <div className="flex shrink-0 flex-col border-t border-line-hairline pt-1 pb-4">
+      <div className="flex shrink-0 flex-col border-t border-line-hairline pt-1 pb-[max(var(--space-4),env(safe-area-inset-bottom))]">
         {item(settings)}
         <div className="flex justify-center pt-2">
           <AccountMenu side="right" align="end" />
