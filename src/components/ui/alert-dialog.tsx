@@ -54,6 +54,12 @@ function AlertDialogContent({ className, ...props }: React.ComponentProps<typeof
           "rounded-t-lg border-t border-line-strong bg-surface-card shadow-dialog outline-none",
           "data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
           className,
+          // Tablet: a confirmation is a short question about the page behind
+          // it, not a task, so it centres over the page (fading, not
+          // sliding) rather than becoming a drawer like Sheet.
+          "md:inset-x-auto md:bottom-auto md:top-1/2 md:left-1/2 md:max-h-[80%] md:w-[440px] md:-translate-x-1/2 md:-translate-y-1/2",
+          "md:rounded-lg md:border",
+          "md:data-[state=open]:animate-scrim-in md:data-[state=closed]:animate-scrim-out",
         )}
         {...props}
       />
@@ -74,7 +80,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn("shrink-0 border-t border-line-hairline bg-surface-card px-5 pt-3 pb-10", className)}
+      className={cn("shrink-0 border-t border-line-hairline bg-surface-card px-5 pt-3 pb-10 md:rounded-b-lg md:pb-4", className)}
       {...props}
     />
   );

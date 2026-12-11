@@ -50,7 +50,11 @@ export function TopBar({
     >
       {onBack ? <IconButton icon="arrow-left" label="Back" onClick={onBack} size="icon-sm" className="-ml-2" /> : null}
       {!onBack && backHref ? <IconButton icon="arrow-left" label="Back" href={backHref} size="icon-sm" className="-ml-2" /> : null}
-      {brand && !hasBack ? <Logo size={20} className="mr-0.5" /> : null}
+      {/* On a tablet the shell's own nav — the rail in (dashboard)/layout.tsx,
+          the header in platform/layout.tsx, both marked data-shell-nav —
+          already carries the mark and the avatar, so the bar drops its
+          copies there. */}
+      {brand && !hasBack ? <Logo size={20} className="mr-0.5 md:in-data-shell-nav:hidden" /> : null}
       <div className="min-w-0 flex-1">
         {eyebrow ? <div className="mb-1 font-mono text-label tracking-label uppercase text-text-faint">{eyebrow}</div> : null}
         <div className="truncate font-ui text-screen-title tracking-screen-title text-text-strong">{title}</div>
@@ -60,7 +64,7 @@ export function TopBar({
       {/* Every top-level (brand) screen ends in the account avatar — theme
           and sign-out live there for every role. Renders nothing outside an
           AccountProvider, so the auth screens are unaffected. */}
-      {brand && !hasBack ? <AccountMenu /> : null}
+      {brand && !hasBack ? <div className="contents md:in-data-shell-nav:hidden"><AccountMenu /></div> : null}
     </header>
     {/* Tab screens also carry the "install the app" card while running in
         a phone browser — see InstallBanner. Pushed screens don't: one

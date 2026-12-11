@@ -8,7 +8,9 @@ import { IconButton } from "@/components/ui/icon-button";
 
 /** Bottom sheet — the system's only modal surface. Dialogs on a phone are
  *  sheets; there is no centred alert box (see error-dialog.tsx, which is a
- *  sheet too). Built on Radix Dialog: real focus trap, scroll lock, portal
+ *  sheet too). On a tablet (≥768px) the same sheet is a drawer pinned to
+ *  the right edge, full height — the page it belongs to stays in view
+ *  beside it (docs/adr/0015-tablet-layout.md). Built on Radix Dialog: real focus trap, scroll lock, portal
  *  and ESC handling, where the hand-rolled predecessor only closed on an
  *  explicit backdrop click. */
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -54,14 +56,17 @@ function SheetContent({
         data-slot="sheet-content"
         aria-describedby={describedBy}
         className={cn(
-          // The sheet is pinned to the viewport, but the app shell is a
-          // centred, max-width column (see (dashboard)/layout.tsx) — matching
-          // that here keeps the sheet from spanning edge to edge on a tablet
-          // while the UI it belongs to sits in a narrow column.
+          // Phone: pinned to the bottom, as wide as the app's column.
           "fixed inset-x-0 bottom-0 z-60 mx-auto flex max-h-[88%] w-full max-w-(--content-max) flex-col",
           "rounded-t-lg border-t border-line-hairline bg-surface-card shadow-sheet outline-none",
           "data-[state=open]:animate-sheet-in data-[state=closed]:animate-sheet-out",
           className,
+          // Tablet: a right-hand drawer. After the caller's className on
+          // purpose — a phone height like `h-[80%]` must not reach the
+          // drawer, which always runs the full height.
+          "md:inset-y-0 md:right-0 md:left-auto md:mx-0 md:h-full md:max-h-none md:w-(--drawer-w) md:max-w-full",
+          "md:rounded-none md:border-t-0 md:border-l md:border-line-strong",
+          "md:data-[state=open]:animate-drawer-in md:data-[state=closed]:animate-drawer-out",
         )}
         {...props}
       >
@@ -96,11 +101,13 @@ function SheetHeader({
   return (
     <div data-slot="sheet-header" className={cn("shrink-0", className)}>
       {dismissible ? (
-        <div className="flex justify-center pt-2" aria-hidden="true">
+        // The drag handle means "this came up from the bottom" — a drawer
+        // doesn't, so it goes at tablet width.
+        <div className="flex justify-center pt-2 md:hidden" aria-hidden="true">
           <span className="h-1 w-9 rounded-full bg-line-strong" />
         </div>
       ) : null}
-      <div className={cn("flex items-center gap-2 px-5 pb-2", dismissible ? "pt-2.5" : "pt-4")}>
+      <div className={cn("flex items-center gap-2 px-5 pb-2 md:min-h-(--bar-top-h) md:border-b md:border-line-hairline md:py-2.5", dismissible ? "pt-2.5" : "pt-4")}>
         {onBack ? <IconButton icon="chevron-left" label="Back" size="icon-sm" className="-ml-1.5" onClick={onBack} /> : null}
         <div className="min-w-0 flex-1">
           {eyebrow ? <div className="mb-0.5 font-mono text-label tracking-label uppercase text-text-faint">{eyebrow}</div> : null}
@@ -121,16 +128,17 @@ function SheetHeader({
 /** The scrolling middle. `min-h-0` is what actually lets it scroll inside the
  *  sheet's own max-height instead of pushing the footer off-screen. */
 function SheetBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sheet-body" className={cn("min-h-0 flex-1 overflow-y-auto px-5 pb-8", className)} {...props} />;
+  return <div data-slot="sheet-body" className={cn("min-h-0 flex-1 overflow-y-auto px-5 pb-8 md:pt-4", className)} {...props} />;
 }
 
 /** Pinned action area. The bottom padding clears the tab bar's raised Home
- *  island the same way Screen's Foot does. */
+ *  island the same way Screen's Foot does — a phone thing; a tablet drawer
+ *  has nothing under it. */
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn("shrink-0 border-t border-line-hairline bg-surface-card px-5 pt-3 pb-10", className)}
+      className={cn("shrink-0 border-t border-line-hairline bg-surface-card px-5 pt-3 pb-10 md:pb-5", className)}
       {...props}
     />
   );

@@ -209,6 +209,8 @@
   --animate-sheet-out: ds-sheet-out var(--dur-fast) var(--ease-exit);
   --animate-scrim-in: ds-scrim-in var(--dur-base) var(--ease-standard);
   --animate-scrim-out: ds-scrim-out var(--dur-fast) var(--ease-exit);
+  --animate-drawer-in: ds-drawer-in var(--dur-sheet) var(--ease-standard);
+  --animate-drawer-out: ds-drawer-out var(--dur-fast) var(--ease-exit);
 
   /* font family */
   --font-display: var(--font-display);
