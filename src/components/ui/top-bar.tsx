@@ -51,8 +51,7 @@ export function TopBar({
       {onBack ? <IconButton icon="arrow-left" label="Back" onClick={onBack} size="icon-sm" className="-ml-2" /> : null}
       {!onBack && backHref ? <IconButton icon="arrow-left" label="Back" href={backHref} size="icon-sm" className="-ml-2" /> : null}
       {/* On a tablet the shell's own nav — the rail in (dashboard)/layout.tsx,
-          the header in platform/layout.tsx, both marked data-shell-nav —
-          already carries the mark and the avatar, so the bar drops its
+          marked data-shell-nav — already carries the mark and the avatar, so the bar drops its
           copies there. */}
       {brand && !hasBack ? <Logo size={20} className="mr-0.5 md:in-data-shell-nav:hidden" /> : null}
       <div className="min-w-0 flex-1">

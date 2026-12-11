@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { Screen, Toolbar } from "@/components/ui/screen";
+import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SearchField } from "@/components/ui/search-field";
@@ -10,21 +11,29 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Row } from "@/components/ui/row";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetBody,
-  SheetFooter,
-} from "@/components/ui/sheet";
+import { SheetHeader, SheetBody, SheetFooter } from "@/components/ui/sheet";
+import { SideSheet } from "@/components/ui/side-sheet";
+import { Pagination } from "@/components/ui/pagination";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/icon";
 import { initials } from "@/lib/initials";
 import { cn } from "@/lib/utils";
-import { SuspendedBadge } from "../_components/store-bits";
+import { StoreMonogram, SuspendedBadge, formatDate, plural } from "../_components/store-bits";
+import { usePaged } from "../_components/use-paged";
+import {
+  Identity,
+  OpenHint,
+  ROW_HIT,
+  ROW_LINK,
+  Td,
+  Th,
+  WebHeader,
+  WebPage,
+  WebTable,
+  WebToolbar,
+} from "../_components/web";
 import type { PlatformUserRow } from "@/services/platform";
 import type { AppRole } from "@/services/types";
-import { DataViews, ViewToggle, useListView, type Column } from "@/components/ui/data-views";
 import { resetOperatorPasswordAction } from "../actions";
 
 const ROLE_LABELS = {
@@ -48,67 +57,6 @@ function matches(user: PlatformUserRow, q: string): boolean {
   return haystack.toLowerCase().includes(q);
 }
 
-function UserAvatar({ user }: { user: PlatformUserRow }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-full font-ui text-small-strong",
-        user.isOperator ? "bg-surface-invert text-text-invert" : "bg-surface-raised text-text-body",
-      )}
-    >
-      {initials(user.name)}
-    </span>
-  );
-}
-
-function storesLine(user: PlatformUserRow): string {
-  if (user.isOperator) return "Operator";
-  if (user.memberships.length === 0) return "No Stores";
-  return user.memberships.map((m) => `${m.storeName} · ${ROLE_LABELS[m.role]}`).join(", ");
-}
-
-// Tablet table and cards (DataViews). Operators first, as on the phone.
-function userColumns(currentUserId: string): Column<PlatformUserRow>[] {
-  return [
-    {
-      key: "name",
-      header: "User",
-      cell: (u) => (
-        <span className="flex items-center gap-3">
-          <UserAvatar user={u} />
-          <span className="font-ui text-body-strong text-text-strong">{u.name}</span>
-          {u.id === currentUserId ? <Badge tone="accent">You</Badge> : null}
-        </span>
-      ),
-    },
-    { key: "email", header: "Email", className: "max-w-0 w-1/4", cell: (u) => <span className="block truncate text-text-muted">{u.email}</span> },
-    { key: "stores", header: "Stores", className: "w-1/3 max-w-0", cell: (u) => <span className="block truncate">{storesLine(u)}</span> },
-    {
-      key: "state",
-      header: "State",
-      cell: (u) => (u.memberships.some((m) => m.memberStatus === "suspended") ? <SuspendedBadge /> : <span className="text-text-faint">Active</span>),
-    },
-  ];
-}
-
-function UserCard({ user, isYou }: { user: PlatformUserRow; isYou: boolean }) {
-  const suspended = user.memberships.some((m) => m.memberStatus === "suspended");
-  return (
-    <>
-      <span className="flex items-center gap-3">
-        <UserAvatar user={user} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-ui text-body-strong text-text-strong">{user.name}</span>
-          <span className="block truncate font-ui text-small text-text-faint">{user.email}</span>
-        </span>
-        {isYou ? <Badge tone="accent">You</Badge> : suspended ? <SuspendedBadge /> : null}
-      </span>
-      <span className="line-clamp-2 border-t border-line-hairline pt-2.5 font-ui text-small text-text-body">{storesLine(user)}</span>
-    </>
-  );
-}
-
 export function UsersView({
   users,
   currentUserId,
@@ -122,7 +70,6 @@ export function UsersView({
   const [selected, setSelected] = useState<PlatformUserRow | null>(null);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<RoleFilter>("all");
-  const [view, setView] = useListView("platform-users");
 
   // Operators first and apart: they're colleagues, not clients, and have no
   // Store to show — mixed into the client list they read as data errors.
@@ -140,73 +87,190 @@ export function UsersView({
   const tenantTotal = users.filter((u) => !u.isOperator).length;
   const filtering = query.trim() !== "" || role !== "all";
 
-  const emptyState = <EmptyState icon="search" title="No matching users." body="Try a different search or filter." />;
+  // Operators lead, same as the phone list.
+  const listed = useMemo(() => [...operators, ...tenants], [operators, tenants]);
+  const { rows, pagination, reset } = usePaged(listed);
+
+  function search(next: string) {
+    setQuery(next);
+    reset();
+  }
+  function filter(next: RoleFilter) {
+    setRole(next);
+    reset();
+  }
 
   return (
-    <Screen wide>
-      <TopBar backHref="/platform" title="Users" eyebrow="Operator" right={<ViewToggle value={view} onChange={setView} />} />
+    <>
+    <WebPage panelOpen={selected !== null}>
+      <WebHeader
+        title="Users"
+        sub={`${plural(tenantTotal, "Store user")}, ${plural(users.length - tenantTotal, "operator")}`}
+      />
+      <WebToolbar>
+        <div className="max-w-[380px] min-w-[240px] flex-1">
+          <SearchField
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            onClear={() => search("")}
+            placeholder="Search name, email or Store"
+          />
+        </div>
+        <SegmentedControl className="w-auto [&>button]:flex-none" options={ROLE_SEGMENTS} value={role} onChange={filter} />
+      </WebToolbar>
+      {listed.length === 0 ? (
+        <EmptyState icon="search" title="No matching users." body="Try a different search or filter." />
+      ) : (
+        <>
+          <WebTable>
+            <thead>
+              <tr>
+                <Th className="w-[37%]">Person</Th>
+                <Th className="w-[18%]">Role</Th>
+                <Th className="w-[27%]">Store</Th>
+                <Th className="w-[18%]">Joined</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((user) => (
+                <UserTableRow
+                  key={user.id}
+                  user={user}
+                  isYou={user.id === currentUserId}
+                  isOpen={user.id === selected?.id}
+                  onSelect={() => setSelected(user)}
+                />
+              ))}
+            </tbody>
+          </WebTable>
+          <Pagination {...pagination} />
+        </>
+      )}
+    </WebPage>
+    <Screen className="md:hidden">
+      <TopBar backHref="/platform" title="Users" eyebrow="Operator" />
       <Toolbar className="pb-2">
         <SearchField
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onClear={() => setQuery("")}
+          onChange={(e) => search(e.target.value)}
+          onClear={() => search("")}
           placeholder="Search name, email or Store"
         />
       </Toolbar>
       <Toolbar className="pt-0">
-        <SegmentedControl options={ROLE_SEGMENTS} value={role} onChange={setRole} />
+        <SegmentedControl options={ROLE_SEGMENTS} value={role} onChange={filter} />
       </Toolbar>
-      <DataViews
-        rows={[...operators, ...tenants]}
-        rowKey={(u) => u.id}
-        onSelect={setSelected}
-        rowLabel={(u) => u.name}
-        columns={userColumns(currentUserId)}
-        card={(u) => <UserCard user={u} isYou={u.id === currentUserId} />}
-        view={view}
-        noun="users"
-        resetKey={`${query}|${role}`}
-        empty={emptyState}
-        phone={
-          <>
-            {operators.length === 0 && tenants.length === 0 ? (
-              emptyState
-            ) : (
-              <div className="pb-8">
-                {operators.length > 0 && (
-                  <>
-                    <SectionHeader right={`${operators.length}`}>Operators</SectionHeader>
-                    {operators.map((user) => (
-                      <UserRow
-                        key={user.id}
-                        user={user}
-                        isYou={user.id === currentUserId}
-                        onSelect={() => setSelected(user)}
-                      />
-                    ))}
-                  </>
-                )}
-                {tenants.length > 0 && (
-                  <>
-                    <SectionHeader
-                      className={cn(operators.length > 0 && "mt-3")}
-                      right={filtering ? `${tenants.length} of ${tenantTotal}` : `${tenantTotal}`}
-                    >
-                      Store users
-                    </SectionHeader>
-                    {tenants.map((user) => (
-                      <UserRow key={user.id} user={user} isYou={false} onSelect={() => setSelected(user)} />
-                    ))}
-                  </>
-                )}
-              </div>
+      <ScrollBody>
+        {operators.length === 0 && tenants.length === 0 ? (
+          <EmptyState icon="search" title="No matching users." body="Try a different search or filter." />
+        ) : (
+          <div className="pb-8">
+            {operators.length > 0 && (
+              <>
+                <SectionHeader right={`${operators.length}`}>Operators</SectionHeader>
+                {operators.map((user) => (
+                  <UserRow
+                    key={user.id}
+                    user={user}
+                    isYou={user.id === currentUserId}
+                    onSelect={() => setSelected(user)}
+                  />
+                ))}
+              </>
             )}
-          </>
-        }
-      />
-
-      <UserSheet user={selected} currentUserId={currentUserId} onClose={() => setSelected(null)} />
+            {tenants.length > 0 && (
+              <>
+                <SectionHeader
+                  className={cn(operators.length > 0 && "mt-3")}
+                  right={filtering ? `${tenants.length} of ${tenantTotal}` : `${tenantTotal}`}
+                >
+                  Store users
+                </SectionHeader>
+                {tenants.map((user) => (
+                  <UserRow key={user.id} user={user} isYou={false} onSelect={() => setSelected(user)} />
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </ScrollBody>
     </Screen>
+    <UserSheet user={selected} currentUserId={currentUserId} onClose={() => setSelected(null)} />
+    </>
+  );
+}
+
+function UserTableRow({
+  user,
+  isYou,
+  isOpen,
+  onSelect,
+}: {
+  user: PlatformUserRow;
+  isYou: boolean;
+  isOpen: boolean;
+  onSelect: () => void;
+}) {
+  const roles = [...new Set(user.memberships.map((m) => m.role))];
+  return (
+    <tr className={cn(ROW_LINK, isOpen && "bg-surface-hover")}>
+      <Td>
+        <Identity
+          mark={<UserMark user={user} />}
+          name={
+            <button type="button" aria-pressed={isOpen} onClick={onSelect} className={cn(ROW_HIT, "cursor-pointer")}>
+              {user.name}
+            </button>
+          }
+          sub={user.email}
+        />
+      </Td>
+      <Td>
+        <span className="flex flex-wrap gap-1.5">
+          {user.isOperator ? (
+            <Badge>Operator</Badge>
+          ) : (
+            roles.map((r) => (
+              <Badge key={r} tone="quiet">
+                {ROLE_LABELS[r]}
+              </Badge>
+            ))
+          )}
+          {isYou && <Badge tone="accent">You</Badge>}
+        </span>
+      </Td>
+      <Td>
+        {user.memberships.length === 0 ? (
+          <span className="text-text-faint">No Store</span>
+        ) : (
+          user.memberships.map((m) => (
+            <div key={m.storeId}>
+              {m.storeName}
+              {(m.memberStatus === "suspended" || m.storeStatus === "suspended") && (
+                <div className="font-ui text-small text-text-faint">
+                  {m.memberStatus === "suspended" ? "Suspended" : "Store suspended"}
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </Td>
+      <Td className="whitespace-nowrap">{formatDate(user.createdAt)}</Td>
+    </tr>
+  );
+}
+
+function UserMark({ user }: { user: PlatformUserRow }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "flex size-9 shrink-0 items-center justify-center rounded-full font-ui text-small-strong",
+        user.isOperator ? "bg-surface-invert text-text-invert" : "bg-surface-raised text-text-body",
+      )}
+    >
+      {initials(user.name)}
+    </span>
   );
 }
 
@@ -214,7 +278,7 @@ function UserRow({ user, isYou, onSelect }: { user: PlatformUserRow; isYou: bool
   const suspended = user.memberships.some((m) => m.memberStatus === "suspended");
   return (
     <Row onClick={onSelect} className="items-start">
-      <UserAvatar user={user} />
+      <UserMark user={user} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-2">
           <span className="truncate">{user.name}</span>
@@ -257,8 +321,7 @@ function UserSheet({
   const canResetOperator = user !== null && user.isOperator && user.id !== currentUserId;
 
   return (
-    <Sheet open={user !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent>
+    <SideSheet open={user !== null} onOpenChange={(open) => !open && onClose()}>
         {user && (
           <>
             <SheetHeader title={user.name} />
@@ -277,11 +340,13 @@ function UserSheet({
                   <p className="font-ui text-small text-text-body">None.</p>
                 ) : (
                   user.memberships.map((m) => (
-                    <div
+                    <Link
                       key={m.storeSlug}
-                      className="flex items-center justify-between gap-2 rounded-md border border-line-hairline bg-surface-card px-3 py-2"
+                      href={`/platform/stores/${m.storeId}`}
+                      className="ds-nav-link flex items-center gap-3 rounded-md border border-line-hairline bg-surface-card px-3 py-2 transition-colors duration-fast ease-standard hover:bg-surface-hover active:bg-surface-hover focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none"
                     >
-                      <div className="min-w-0">
+                      <StoreMonogram name={m.storeName} />
+                      <div className="min-w-0 flex-1">
                         <div className="truncate font-ui text-small-strong text-text-strong">
                           {m.storeName}
                         </div>
@@ -291,9 +356,18 @@ function UserSheet({
                           {m.storeStatus === "suspended" && " · Store suspended"}
                         </div>
                       </div>
-                    </div>
+                      <OpenHint />
+                    </Link>
                   ))
                 )}
+              </div>
+
+              <div className="grid gap-2">
+                <span className="font-mono text-label tracking-label uppercase text-text-faint">Account</span>
+                <p className="font-ui text-small text-text-body">
+                  Joined {formatDate(user.createdAt)}.
+                  {user.memberships.length > 0 && " Password resets are done by their Store's Admin."}
+                </p>
               </div>
             </SheetBody>
             {/* The only action here is resetting a *fellow* operator's
@@ -325,7 +399,6 @@ function UserSheet({
             )}
           </>
         )}
-      </SheetContent>
-    </Sheet>
+    </SideSheet>
   );
 }

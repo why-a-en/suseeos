@@ -1,5 +1,6 @@
 import {
   ScreenLoading,
+  WebLoading,
   LoadingSearchToolbar,
   LoadingSegmentedToolbar,
   LoadingRows,
@@ -8,10 +9,13 @@ import {
 // Matches stores-view.tsx: search, the status filter, monogram rows.
 export default function Loading() {
   return (
-    <ScreenLoading title="Stores" backHref="/platform">
+    <>
+    <WebLoading title="Stores" />
+    <ScreenLoading className="md:hidden" title="Stores" backHref="/platform">
       <LoadingSearchToolbar />
       <LoadingSegmentedToolbar segments={3} />
       <LoadingRows count={8} avatar="square" />
     </ScreenLoading>
+    </>
   );
 }

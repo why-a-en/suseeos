@@ -230,6 +230,11 @@ pipeline of items by stage, and the most-ordered products.
 Create a Store and invite its first Admin in one step; manage Stores,
 members and invitations across the platform; delete an empty Store.
 
+The one surface with a web layout as well as the phone one: on a tablet or
+computer it has a sidebar, tables with pages of 20, and a side panel for
+details. Home lists the Stores that need attention with the fix beside each
+(restore a suspended Store, resend an invitation).
+
 ### 6.11 Install as an app
 The app installs to the home screen on Android and iOS, with its own icon
 and a launch splash, so it opens like an installed app rather than a page.

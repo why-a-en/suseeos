@@ -22,14 +22,14 @@ flashes while the page hydrates.
   items, then the Home-shortcut screens that a phone reaches through Home,
   then Settings and the account menu. Both lists come from `src/lib/nav.ts`,
   so the rail, the tab bar and Home can't disagree. The Platform console
-  gets a header nav (`PlatformNav`) instead, as it has only three places.
+  has its own web layout instead (a sidebar, tables and side panels; see
+  `src/app/platform/_components/web.tsx`).
 - **Screens are readable or wide.** By default a `Screen` is a centred
   680px column (`--content-readable`), which suits forms, detail pages and
   the order wizard. `<Screen wide>` uses the full width, for lists and
   dashboards.
 - **Lists get a table view and a card view, with pages.** Orders, Customers,
-  Products, Purchases, Staff, Unsourced, Parcels, and Platform Stores and
-  Users use `DataViews`. A toggle in the top bar picks table or cards, and
+  Products, Purchases, Staff, Unsourced and Parcels use `DataViews`. A toggle in the top bar picks table or cards, and
   each list remembers the last choice on the device (`localStorage`,
   `list-view:<list>`). Pages are 20 rows of table or 12 cards. Orders
   still loads from the server in pages (keyset); the pager numbers the

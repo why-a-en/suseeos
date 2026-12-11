@@ -53,7 +53,11 @@ For any change to how a screen looks, is laid out, or what it shows:
 ## UI conventions
 
 This is a **phone app first** (375px design width, `--content-max` 520px).
-It should feel like an app you installed, not a page you loaded. The design
+It should feel like an app you installed, not a page you loaded. The one
+exception is the operator console (`/platform`), which keeps its phone
+screens below `md` and has a web layout from there up (sidebar, tables, a
+right-hand panel via `SideSheet`): the pieces are in
+`src/app/platform/_components/web.tsx`. The design
 system itself — tokens, density rules, the monochrome palette — lives in
 `src/styles/tokens/*.css`; the component kit that implements it is
 `src/components/ui/`. Tablets (`md:`, 768px up) get a nav rail, wide lists

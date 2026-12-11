@@ -32,6 +32,9 @@ export function AccountProvider({ account, children }: { account: Account; child
   return <AccountContext.Provider value={account}>{children}</AccountContext.Provider>;
 }
 
+const AVATAR =
+  "flex shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface-raised font-ui text-small-strong text-text-strong";
+
 /**
  * The avatar at the trailing edge of a brand TopBar. A Popover rather than a
  * DropdownMenu on purpose: the theme row is the real ThemeToggle switch, a
@@ -41,12 +44,15 @@ export function AccountProvider({ account, children }: { account: Account; child
 export function AccountMenu({
   side = "bottom",
   align = "end",
+  wide = false,
 }: {
   /** Where the panel opens. The TopBar avatar drops down; the tablet nav
    *  rail's avatar sits at the bottom-left, so its panel opens to the right
    *  and aligns to the bottom edge. */
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
+  /** The web sidebar's version: from `lg` up the trigger also shows the name. */
+  wide?: boolean;
 } = {}) {
   const account = useContext(AccountContext);
   if (!account) return null;
@@ -58,13 +64,26 @@ export function AccountMenu({
       <Popover.Trigger
         aria-label={`Account — ${account.name}`}
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface-raised",
-          "font-ui text-small-strong text-text-strong",
-          "transition-transform duration-fast ease-standard active:scale-90",
-          "data-[state=open]:border-line-focus focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
+          wide
+            ? "flex shrink-0 items-center gap-3 rounded-sm text-left active:scale-[0.985] lg:w-full"
+            : cn(AVATAR, "size-9 active:scale-90 data-[state=open]:border-line-focus"),
+          "transition-transform duration-fast ease-standard",
+          "focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none",
         )}
       >
-        {mark}
+        {wide ? (
+          <>
+            <span className={cn(AVATAR, "size-10")}>{mark}</span>
+            <span className="hidden min-w-0 flex-1 lg:block">
+              <span className="block truncate font-ui text-small-strong font-semibold text-text-strong">
+                {account.name}
+              </span>
+              <span className="block font-ui text-small text-text-faint">Theme, sign out</span>
+            </span>
+          </>
+        ) : (
+          mark
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

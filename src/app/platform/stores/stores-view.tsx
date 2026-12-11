@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
 import { ToastFromQuery } from "@/components/toast-from-query";
-import { Screen, Toolbar } from "@/components/ui/screen";
+import { Screen, ScrollBody, Toolbar } from "@/components/ui/screen";
 import { TopBar } from "@/components/ui/top-bar";
 import { SectionHeader } from "@/components/ui/section-header";
 import { SearchField } from "@/components/ui/search-field";
@@ -14,71 +14,34 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetBody,
-  SheetFooter,
-} from "@/components/ui/sheet";
+import { SheetHeader, SheetBody, SheetFooter } from "@/components/ui/sheet";
+import { SideSheet } from "@/components/ui/side-sheet";
+import { Pagination } from "@/components/ui/pagination";
 import { Icon } from "@/components/icon";
 import { cn } from "@/lib/utils";
 import { useEmailCheck } from "@/lib/use-email-check";
 import type { StoreSummary } from "@/services/platform";
-import { InviteBadge, StoreMonogram, SuspendedBadge, formatShortDate, plural } from "../_components/store-bits";
+import { InviteBadge, StoreMonogram, SuspendedBadge, formatDate, formatShortDate, plural } from "../_components/store-bits";
+import { attentionKind } from "../_components/attention";
+import { StoreAdmin, StoreStatus } from "../_components/store-cells";
+import { usePaged } from "../_components/use-paged";
+import {
+  Identity,
+  ROW_HIT,
+  ROW_LINK,
+  StoreLink,
+  Td,
+  Th,
+  WebHeader,
+  WebPage,
+  WebTable,
+  WebToolbar,
+} from "../_components/web";
 import { canInvite, InviteeStatusLine } from "@/components/invitee-status";
-import { DataViews, ViewToggle, useListView, type Column } from "@/components/ui/data-views";
 import { checkAdminEmailAction, createStoreAction } from "./actions";
 
-type StatusFilter = "all" | "active" | "suspended";
-
-function StoreState({ store }: { store: StoreSummary }) {
-  if (store.status === "suspended") return <SuspendedBadge />;
-  if (store.memberCount === 0 && store.pendingInvitations > 0) return <InviteBadge />;
-  return <span className="text-text-faint">Active</span>;
-}
-
-// Tablet table and cards (DataViews).
-const COLUMNS: Column<StoreSummary>[] = [
-  {
-    key: "name",
-    header: "Store",
-    cell: (s) => (
-      <span className="flex items-center gap-3">
-        <StoreMonogram name={s.name} />
-        <span className="font-ui text-body-strong text-text-strong">{s.name}</span>
-      </span>
-    ),
-  },
-  { key: "slug", header: "Slug", className: "hidden lg:table-cell", cell: (s) => <code className="font-mono text-code text-text-muted">{s.slug}</code> },
-  { key: "members", header: "Members", cell: (s) => <span className="[font-variant-numeric:tabular-nums]">{s.memberCount}</span> },
-  { key: "invites", header: "Pending invites", cell: (s) => <span className="[font-variant-numeric:tabular-nums]">{s.pendingInvitations}</span> },
-  { key: "created", header: "Created", cell: (s) => <span className="text-text-muted">{formatShortDate(s.createdAt)}</span> },
-  { key: "state", header: "State", cell: (s) => <StoreState store={s} /> },
-];
-
-function StoreCard({ store }: { store: StoreSummary }) {
-  return (
-    <>
-      <span className="flex items-center gap-3">
-        <StoreMonogram name={store.name} />
-        <span className="min-w-0 flex-1 truncate font-ui text-body-strong text-text-strong">{store.name}</span>
-        <StoreState store={store} />
-      </span>
-      <span className="grid grid-cols-2 gap-2 border-t border-line-hairline pt-2.5">
-        <span className="flex flex-col">
-          <span className="font-mono text-label tracking-label text-text-faint uppercase">Members</span>
-          <span className="font-display text-display-sm text-text-strong [font-variant-numeric:tabular-nums]">{store.memberCount}</span>
-        </span>
-        <span className="flex flex-col">
-          <span className="font-mono text-label tracking-label text-text-faint uppercase">Invites</span>
-          <span className="font-display text-display-sm text-text-strong [font-variant-numeric:tabular-nums]">{store.pendingInvitations}</span>
-        </span>
-      </span>
-      <span className="font-ui text-small text-text-faint">Created {formatShortDate(store.createdAt)}</span>
-    </>
-  );
-}
+/** "active" is the phone's filter, "attention" the web layout's. */
+type StatusFilter = "all" | "active" | "attention" | "suspended";
 
 export function StoresView({
   stores,
@@ -91,7 +54,6 @@ export function StoresView({
   const [creating, setCreating] = useState(startCreating);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
-  const [view, setView] = useListView("platform-stores");
 
   const suspendedCount = stores.filter((s) => s.status === "suspended").length;
   const segments: { value: StatusFilter; label: string }[] = [
@@ -100,101 +62,172 @@ export function StoresView({
     { value: "suspended", label: `Suspended ${suspendedCount}` },
   ];
 
+  const webSegments: { value: StatusFilter; label: string }[] = [
+    segments[0],
+    { value: "attention", label: `Needs attention ${stores.filter(attentionKind).length}` },
+    segments[2],
+  ];
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return stores.filter((s) => {
-      if (status !== "all" && s.status !== status) return false;
-      if (q && !`${s.name} ${s.slug}`.toLowerCase().includes(q)) return false;
+      if (status === "attention") {
+        if (!attentionKind(s)) return false;
+      } else if (status !== "all" && s.status !== status) return false;
+      const admin = s.admin ? `${s.admin.name} ${s.admin.email}` : (s.adminInvite?.email ?? "");
+      if (q && !`${s.name} ${s.slug} ${admin}`.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [stores, query, status]);
 
   const filtering = query.trim() !== "" || status !== "all";
 
-  const emptyState =
-    stores.length === 0 ? (
-      <EmptyState
-        icon="store"
-        title="No Stores yet."
-        body="Tap + to create one — it provisions the Store and invites its first Admin."
-      />
-    ) : (
-      <EmptyState icon="search" title="No matching Stores." body="Try a different search or filter." />
-    );
+  const { rows, pagination, reset } = usePaged(filtered);
+  const people = stores.reduce((n, s) => n + s.memberCount, 0);
+
+  function search(next: string) {
+    setQuery(next);
+    reset();
+  }
+  function filter(next: StatusFilter) {
+    setStatus(next);
+    reset();
+  }
 
   return (
-    <Screen wide>
+    <>
+    <WebPage panelOpen={creating}>
+      <WebHeader
+        title="Stores"
+        sub={`${plural(stores.length, "Store")}, ${plural(people, "member")}`}
+        action={
+          creating ? null : (
+            <Button icon="plus" onClick={() => setCreating(true)}>
+              New Store
+            </Button>
+          )
+        }
+      />
+      <WebToolbar>
+        <div className="max-w-[380px] min-w-[240px] flex-1">
+          <SearchField
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            onClear={() => search("")}
+            placeholder="Search Store or Admin"
+          />
+        </div>
+        <SegmentedControl className="w-auto [&>button]:flex-none" options={webSegments} value={status} onChange={filter} />
+      </WebToolbar>
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={stores.length === 0 ? "store" : "search"}
+          title={stores.length === 0 ? "No Stores yet." : "No matching Stores."}
+          body={
+            stores.length === 0
+              ? "New Store creates one and invites its first Admin."
+              : "Try a different search or filter."
+          }
+        />
+      ) : (
+        <>
+          <WebTable>
+            <thead>
+              <tr>
+                <Th className="w-[30%]">Store</Th>
+                <Th className="w-[23%]">Status</Th>
+                <Th className="w-[33%]">Admin</Th>
+                <Th className="w-[1%]">Members</Th>
+                <Th className={cn("hidden lg:table-cell", creating && "lg:hidden")}>Created</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((store) => (
+                <tr key={store.id} className={ROW_LINK}>
+                  <Td>
+                    <Identity
+                      mark={<StoreMonogram name={store.name} />}
+                      name={<StoreLink id={store.id} name={store.name} className={ROW_HIT} />}
+                      sub={store.slug}
+                    />
+                  </Td>
+                  <Td>
+                    <StoreStatus store={store} />
+                  </Td>
+                  <Td>
+                    <StoreAdmin store={store} />
+                  </Td>
+                  <Td className="[font-variant-numeric:tabular-nums]">{store.memberCount}</Td>
+                  <Td className={cn("hidden whitespace-nowrap lg:table-cell", creating && "lg:hidden")}>
+                    {formatDate(store.createdAt)}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </WebTable>
+          <Pagination {...pagination} />
+        </>
+      )}
+    </WebPage>
+    <Screen className="md:hidden">
       <ToastFromQuery param="storeDeleted" message="Store deleted." />
       <TopBar
         backHref="/platform"
         title="Stores"
         eyebrow="Operator"
-        right={
-          <>
-            <ViewToggle value={view} onChange={setView} />
-            <IconButton icon="plus" label="New Store" variant="solid" onClick={() => setCreating(true)} />
-          </>
-        }
+        right={<IconButton icon="plus" label="New Store" variant="solid" onClick={() => setCreating(true)} />}
       />
       <Toolbar className="pb-2">
         <SearchField
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onClear={() => setQuery("")}
+          onChange={(e) => search(e.target.value)}
+          onClear={() => search("")}
           placeholder="Search name or slug"
         />
       </Toolbar>
       <Toolbar className="pt-0">
-        <SegmentedControl options={segments} value={status} onChange={setStatus} />
+        <SegmentedControl options={segments} value={status} onChange={filter} />
       </Toolbar>
-      <DataViews
-        rows={filtered}
-        rowKey={(s) => s.id}
-        rowHref={(s) => `/platform/stores/${s.id}`}
-        rowLabel={(s) => s.name}
-        columns={COLUMNS}
-        card={(s) => <StoreCard store={s} />}
-        view={view}
-        noun="stores"
-        resetKey={`${query}|${status}`}
-        empty={emptyState}
-        phone={
-          <>
-            <SectionHeader right={filtering ? `${filtered.length} of ${stores.length}` : `${stores.length}`}>
-              {filtering ? "Matching" : "Newest first"}
-            </SectionHeader>
+      <ScrollBody>
+        <SectionHeader right={filtering ? `${filtered.length} of ${stores.length}` : `${stores.length}`}>
+          {filtering ? "Matching" : "Newest first"}
+        </SectionHeader>
 
-            {filtered.length === 0 ? (
-              emptyState
-            ) : (
-              <div className="pb-8">
-                {filtered.map((store) => (
-                  <Row key={store.id} href={`/platform/stores/${store.id}`}>
-                    <StoreMonogram name={store.name} />
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate">{store.name}</span>
-                      <span className="truncate font-ui text-small text-text-faint">
-                        {plural(store.memberCount, "member")} · {formatShortDate(store.createdAt)}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {store.status === "suspended" ? (
-                        <SuspendedBadge />
-                      ) : store.memberCount === 0 && store.pendingInvitations > 0 ? (
-                        <InviteBadge />
-                      ) : null}
-                      <Icon name="chevron-right" size={16} className="text-text-faint" />
-                    </div>
-                  </Row>
-                ))}
-              </div>
-            )}
-          </>
-        }
-      />
-
-      <NewStoreSheet open={creating} onOpenChange={setCreating} />
+        {stores.length === 0 ? (
+          <EmptyState
+            icon="store"
+            title="No Stores yet."
+            body="Tap + to create one — it provisions the Store and invites its first Admin."
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState icon="search" title="No matching Stores." body="Try a different search or filter." />
+        ) : (
+          <div className="pb-8">
+            {filtered.map((store) => (
+              <Row key={store.id} href={`/platform/stores/${store.id}`}>
+                <StoreMonogram name={store.name} />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{store.name}</span>
+                  <span className="truncate font-ui text-small text-text-faint">
+                    {plural(store.memberCount, "member")} · {formatShortDate(store.createdAt)}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {store.status === "suspended" ? (
+                    <SuspendedBadge />
+                  ) : store.memberCount === 0 && store.pendingInvitations > 0 ? (
+                    <InviteBadge />
+                  ) : null}
+                  <Icon name="chevron-right" size={16} className="text-text-faint" />
+                </div>
+              </Row>
+            ))}
+          </div>
+        )}
+      </ScrollBody>
     </Screen>
+    <NewStoreSheet open={creating} onOpenChange={setCreating} />
+    </>
   );
 }
 
@@ -206,11 +239,11 @@ function NewStoreSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <SideSheet open={open} onOpenChange={onOpenChange}>
       {/* Fresh form (and fresh useActionState) on every open, so a previous
           submit's result is never still on screen. */}
-      <SheetContent>{open && <NewStoreForm onDone={() => onOpenChange(false)} />}</SheetContent>
-    </Sheet>
+      {open && <NewStoreForm onDone={() => onOpenChange(false)} />}
+    </SideSheet>
   );
 }
 
@@ -257,7 +290,7 @@ function NewStoreForm({ onDone }: { onDone: () => void }) {
   return (
     <>
       <SheetHeader title="New Store" />
-      <form action={formAction}>
+      <form action={formAction} className="md:flex md:min-h-0 md:flex-1 md:flex-col">
         <SheetBody className="grid gap-4">
           <Field label="Store name" required hint="The slug is derived from this.">
             <Input name="storeName" autoComplete="off" placeholder="Acme Resale" />

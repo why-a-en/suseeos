@@ -15,6 +15,8 @@ import {
   inviteExpiry,
   plural,
 } from "./_components/store-bits";
+import { needsAttention, type Attention } from "./_components/attention";
+import { HomeWeb } from "./home-web";
 
 // The operator home. Built like the tenant Home on purpose — greeting, modules,
 // a button grid — so the two surfaces feel like one
@@ -28,33 +30,17 @@ function greeting(hour: number): string {
   return "Good evening";
 }
 
-type Attention = { store: StoreSummary; detail: string; badge: "suspended" | "invite" | "expired" };
-
-/** What an operator should act on, most urgent first: a suspended Store
- *  (its members are locked out), then a Store whose first Admin hasn't
- *  accepted, then one whose invitation lapsed with nobody in it at all. */
-function needsAttention(stores: StoreSummary[], now: Date): Attention[] {
-  const suspended = stores
-    .filter((s) => s.status === "suspended")
-    .map((store): Attention => ({ store, detail: "Members can't sign in", badge: "suspended" }));
-  const waiting = stores
-    .flatMap((store) =>
-      store.status === "active" && store.memberCount === 0 && store.nextInviteExpiresAt
-        ? [{ store, expiresAt: store.nextInviteExpiresAt }]
-        : [],
-    )
-    .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
-    .map(
-      ({ store, expiresAt }): Attention => ({
-        store,
-        detail: `Admin hasn't accepted · ${inviteExpiry(expiresAt, now)}`,
-        badge: "invite",
-      }),
-    );
-  const lapsed = stores
-    .filter((s) => s.status === "active" && s.memberCount === 0 && !s.nextInviteExpiresAt)
-    .map((store): Attention => ({ store, detail: "No members and the invite lapsed — resend it", badge: "expired" }));
-  return [...suspended, ...waiting, ...lapsed];
+/** The phone list's line and chip for one Store that needs the operator. */
+function describe({ store, kind }: Attention<StoreSummary>, now: Date) {
+  if (kind === "suspended") return { store, detail: "Members can't sign in", badge: "suspended" as const };
+  if (kind === "invite" && store.nextInviteExpiresAt) {
+    return {
+      store,
+      detail: `Admin hasn't accepted · ${inviteExpiry(store.nextInviteExpiresAt, now)}`,
+      badge: "invite" as const,
+    };
+  }
+  return { store, detail: "No members and the invite lapsed — resend it", badge: "expired" as const };
 }
 
 const SHORTCUTS: { href: string; label: string; icon: IconName; primary?: boolean }[] = [
@@ -71,21 +57,28 @@ export default async function PlatformHome() {
 
   // Server-local time, same caveat as the tenant Home's greeting.
   const now = new Date();
-  const attention = needsAttention(stores, now);
+  const needing = needsAttention(stores);
+  const attention = needing.map((a) => describe(a, now));
   const newest = stores.slice(0, NEWEST_CAP);
 
+  const hello = `${greeting(now.getHours())}, ${user.name.split(" ")[0]}`;
+  const summary =
+    attention.length === 0
+      ? "Nothing needs you right now."
+      : `${plural(attention.length, "Store")} ${attention.length === 1 ? "needs" : "need"} you.`;
+
   return (
-    <Screen>
+    <>
+    <HomeWeb greeting={hello} summary={summary} attention={needing} newest={newest} total={stores.length} />
+    <Screen className="md:hidden">
       <TopBar brand title="Platform" eyebrow="Operator console" />
       <ScrollBody>
         <div className="px-5 pt-4">
           <div className="font-display text-display-sm tracking-display text-text-strong">
-            {greeting(now.getHours())}, {user.name.split(" ")[0]}
+            {hello}
           </div>
           <p className="pt-1 font-ui text-small text-text-muted">
-            {attention.length === 0
-              ? "Nothing needs you right now."
-              : `${plural(attention.length, "Store")} ${attention.length === 1 ? "needs" : "need"} you.`}
+            {summary}
           </p>
         </div>
 
@@ -169,5 +162,6 @@ export default async function PlatformHome() {
         )}
       </ScrollBody>
     </Screen>
+    </>
   );
 }

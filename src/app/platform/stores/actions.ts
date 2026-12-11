@@ -23,6 +23,12 @@ import { ServiceError } from "@/services/types";
 // Thin wrappers — rules live in src/services/platform.ts. requirePlatformUser()
 // on every action, not just the page: hiding a link is not access control.
 
+/** The whole console, layout included: any of these can change every list
+ *  and the sidebar's attention count. */
+function revalidateConsole() {
+  revalidatePath("/platform", "layout");
+}
+
 export type PlatformActionResult = { error?: string };
 
 /** The live check's answer: deliverable or not, and if so, what inviting
@@ -97,7 +103,7 @@ export async function createStoreAction(
     throw error;
   }
 
-  revalidatePath("/platform/stores");
+  revalidateConsole();
 
   // The invitations row already exists — created is the record, not a
   // credential that vanishes if this send fails. If Resend won't take it,
@@ -133,7 +139,7 @@ export async function setStoreStatusAction(
   await requirePlatformUser();
   try {
     await setStoreStatus({ storeId, status });
-    revalidatePath("/platform/stores");
+    revalidateConsole();
     // A suspended Store must stop resolving to a session for its
     // members — bust the whole tenant layout cache.
     revalidatePath("/", "layout");
@@ -160,7 +166,7 @@ export async function resendStoreInvitationAction(
     throw error;
   }
 
-  revalidatePath(`/platform/stores/${storeId}`);
+  revalidateConsole();
 
   try {
     await sendInvitationEmail({
@@ -189,7 +195,7 @@ export async function deleteStoreAction(storeId: string): Promise<PlatformAction
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
-  revalidatePath("/platform/stores");
+  revalidateConsole();
   redirect("/platform/stores?storeDeleted=1");
 }
 
@@ -205,7 +211,7 @@ export async function cancelStoreInvitationAction(
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
-  revalidatePath(`/platform/stores/${storeId}`);
+  revalidateConsole();
   return {};
 }
 
@@ -232,7 +238,7 @@ export async function inviteStoreAdminAction(
     throw error;
   }
 
-  revalidatePath(`/platform/stores/${storeId}`);
+  revalidateConsole();
 
   try {
     await sendInvitationEmail({
@@ -261,7 +267,7 @@ export async function makeStoreAdminAction(
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
-  revalidatePath(`/platform/stores/${storeId}`);
+  revalidateConsole();
   return {};
 }
 
@@ -277,9 +283,7 @@ export async function revokeStoreAccessAction(
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
-  revalidatePath(`/platform/stores/${storeId}`);
-  revalidatePath("/platform/stores");
-  revalidatePath("/platform/users");
+  revalidateConsole();
   return {};
 }
 
@@ -296,8 +300,6 @@ export async function deletePlatformUserAction(
     if (error instanceof ServiceError) return { error: error.message };
     throw error;
   }
-  revalidatePath(`/platform/stores/${storeId}`);
-  revalidatePath("/platform/stores");
-  revalidatePath("/platform/users");
+  revalidateConsole();
   return {};
 }

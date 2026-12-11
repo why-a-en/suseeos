@@ -47,8 +47,14 @@ function SheetContent({
    *  is the honest default — pass a string to point at real describing text
    *  instead of inventing a hidden paragraph nobody maintains. */
   describedBy,
+  panel = false,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & { describedBy?: string }) {
+}: React.ComponentProps<typeof SheetPrimitive.Content> & {
+  describedBy?: string;
+  /** On a tablet, a narrower drawer that sits beside live content. Use
+   *  SideSheet, which also makes it non-modal there. */
+  panel?: boolean;
+}) {
   return (
     <SheetPrimitive.Portal data-slot="sheet-portal">
       <SheetOverlay />
@@ -67,6 +73,8 @@ function SheetContent({
           "md:inset-y-0 md:right-0 md:left-auto md:mx-0 md:h-full md:max-h-none md:w-(--drawer-w) md:max-w-full",
           "md:rounded-none md:border-t-0 md:border-l md:border-line-strong",
           "md:data-[state=open]:animate-drawer-in md:data-[state=closed]:animate-drawer-out",
+          // SideSheet: a narrower drawer, with no scrim to lift it off.
+          panel && "md:w-(--side-panel-w) md:shadow-none md:[&_[data-slot=sheet-body]]:content-start",
         )}
         {...props}
       >
