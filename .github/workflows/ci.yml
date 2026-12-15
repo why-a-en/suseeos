@@ -1,6 +1,6 @@
 name: CI
 
-# Every PR into dev or main must pass this before it merges. Two jobs:
+# Every PR into dev or main must pass this before it merges. Three jobs:
 #
 # - check — typecheck, lint, unit tests. No secrets, ~1 minute. The same
 #   gate the pre-commit hook runs (.githooks/pre-commit), repeated here
@@ -13,9 +13,9 @@ name: CI
 #   data, and two PRs never see each other's fixtures.
 #
 # - build — `docker build` of the production image, the exact artifact
-#   DigitalOcean deploys (docs/DEPLOY_DIGITALOCEAN.md). Catches a broken
-#   `next build` or Dockerfile before it reaches staging. No secrets: the
-#   image needs none at build time.
+#   DigitalOcean deploys (docs/DEPLOY_DIGITALOCEAN.md). It runs `next build`
+#   inside, so a broken build or Dockerfile is caught before it reaches
+#   staging. No secrets: the image needs none at build time.
 
 on:
   pull_request:

@@ -41,10 +41,11 @@ Rules:
   commit in 30 days. Neither touches `dev`, `main`, `prototype/*`, or a
   branch with an open PR — `prototype/*` branches are kept deliberately
   (see the note on Claude Code worktrees below).
-- CI's `db-tests` job creates a throwaway Neon branch per PR run
-  (`.github/workflows/ci.yml`), so schema migrations in a PR run against an
-  isolated DB branch, never against production data. `migrate.yml` then
-  applies them to `dev`'s or `main`'s database on push.
+- CI creates a throwaway Neon database branch per PR run (`db-tests` in
+  `.github/workflows/ci.yml`), so schema migrations in a PR run against an
+  isolated DB branch, never against production data. Until its Neon secrets
+  are set, that job skips its tests: a migration first runs on `dev`.
+  `migrate.yml` applies migrations to `dev`'s or `main`'s database on push.
 
 ## Design approval
 
