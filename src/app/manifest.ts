@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { isProductionDeployment } from "@/lib/app-url";
 
 /**
  * Web App Manifest (Next.js file convention — served at /manifest.webmanifest).
@@ -17,8 +18,8 @@ import type { MetadataRoute } from "next";
  * screen before the app's own CSS has loaded, so it has to match exactly or
  * the transition into the app flashes.
  *
- * The name carries the environment: `VERCEL_ENV` is "production" only on
- * main's deploys, "preview" for every dev/PR build, and unset for local
+ * The name carries the environment: `APP_ENV` (see isProductionDeployment)
+ * is "production" only on main's deploys, "preview" for every dev/PR build, and unset for local
  * `next dev` — both of the latter get " (Dev)" appended, so installing the
  * staging build alongside the real app doesn't leave two identical icons
  * on a tester's home screen with no way to tell which is which.
@@ -40,7 +41,7 @@ import type { MetadataRoute } from "next";
  * scaled down to sit inside the
  * ~80%-diameter "safe zone" every mask shape is guaranteed not to clip.
  */
-const isProduction = process.env.VERCEL_ENV === "production";
+const isProduction = isProductionDeployment();
 const name = isProduction ? "SuSeeOS" : "SuSeeOS (Dev)";
 const shortName = isProduction ? "SuSeeOS" : "SuSeeOS Dev";
 

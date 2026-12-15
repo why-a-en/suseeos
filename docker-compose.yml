@@ -1,0 +1,16 @@
+# Run the production image locally, against whatever .env.local points at
+# (usually your Neon dev branch). Not for development — use `pnpm dev`.
+#
+#   docker compose up --build      # http://localhost:3000
+services:
+  web:
+    build:
+      context: .
+      args:
+        APP_ENV: local
+    ports:
+      - "3000:3000"
+    env_file: .env.local
+    environment:
+      BETTER_AUTH_URL: http://localhost:3000
+      APP_BASE_URL: http://localhost:3000

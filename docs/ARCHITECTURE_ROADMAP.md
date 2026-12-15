@@ -39,7 +39,8 @@ would each break it, and none should be adopted:
 
 ## 2. Where we are, and what it can actually take
 
-Today: Next.js 16 on Vercel (`sin1`), Neon Postgres (`ap-southeast-1`),
+Today: Next.js 16 in a Docker container on DigitalOcean App Platform
+(`sgp`), Neon Postgres (`ap-southeast-1`),
 Drizzle, React Server Components for reads, Server Actions calling
 `src/services/` for writes, better-auth for sign-in. The Store is the
 tenant ([ADR-0005](./adr/0005-store-as-sole-tenant.md)). See
@@ -74,7 +75,8 @@ None of these are throughput, and none need an architecture change.
    Fixed: better-auth's `session.cookieCache` is on (5 minutes, in
    `src/lib/auth/config.ts`), and each request now looks the session up
    once. See [better-auth-spike.md §5](./research/better-auth-spike.md).
-3. **Vercel function cold starts**, same shape as (1).
+3. ~~**Function cold starts**, same shape as (1).~~ Gone with the move to
+   an always-on container on DigitalOcean; only a deploy restarts it.
 4. **Connection exhaustion** if the app ever moves off Neon's pooled
    endpoint. Currently correct: pooled for the app, direct for migrations.
 
@@ -133,18 +135,21 @@ social publishing (§6).
 
 Note the distinction, because conflating them causes premature migrations:
 **needing a job runner is not the same as needing a separate backend.**
-Durable retries, scheduling and multi-step workflows are all available
-without leaving Vercel:
+Durable retries, scheduling and multi-step workflows can all run on what
+the app already has, without a separate backend:
 
-- **Vercel Schedules** for anything schedule-shaped (daily digests). It
-  replaced Vercel Cron Jobs for new work.
-- **Vercel Queues** (at-least-once delivery, retries) for "do this after
-  the request", such as sending a notification, and **Vercel Workflows**
-  for multi-step work that must survive retries and deploys, such as
-  social publishing.
+- A **Postgres-backed job queue** in the Neon database we already run
+  (a jobs table, or a library built on one) for "do this after the
+  request", such as sending a notification, with retries and
+  at-least-once delivery.
+- A **worker component** in the same DigitalOcean app, built from the
+  same Docker image with a different start command, that drains the queue
+  and runs schedule-shaped work (daily digests) and multi-step work that
+  must survive deploys, such as social publishing.
 
-All three are part of the Vercel account the app already runs on, so they
-add no new vendor contract. That matters: vendor eligibility is not
+Both use vendors the app already pays, so they add no new vendor
+contract. Which queue library to use is a decision for when the first of
+these features lands. That matters: vendor eligibility is not
 automatic for a Myanmar-registered entity (see
 [myanmar-compliance.md](./research/myanmar-compliance.md)), so check the
 terms of any outside job service the same way we would a payment
@@ -202,7 +207,7 @@ reference to them should be treated as unjustified.
 
 | Signal | How to measure | Act when |
 |---|---|---|
-| Perceived speed on real networks | p75 Largest Contentful Paint, mobile, from Vercel Speed Insights | p75 LCP > 4s sustained over a week after §3 fixes are done |
+| Perceived speed on real networks | p75 Largest Contentful Paint, mobile, from real-user monitoring (none wired up since leaving Vercel Speed Insights) | p75 LCP > 4s sustained over a week after §3 fixes are done |
 | Re-login friction | Rate of full sign-ins per active user per week | Users re-authenticating more than ~once a week — mobile browsers evicting cookies is a real driver toward an installed app |
 | Usage intensity | Sessions per active user per day | Above ~15/day, launch friction starts to dominate and an installed shell pays for itself |
 | Demand | Count of explicit "is there an app?" requests, per Organization | Two or more Organizations asking unprompted |
@@ -220,7 +225,7 @@ integration, or a customer-facing order-status page.
 
 | Signal | How to measure | Act when |
 |---|---|---|
-| Execution ceiling | Count of requests or jobs hitting Vercel's max function duration | Any sustained non-zero rate that cannot be fixed by splitting the work |
+| Execution ceiling | Count of requests timing out at the platform's request limit, or jobs that can't finish before a deploy restarts the worker | Any sustained non-zero rate that cannot be fixed by splitting the work |
 | Platform-attributable latency | p95 function duration *minus* database time | p95 overhead > 300ms with no query to blame |
 | Database headroom | Neon compute pinned at max autoscale CU; connection count vs pooler limit | Pinned at ceiling during normal working hours, not just spikes |
 | Query health | p95 on the Purchase Queue and Order log queries | > 200ms after indexes have been reviewed |

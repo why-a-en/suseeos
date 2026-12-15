@@ -1,0 +1,23 @@
+# Keep the build context small and free of secrets. The image installs its own
+# node_modules and builds its own .next.
+.git
+.github
+.claude
+.agents
+.neon
+.next
+node_modules
+coverage
+tests
+*.tsbuildinfo
+next-env.d.ts
+core.*
+
+# Secrets never go into the image: real values are set as run-time env vars
+# on the platform. .env.example is harmless but unused, so it stays out too.
+.env*
+
+Dockerfile
+.dockerignore
+docker-compose*.yml
+.do

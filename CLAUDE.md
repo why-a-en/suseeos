@@ -6,8 +6,12 @@ app, not a versioned release:
 - **`dev`** — the default branch and integration target. Deploys to the
   **staging** environment. Every feature branch opens its PR here.
 - **`main`** — production. Only ever updated by a **`dev` → `main` PR**
-  ("release"). Vercel's Production Branch is pinned to `main`, so a merge
-  here is a production deploy.
+  ("release"). The production DigitalOcean app deploys from `main`
+  (`.do/app.yaml`), so a merge here is a production deploy.
+
+Both run as a Docker container on DigitalOcean App Platform: `dev` →
+`.do/app.staging.yaml`, `main` → `.do/app.yaml`. See
+`docs/DEPLOY_DIGITALOCEAN.md`. There is no Vercel deployment.
 
 Rules:
 
@@ -22,10 +26,11 @@ Rules:
     feature doc in the same PR (`docs/README.md`), not in a separate
     `docs/…` follow-up.
   - `chore/…` is tooling, dependencies, CI and config, not docs.
-- Open a PR **into `dev`**; CI typechecks, lints, tests and builds it. PRs
-  get no Vercel preview (`vercel.json` deploys only `dev` and `main`), so
-  try a change on staging after merging. Don't push directly to `dev` or
-  `main`.
+- Open a PR **into `dev`**; CI typechecks, lints, tests and builds the
+  Docker image. There are no per-PR preview URLs: review the diff, run it
+  locally if it needs eyes (`pnpm dev`, or `docker compose up --build` for
+  the production image), merge, then check it on staging. Don't push
+  directly to `dev` or `main`.
 - **Release:** open a PR from `dev` to `main` when staging is good. Keep it
   a plain merge (no squash) so `main`'s history stays a subset of `dev`'s.
 - **Hotfix:** branch off `main`, PR back into `main`, then immediately
@@ -40,6 +45,7 @@ Rules:
   `.github/workflows/ci.yml`), so schema migrations in a PR run against an
   isolated DB branch, never against production data. Until its Neon secrets
   are set, that job skips its tests: a migration first runs on `dev`.
+  `migrate.yml` applies migrations to `dev`'s or `main`'s database on push.
 
 ## Design approval
 

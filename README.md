@@ -40,7 +40,7 @@ are in [`docs/adr/`](./docs/adr/).
 
 ## 🧱 Stack
 
-**Next.js 16** (App Router, Turbopack) on **Vercel** · **Neon** Postgres
+**Next.js 16** (App Router, Turbopack) in **Docker** on **DigitalOcean** · **Neon** Postgres
 with RLS · **Drizzle** ORM · **better-auth** · **Resend** · **Tailwind v4** + Radix ·
 **nuqs** · **Cloudflare R2** for images · **Vitest** · **pnpm**.
 
@@ -202,9 +202,9 @@ Two long-lived branches:
 - **`main`** — **production**, only updated by a `dev` → `main` release PR
 
 Day to day: branch off `dev` as `feat/…` · `fix/…` · `docs/…` · `chore/…`, open a PR
-back into `dev`, let CI pass, merge, and try it on staging (PRs get no Vercel
-preview). **CI branches the Neon database per PR** (once
-its Neon secrets are set), so a migration in a PR runs against isolated data and never
+back into `dev`, let CI pass, merge, and try it on staging (PRs get no
+preview deploy). **CI branches the Neon database per PR** (once its Neon
+secrets are set), so a migration in a PR runs against isolated data and never
 touches production. Merged branches auto-delete; a weekly Action prunes any
 branch idle for 30+ days (never `dev`, `main`, `prototype/*`, or a branch
 with an open PR).

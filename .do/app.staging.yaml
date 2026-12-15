@@ -1,0 +1,72 @@
+# DigitalOcean App Platform spec — STAGING (dev).
+# Same shape as .do/app.yaml (production); the differences are the app name,
+# the branch, APP_ENV, and a smaller instance. Keep the two in step.
+# See docs/DEPLOY_DIGITALOCEAN.md.
+#
+#   doctl apps create --spec .do/app.staging.yaml
+name: suseeos-staging
+region: sgp
+
+alerts:
+  - rule: DEPLOYMENT_FAILED
+
+services:
+  - name: web
+    github:
+      repo: why-a-en/suseeos
+      branch: dev
+      deploy_on_push: true
+    source_dir: /
+    dockerfile_path: Dockerfile
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /api/health
+      initial_delay_seconds: 10
+      period_seconds: 10
+      timeout_seconds: 5
+      success_threshold: 1
+      failure_threshold: 3
+
+    envs:
+      # Anything but "production": the PWA installs as "SuSeeOS Dev" and
+      # emails carry the dev-environment banner.
+      - key: APP_ENV
+        value: staging
+        scope: RUN_AND_BUILD_TIME
+
+      - key: BETTER_AUTH_URL
+        value: ${APP_URL}
+        scope: RUN_TIME
+      - key: APP_BASE_URL
+        value: ${APP_URL}
+        scope: RUN_TIME
+
+      # dev's Neon branch — pooled, app_user role.
+      - key: DATABASE_URL
+        type: SECRET
+        scope: RUN_TIME
+      - key: BETTER_AUTH_SECRET
+        type: SECRET
+        scope: RUN_TIME
+
+      - key: R2_ACCOUNT_ID
+        type: SECRET
+        scope: RUN_TIME
+      - key: R2_ACCESS_KEY_ID
+        type: SECRET
+        scope: RUN_TIME
+      - key: R2_SECRET_ACCESS_KEY
+        type: SECRET
+        scope: RUN_TIME
+      - key: R2_BUCKET_NAME
+        scope: RUN_TIME
+        value: ""
+      - key: R2_PUBLIC_URL
+        scope: RUN_TIME
+        value: ""
+
+      - key: RESEND_API_KEY
+        type: SECRET
+        scope: RUN_TIME
