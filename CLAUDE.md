@@ -22,9 +22,10 @@ Rules:
     feature doc in the same PR (`docs/README.md`), not in a separate
     `docs/…` follow-up.
   - `chore/…` is tooling, dependencies, CI and config, not docs.
-- Open a PR **into `dev`** to get a Vercel Preview URL automatically; review
-  the diff and the live preview, then merge. Don't push directly to `dev`
-  or `main`.
+- Open a PR **into `dev`**; CI typechecks, lints, tests and builds it. PRs
+  get no Vercel preview (`vercel.json` deploys only `dev` and `main`), so
+  try a change on staging after merging. Don't push directly to `dev` or
+  `main`.
 - **Release:** open a PR from `dev` to `main` when staging is good. Keep it
   a plain merge (no squash) so `main`'s history stays a subset of `dev`'s.
 - **Hotfix:** branch off `main`, PR back into `main`, then immediately
@@ -35,9 +36,10 @@ Rules:
   commit in 30 days. Neither touches `dev`, `main`, `prototype/*`, or a
   branch with an open PR — `prototype/*` branches are kept deliberately
   (see the note on Claude Code worktrees below).
-- Neon creates a database branch per git branch/PR automatically (via the
-  Vercel integration), so schema migrations in a PR run against an isolated
-  DB branch, never against production data.
+- CI creates a throwaway Neon database branch per PR run (`db-tests` in
+  `.github/workflows/ci.yml`), so schema migrations in a PR run against an
+  isolated DB branch, never against production data. Until its Neon secrets
+  are set, that job skips its tests: a migration first runs on `dev`.
 
 ## Design approval
 
