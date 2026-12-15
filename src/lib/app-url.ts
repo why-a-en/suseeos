@@ -29,7 +29,11 @@ export function appBaseURL(): string {
  *  workflow) — false for local dev, every Preview deployment, and `dev`
  *  itself (Vercel has no separate "staging" VERCEL_ENV; dev's own deploys
  *  are still type "preview", same as a feature branch's). Shared by the
- *  email templates' dev-environment banner and the PWA's per-env name. */
+ *  email templates' dev-environment banner and the PWA's per-env name.
+ *
+ *  Off Vercel (the Docker image, docs/DEPLOY_DIGITALOCEAN.md) there is no
+ *  VERCEL_ENV, so `APP_ENV=production` says the same thing; a non-empty
+ *  APP_ENV wins when both are set. */
 export function isProductionDeployment(): boolean {
-  return process.env.VERCEL_ENV === "production";
+  return (process.env.APP_ENV || process.env.VERCEL_ENV) === "production";
 }

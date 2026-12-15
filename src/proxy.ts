@@ -35,7 +35,11 @@ export function proxy(request: NextRequest) {
     pathname.startsWith("/login") ||
     pathname.startsWith("/invite/accept") ||
     pathname.startsWith("/forgot-password") ||
-    pathname.startsWith("/reset-password");
+    pathname.startsWith("/reset-password") ||
+    // The container platform's health probe (src/app/api/health). It has no
+    // cookie, and a redirect to /login would pass as "healthy" without the
+    // app itself ever answering.
+    pathname === "/api/health";
 
   if (!hasSessionCookie && !isPublicRoute) {
     const loginUrl = new URL("/login", request.url);

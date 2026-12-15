@@ -1,0 +1,97 @@
+# DigitalOcean App Platform spec — PRODUCTION (main).
+# Staging (dev) is .do/app.staging.yaml. Setup and gotchas:
+# docs/DEPLOY_DIGITALOCEAN.md.
+#
+#   doctl apps create --spec .do/app.yaml          # first time
+#   doctl apps update <app-id> --spec .do/app.yaml # later changes
+#
+# Secrets (type: SECRET) carry no value here on purpose — set them once in
+# the control panel (App → Settings → web → Environment Variables). Read the
+# doc before running `apps update`: a SECRET with no value in the spec you
+# push can clear the one already stored.
+name: suseeos
+# Singapore — same region as the Neon database (ap-southeast-1) and the old
+# Vercel `sin1` pin, so every query stays a short hop.
+region: sgp
+
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED
+
+services:
+  - name: web
+    github:
+      repo: why-a-en/suseeos
+      branch: main
+      # A merge into main is a production deploy (CLAUDE.md git workflow).
+      deploy_on_push: true
+    source_dir: /
+    dockerfile_path: Dockerfile
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /api/health
+      initial_delay_seconds: 10
+      period_seconds: 10
+      timeout_seconds: 5
+      success_threshold: 1
+      failure_threshold: 3
+
+    envs:
+      # --- build + run ---------------------------------------------------
+      # Declared as an ARG in the Dockerfile, so App Platform passes it into
+      # the build. The PWA manifest is rendered at build time and reads it.
+      - key: APP_ENV
+        value: production
+        scope: RUN_AND_BUILD_TIME
+      # Required before instance_count goes above 1 (see Dockerfile). Generate:
+      #   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+      - key: NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
+        type: SECRET
+        scope: BUILD_TIME
+
+      # --- run only ------------------------------------------------------
+      # ${APP_URL} is the app's primary domain (the custom domain once one
+      # is added). Feeds better-auth's baseURL and the links in emails.
+      - key: BETTER_AUTH_URL
+        value: ${APP_URL}
+        scope: RUN_TIME
+      - key: APP_BASE_URL
+        value: ${APP_URL}
+        scope: RUN_TIME
+
+      # Neon — pooled, app_user role (never the owner role; see .env.example).
+      - key: DATABASE_URL
+        type: SECRET
+        scope: RUN_TIME
+      - key: BETTER_AUTH_SECRET
+        type: SECRET
+        scope: RUN_TIME
+
+      # Cloudflare R2
+      - key: R2_ACCOUNT_ID
+        type: SECRET
+        scope: RUN_TIME
+      - key: R2_ACCESS_KEY_ID
+        type: SECRET
+        scope: RUN_TIME
+      - key: R2_SECRET_ACCESS_KEY
+        type: SECRET
+        scope: RUN_TIME
+      - key: R2_BUCKET_NAME
+        scope: RUN_TIME
+        value: ""
+      - key: R2_PUBLIC_URL
+        scope: RUN_TIME
+        value: ""
+
+      # Resend
+      - key: RESEND_API_KEY
+        type: SECRET
+        scope: RUN_TIME
+
+# Uncomment once DNS is ready; ${APP_URL} above then resolves to it.
+# domains:
+#   - domain: app.example.com
+#     type: PRIMARY
