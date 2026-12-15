@@ -6,8 +6,12 @@ app, not a versioned release:
 - **`dev`** — the default branch and integration target. Deploys to the
   **staging** environment. Every feature branch opens its PR here.
 - **`main`** — production. Only ever updated by a **`dev` → `main` PR**
-  ("release"). Vercel's Production Branch is pinned to `main`, so a merge
-  here is a production deploy.
+  ("release"). The production DigitalOcean app deploys from `main`
+  (`.do/app.yaml`), so a merge here is a production deploy.
+
+Both run as a Docker container on DigitalOcean App Platform: `dev` →
+`.do/app.staging.yaml`, `main` → `.do/app.yaml`. See
+`docs/DEPLOY_DIGITALOCEAN.md`. There is no Vercel deployment.
 
 Rules:
 
@@ -22,9 +26,11 @@ Rules:
     feature doc in the same PR (`docs/README.md`), not in a separate
     `docs/…` follow-up.
   - `chore/…` is tooling, dependencies, CI and config, not docs.
-- Open a PR **into `dev`** to get a Vercel Preview URL automatically; review
-  the diff and the live preview, then merge. Don't push directly to `dev`
-  or `main`.
+- Open a PR **into `dev`**; CI typechecks, lints, tests and builds the
+  Docker image. There are no per-PR preview URLs: review the diff, run it
+  locally if it needs eyes (`pnpm dev`, or `docker compose up --build` for
+  the production image), merge, then check it on staging. Don't push
+  directly to `dev` or `main`.
 - **Release:** open a PR from `dev` to `main` when staging is good. Keep it
   a plain merge (no squash) so `main`'s history stays a subset of `dev`'s.
 - **Hotfix:** branch off `main`, PR back into `main`, then immediately
@@ -35,9 +41,10 @@ Rules:
   commit in 30 days. Neither touches `dev`, `main`, `prototype/*`, or a
   branch with an open PR — `prototype/*` branches are kept deliberately
   (see the note on Claude Code worktrees below).
-- Neon creates a database branch per git branch/PR automatically (via the
-  Vercel integration), so schema migrations in a PR run against an isolated
-  DB branch, never against production data.
+- CI's `db-tests` job creates a throwaway Neon branch per PR run
+  (`.github/workflows/ci.yml`), so schema migrations in a PR run against an
+  isolated DB branch, never against production data. `migrate.yml` then
+  applies them to `dev`'s or `main`'s database on push.
 
 ## Design approval
 

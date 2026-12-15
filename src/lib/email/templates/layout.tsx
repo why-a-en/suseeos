@@ -49,11 +49,11 @@ export function EmailLayout({
         }}
       >
         <Container style={{ maxWidth: 480, margin: "0 auto", width: "100%" }}>
-          {/* Every non-Production send carries this — a Preview deployment
-              (dev included; Vercel has no separate "staging" env type) or a
-              bare local `next dev`. Recipients on a real Store shouldn't
-              ever see this; testers poking a Preview URL need the reminder
-              that this isn't the real invitation/reset it looks like. */}
+          {/* Every non-Production send carries this — staging (APP_ENV=
+              staging) or a bare local `next dev`. Recipients on a real Store
+              shouldn't ever see this; testers poking staging need the
+              reminder that this isn't the real invitation/reset it looks
+              like. */}
           {!isProductionDeployment() && (
             <Section
               style={{
@@ -75,7 +75,7 @@ export function EmailLayout({
                 }}
               >
                 TEST EMAIL — sent from{" "}
-                {process.env.VERCEL_GIT_COMMIT_REF ?? "a local dev environment"}, not
+                {process.env.APP_ENV || "a local dev environment"}, not
                 production.
               </Text>
             </Section>

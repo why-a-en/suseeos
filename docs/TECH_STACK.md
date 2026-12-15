@@ -10,8 +10,9 @@
 
 | Layer | Choice |
 |---|---|
-| Framework | **Next.js 16** (App Router, TypeScript, React 19), hosted on **Vercel**, function region pinned to `sin1` (Singapore) |
-| Database | **Neon Postgres** in Singapore (AP Southeast). A database branch per git branch and PR, created by the Vercel integration |
+| Framework | **Next.js 16** (App Router, TypeScript, React 19), standalone output in a **Docker** image |
+| Hosting | **DigitalOcean App Platform**, Singapore (`sgp`): `dev` → staging, `main` → production ([DEPLOY_DIGITALOCEAN.md](./DEPLOY_DIGITALOCEAN.md)) |
+| Database | **Neon Postgres** in Singapore (AP Southeast). One branch each for `dev` and `main`, plus a throwaway branch per CI run (`.github/workflows/ci.yml`) |
 | ORM and migrations | **Drizzle**; migrations run by GitHub Actions on every push to `dev` and `main` (`.github/workflows/migrate.yml`) |
 | Business logic | Plain TypeScript in `src/services/`, with no Next.js imports (a lint rule enforces it). Server Actions are thin wrappers |
 | Auth | **better-auth**, self-hosted: users, sessions, members and invitations are tables in our own Postgres ([ADR-0002](./adr/0002-multi-tenancy-mvp.md)) |
@@ -25,11 +26,13 @@
 
 ## 2. Why this stack
 
-### Next.js + Vercel
-One codebase for frontend + backend (Server Actions), fast iteration via
-git-based deploys, free tier comfortably covers a small internal tool's
-traffic. Hosting is not a lock-in risk — it's a standard Next.js app,
-portable to another host later with minimal change.
+### Next.js in a container on DigitalOcean
+One codebase for frontend + backend (Server Actions), with git-based
+deploys: App Platform builds the `Dockerfile` on every push to `dev` or
+`main`. The app runs as one long-lived Node server rather than serverless
+functions, so there are no per-request cold starts. Hosting is not a
+lock-in risk: the deploy artifact is a plain Docker image that runs on any
+container host. (The app ran on Vercel until December 2026.)
 
 ### Neon Postgres (not Supabase)
 Relational data fits this domain (organizations ↔ products ↔ orders ↔
@@ -77,15 +80,15 @@ relational limitations vs Postgres).
 
 ### Region choice — Myanmar & Thailand users
 The actual latency lever is **region pinning**, not platform choice:
-- Vercel serverless functions default to a US region unless pinned —
-  pin to **Singapore (`sin1`)**, the closest available region to both
-  Myanmar and Thailand.
+- Run the app in **Singapore (`sgp`)** on DigitalOcean, the closest
+  available region to both Myanmar and Thailand.
 - Provision Neon's Postgres instance in a **Singapore region** too, so
   app server and DB are co-located instead of each hopping
   cross-region independently.
-- Static assets are already served from Vercel's global edge CDN
-  regardless of function region, so this only affects API/DB
-  round-trips — which is exactly where it matters.
+- Static assets (`/_next/static`) are served by the same Node server with
+  immutable cache headers. Cloudflare in front of the domain caches them
+  at the edge, so the region only affects API/DB round-trips, which is
+  exactly where it matters.
 
 *Known caveat, unrelated to any host choice:* Myanmar's internet has had
 real connectivity/reliability issues (throttling, intermittent
@@ -164,9 +167,12 @@ error.
 
 ## 5. Cost expectation
 
-Vercel, Neon, Cloudflare (R2, CDN, DNS) and Resend free tiers should run
-this at about **$0/month** through early multi-Store growth. better-auth
-is a library, so auth adds no service cost.
+DigitalOcean App Platform is the one fixed cost: two always-on containers
+(production `apps-s-1vcpu-1gb`, staging `apps-s-1vcpu-0.5gb`), billed
+monthly per instance; check current pricing in the DO panel. Neon,
+Cloudflare (R2, CDN, DNS) and Resend free tiers should cover the rest
+through early multi-Store growth. better-auth is a library, so auth adds
+no service cost.
 
 ## 6. Mobile-first, and robust on real-world phone browsers
 

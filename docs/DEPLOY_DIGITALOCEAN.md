@@ -2,8 +2,8 @@
 
 The app ships as one Docker image (`Dockerfile`) and runs on
 **DigitalOcean App Platform**, which builds that Dockerfile straight from
-GitHub on every push. Nothing about Vercel is removed — `vercel.json` and the
-`VERCEL_*` fallbacks still work — so either host can serve the same code.
+GitHub on every push. This is the only deployment: the app left Vercel in
+December 2026.
 
 | | Production | Staging |
 |---|---|---|
@@ -39,8 +39,7 @@ push to dev/main ──► App Platform builds Dockerfile ──► health check
    doctl apps create --spec .do/app.yaml
    ```
 4. In each app → **Settings → web → Environment Variables**, fill in every
-   `SECRET` and the empty values (`R2_BUCKET_NAME`, `R2_PUBLIC_URL`). Use the
-   same values Vercel has per environment (`vercel env pull` shows them).
+   `SECRET` and the empty values (`R2_BUCKET_NAME`, `R2_PUBLIC_URL`).
    `DATABASE_URL` is the **pooled `app_user`** URL for that environment's
    Neon branch — never the owner role (see `.env.example`).
 5. Add the domain: uncomment `domains:` in `.do/app.yaml` (or add it in the
@@ -52,7 +51,7 @@ push to dev/main ──► App Platform builds Dockerfile ──► health check
 
 | Variable | When | Notes |
 |---|---|---|
-| `APP_ENV` | build + run | `production` only on main's app. Replaces `VERCEL_ENV` for the PWA name and the email dev banner. Must be build-time: the manifest is prerendered. |
+| `APP_ENV` | build + run | `production` only on main's app; anything else is non-production. Drives the PWA name and the email dev banner. Must be build-time: the manifest is prerendered. |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | build | **Set before scaling past 1 instance.** Without a fixed key each build/instance makes its own, and a Server Action can land on a container that can't decrypt it. |
 | `DEPLOYMENT_VERSION` | build | Optional. Enables Next's version-skew protection (`deploymentId`). App Platform can't supply it for Dockerfile builds — bindable vars like `${_self.COMMIT_HASH}` are run-time only there — so it's only set when the image is built in CI (see below). |
 | `BETTER_AUTH_URL`, `APP_BASE_URL` | run | `${APP_URL}` in the spec. |
@@ -60,9 +59,9 @@ push to dev/main ──► App Platform builds Dockerfile ──► health check
 
 ## Migrations
 
-Unchanged: `.github/workflows/migrate.yml` runs `drizzle-kit migrate` on
-every push to `dev`/`main`, independently of whichever host deploys. As on
-Vercel, it runs alongside the deploy rather than strictly before it — keep
+`.github/workflows/migrate.yml` runs `drizzle-kit migrate` on every push to
+`dev`/`main`, separately from the App Platform deploy. It runs alongside
+the deploy rather than strictly before it, so keep
 migrations additive (expand, then contract in a later PR) so the old and new
 code both run against the migrated schema.
 
@@ -94,14 +93,15 @@ docker run --rm -p 3000:3000 --env-file .env.local suseeos
 curl localhost:3000/api/health   # {"status":"ok"}
 ```
 
-## What you give up vs. Vercel
+## Limits of this setup
 
-- **Per-PR preview URLs.** App Platform deploys a branch, not every PR.
-  Staging (`dev`) is the shared preview. Keeping the Vercel project linked
-  for PR previews is an option; it costs nothing to leave on.
-- **Neon branch-per-PR** came from the Vercel integration. Without it,
-  staging uses `dev`'s Neon branch and PRs don't get their own DB.
-- **CDN in front of static assets.** `/_next/static` is served by the Node
+- **No per-PR preview URLs.** App Platform deploys a branch, not every PR.
+  Staging (`dev`) is the shared preview; CI's `build` job is what proves a
+  PR's image builds.
+- **No database per PR outside CI.** CI's `db-tests` job still runs each
+  PR against a throwaway Neon branch; the deployed apps use `dev`'s and
+  `main`'s branches.
+- **No CDN in front of static assets by default.** `/_next/static` is served by the Node
   server (immutable cache headers, so browsers cache well). Put Cloudflare
   in front of the domain if edge caching matters.
 

@@ -11,7 +11,7 @@ import { ServiceError } from "@/services/types";
 // mail", checked in three layers — RFC-5322-ish syntax, a DNS lookup for a
 // mail exchanger, then (last, since it costs a real network call) whether
 // Resend has already flagged this exact address undeliverable. No SMTP
-// probe (unreliable, and outbound port 25 is blocked on Vercel) and no paid
+// probe (unreliable, and cloud hosts block outbound port 25) and no paid
 // verification API — overkill for an internal tool at this volume. See
 // docs/adr/0006-transactional-email.md.
 

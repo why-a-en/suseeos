@@ -10,8 +10,8 @@
 # doc before running `apps update`: a SECRET with no value in the spec you
 # push can clear the one already stored.
 name: suseeos
-# Singapore — same region as the Neon database (ap-southeast-1) and the old
-# Vercel `sin1` pin, so every query stays a short hop.
+# Singapore — same region as the Neon database (ap-southeast-1), so every
+# query stays a short hop.
 region: sgp
 
 alerts:

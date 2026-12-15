@@ -18,8 +18,8 @@ import { isProductionDeployment } from "@/lib/app-url";
  * screen before the app's own CSS has loaded, so it has to match exactly or
  * the transition into the app flashes.
  *
- * The name carries the environment: `VERCEL_ENV` (`APP_ENV` off Vercel —
- * see isProductionDeployment) is "production" only on main's deploys, "preview" for every dev/PR build, and unset for local
+ * The name carries the environment: `APP_ENV` (see isProductionDeployment)
+ * is "production" only on main's deploys, "preview" for every dev/PR build, and unset for local
  * `next dev` — both of the latter get " (Dev)" appended, so installing the
  * staging build alongside the real app doesn't leave two identical icons
  * on a tester's home screen with no way to tell which is which.
